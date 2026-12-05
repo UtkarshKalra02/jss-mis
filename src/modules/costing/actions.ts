@@ -101,8 +101,7 @@ function toColumns(v: CostingSheetInput) {
 
     printingType: v.printingType ?? null,
     coloursNormal: v.coloursNormal,
-    coloursMetallic: v.coloursMetallic,
-    coloursUv: v.coloursUv,
+    coloursMetallicUv: v.coloursMetallicUv,
 
     lamination: v.lamination,
     varnish: v.varnish,

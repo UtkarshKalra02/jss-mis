@@ -40,10 +40,29 @@ import {
  *    alike, they are both "₹N per 1,000", and getting them the same way round
  *    is wrong by a factor of UPS — four, eight, twelve. Without UPS the engine
  *    refuses to cost it at all.
+ *
+ * 4. THERE ARE TWO SIZES AND EVERY AREA FORMULA DECLARES WHICH ONE IT USES.
+ *    Added by DD12, on Utkarsh's instruction. The PAPER SHEET is what paper is
+ *    bought and printed on; the JOB is the carton or label the customer
+ *    ordered. Paper costs on the sheet. The four coatings — lamination,
+ *    varnish, hybrid UV, full UV — cost on the JOB. Foiling has always costed
+ *    on its own foiled area, which is neither. Spot UV costs on neither: it is
+ *    a flat rate a sheet.
+ *
+ *    The QUANTITY does not move with the area. A coating is still × costing
+ *    sheets, not × pieces — asked directly, Utkarsh said sheets. So a coating
+ *    line reads "job area ÷ divisor × sheets", which looks dimensionally odd
+ *    written down and is what the factory charges.
  */
 
 export type PrintingType = "Normal" | "LED/UV";
-export type PlateType = "Normal" | "Metallic" | "UV";
+/**
+ * Two kinds of plate, not three. Utkarsh, 5 Dec 2026: "Metallic/UV/LED is the
+ * same thing." Printing type stays separate and is still asked — a job can be
+ * LED/UV printed whatever its plates are, and ₹1,000 against ₹3,000 per 1,000
+ * sheets is far too large a gap to infer from a colour count.
+ */
+export type PlateType = "Normal" | "Metallic/UV";
 export type SurfaceFinish =
   | "None"
   | "Matte"
@@ -62,7 +81,7 @@ export type PastingType = "None" | "Side" | "Lock" | "Manual";
  */
 export type CostingInput = {
   /* -- the sheet ---------------------------------------------------------- */
-  /** Paper SHEET dimensions in inches — not the carton's. */
+  /** Paper SHEET dimensions in inches — what paper is bought and printed on. */
   sheetLengthIn: number;
   sheetWidthIn: number;
   gsm: number;
@@ -75,6 +94,18 @@ export type CostingInput = {
   /** What actually came out good. Cost per piece divides by THIS, never by
    *  the theoretical costing pieces. */
   goodFinishedQty?: number;
+
+  /* -- the job ------------------------------------------------------------ */
+  /**
+   * The CARTON or label the customer ordered, in inches — the finished piece,
+   * not the sheet it is printed on (DD12).
+   *
+   * Optional in the type and required by the arithmetic: a job with no coating
+   * never needs it, and a job with any of the four coatings cannot be costed
+   * without it. Same shape as the foiled area, for the same reason.
+   */
+  jobLengthIn?: number;
+  jobWidthIn?: number;
 
   /* -- printing ----------------------------------------------------------- */
   printingType?: PrintingType;
@@ -147,8 +178,7 @@ export type CostingResult = {
 
 const PLATE_RATE: Record<PlateType, keyof CostingRates> = {
   Normal: "platingNormal",
-  Metallic: "platingMetallic",
-  UV: "platingUv",
+  "Metallic/UV": "platingMetallicUv",
 };
 
 const LAMINATION_DIVISOR: Record<
@@ -203,6 +233,37 @@ export function computeCosting(
   const sheetArea = area(input.sheetLengthIn, input.sheetWidthIn);
   const pieces = input.ups !== undefined ? costingPieces(Q, input.ups) : null;
 
+  /*
+   * The JOB's area — the carton, not the sheet (DD12). Null when nobody has
+   * given it, and null is not zero: a coating costed on a missing size would
+   * come out at ₹0.00 and read as a confirmed answer, which is the one failure
+   * this engine exists to refuse. So every coating goes through
+   * `requireJobArea()` and is simply not costed while the size is absent,
+   * exactly as a head with no rate is not costed.
+   */
+  const jobArea =
+    input.jobLengthIn !== undefined && input.jobWidthIn !== undefined
+      ? area(input.jobLengthIn, input.jobWidthIn)
+      : null;
+  const jobDims = `job ${input.jobLengthIn}″ × ${input.jobWidthIn}″`;
+
+  /*
+   * Asked once, however many coatings want it. Four separate "job size —"
+   * lines for one missing pair of numbers is the kind of list people stop
+   * reading, and then stop reading the one line that mattered.
+   */
+  let jobSizeAsked = false;
+  const requireJobArea = (): number | null => {
+    if (jobArea !== null) return jobArea;
+    if (!jobSizeAsked) {
+      jobSizeAsked = true;
+      missing.push(
+        "Job size — the finished carton in inches. Lamination, varnish, hybrid UV and full UV are all costed on it, not on the paper sheet.",
+      );
+    }
+    return null;
+  };
+
   const add = (component: string, basis: string, amount: number) =>
     lines.push({ component, basis, amount: money(amount) });
 
@@ -246,9 +307,9 @@ export function computeCosting(
   if (totalColours === 0) {
     missing.push("Colours and plate type — one plate per colour.");
   } else {
-    // Each category separately: the metallic and UV rates REPLACE the normal
-    // rate for those colours, they are not a surcharge on top of it.
-    for (const type of ["Normal", "Metallic", "UV"] as PlateType[]) {
+    // Each category separately: the metallic/UV rate REPLACES the normal rate
+    // for those colours, it is not a surcharge on top of it.
+    for (const type of ["Normal", "Metallic/UV"] as PlateType[]) {
       const n = colours[type] ?? 0;
       if (n <= 0) continue;
       const r = rate(PLATE_RATE[type]);
@@ -268,21 +329,23 @@ export function computeCosting(
   } else if (wantsLamination) {
     const finish = input.lamination as Exclude<SurfaceFinish, "None">;
     const divisor = rate(LAMINATION_DIVISOR[finish]);
-    if (divisor !== null) {
-      const perSheet = sheetArea / divisor;
+    const a = requireJobArea();
+    if (divisor !== null && a !== null) {
+      const perSheet = a / divisor;
       add(
         `Lamination (${finish})`,
-        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
         perSheet * Q,
       );
     }
   } else if (input.varnish) {
     const divisor = rate("varnishDivisor");
-    if (divisor !== null) {
-      const perSheet = sheetArea / divisor;
+    const a = requireJobArea();
+    if (divisor !== null && a !== null) {
+      const perSheet = a / divisor;
       add(
         "Varnish",
-        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
         perSheet * Q,
       );
     }
@@ -291,11 +354,12 @@ export function computeCosting(
   /* Hybrid UV follows SILVER's divisor, not Full UV's. */
   if (input.hybridUv) {
     const divisor = rate("hybridUvDivisor");
-    if (divisor !== null) {
-      const perSheet = sheetArea / divisor;
+    const a = requireJobArea();
+    if (divisor !== null && a !== null) {
+      const perSheet = a / divisor;
       add(
         "Hybrid UV",
-        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
         perSheet * Q,
       );
     }
@@ -303,16 +367,24 @@ export function computeCosting(
 
   if (input.fullUv) {
     const divisor = rate("fullUvDivisor");
-    if (divisor !== null) {
-      const perSheet = sheetArea / divisor;
+    const a = requireJobArea();
+    if (divisor !== null && a !== null) {
+      const perSheet = a / divisor;
       add(
         "Full UV",
-        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
         perSheet * Q,
       );
     }
   }
 
+  /*
+   * Spot UV reads NO size, and that is a decision rather than an omission.
+   * Utkarsh named it among the heads that "take that size", and asked directly
+   * whether it should become an area formula he kept it flat: ₹1.25 a sheet,
+   * plus the frame. So the job size is recorded and printed on the quotation
+   * for a spot-UV job, and the arithmetic does not use it.
+   */
   if (input.spotUv) {
     const perSheet = rate("spotUvPerSheet");
     if (perSheet !== null) {

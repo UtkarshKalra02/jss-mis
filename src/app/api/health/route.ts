@@ -308,6 +308,24 @@ const SCHEMA_EXPECTATIONS: {
              where key = 'costing_lock_pasting_per_1000_pieces'`,
   },
   {
+    /*
+     * THE JOB SIZE COLUMN, and unlike the row above this one is NOT a silent
+     * degradation — it is the broken screen. 0054 both adds the columns the
+     * costing pages select and merges two colour columns into one, so a deploy
+     * that lands ahead of it 500s on every costing page in both directions:
+     * the new code selects colours_metallic_uv, which does not exist yet.
+     *
+     * Checked because this exact gap, one migration earlier, is what put a
+     * live Costing link in front of three people with no costing_sheet behind
+     * it (DD11). The health route is where that becomes one line of JSON
+     * instead of a digest in a Vercel log.
+     */
+    what: "the job size and the merged metallic/UV colour count",
+    since: "0054_costing_job_size",
+    sql: sql`select "job_length_in", "colours_metallic_uv"
+               from costing_sheet limit 1`,
+  },
+  {
     // The FUNCTION rather than the tables: petty_cash without
     // petty_cash_balance_on() is the dangerous half-state, because every
     // balance on the screen reads it and the tables alone would render a sheet

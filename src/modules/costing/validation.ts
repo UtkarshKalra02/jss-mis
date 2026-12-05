@@ -69,6 +69,22 @@ function numberField(message: string, opts: { max: number; decimals?: 0 | 2 }) {
 }
 
 /**
+ * An OPTIONAL measurement in inches. Blank means unanswered, never zero — a
+ * carton of 0″ would be costed, an unanswered one is asked for by the engine.
+ */
+function optionalInches(message: string) {
+  return z.preprocess(
+    (v) => blankToUndefined(typeof v === "string" ? v.replace(/[,\s]/g, "") : v),
+    z
+      .string()
+      .regex(/^\d+(\.\d{1,2})?$/, message)
+      .transform(Number)
+      .refine((n) => n > 0 && n <= 200, message)
+      .optional(),
+  );
+}
+
+/**
  * A charge, which may legitimately be ZERO — an existing die costs nothing, a
  * job with no freight is a real job. Blank still means unconfirmed.
  */
@@ -172,14 +188,20 @@ export const costingSheetSchema = z
       max: 10_000_000,
       decimals: 0,
     }),
+
+    /*
+     * The JOB — the finished carton (DD12). Optional, because a job with no
+     * coating never needs it; the engine asks when a coating applies.
+     */
+    jobLengthIn: optionalInches("Enter the finished carton length in inches, like 10 or 9.5."),
+    jobWidthIn: optionalInches("Enter the finished carton width in inches, like 8."),
     ups: countField("Pieces per sheet is a whole number.", 10_000),
     goodFinishedQty: countField("Good finished quantity is a whole number.", 100_000_000),
 
     /* printing */
     printingType: z.preprocess(blankToUndefined, z.enum(printingTypes).optional()),
     coloursNormal: colourCount,
-    coloursMetallic: colourCount,
-    coloursUv: colourCount,
+    coloursMetallicUv: colourCount,
 
     /* surface */
     lamination: z.enum(surfaces).default("None"),
@@ -273,6 +295,21 @@ export const costingSheetSchema = z
         path: ["marginPct"],
         message:
           "A gross margin of 100% or more has no selling price. Use markup if you meant to multiply the cost.",
+      });
+    }
+
+    /*
+     * THE JOB SIZE IS BOTH OR NEITHER, which the database also refuses. Here is
+     * the only one of the two places that can point at the empty box, and the
+     * failure it prevents is quiet: one dimension typed reads to the engine as
+     * no size at all, so the coatings go uncosted while the filled-in box makes
+     * the screen look answered.
+     */
+    if ((v.jobLengthIn === undefined) !== (v.jobWidthIn === undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [v.jobLengthIn === undefined ? "jobLengthIn" : "jobWidthIn"],
+        message: "A job size needs both dimensions. Give the other one, or clear both.",
       });
     }
 
@@ -392,13 +429,14 @@ export function parseCostingSheet(formData: FormData) {
     paperRate: f("paperRate"),
 
     actualSheets: f("actualSheets"),
+    jobLengthIn: f("jobLengthIn"),
+    jobWidthIn: f("jobWidthIn"),
     ups: f("ups"),
     goodFinishedQty: f("goodFinishedQty"),
 
     printingType: f("printingType"),
     coloursNormal: f("coloursNormal"),
-    coloursMetallic: f("coloursMetallic"),
-    coloursUv: f("coloursUv"),
+    coloursMetallicUv: f("coloursMetallicUv"),
 
     lamination: f("lamination") ?? "None",
     varnish: f("varnish"),

@@ -318,7 +318,7 @@ export function CostingForm({
       {/* ------------------------------------------------------------------ */}
       <Section
         title="Paper and quantity"
-        note="Sheet size is the PAPER sheet, not the carton. Quantity is rounded upward to a 1,000-sheet slab above 3,300 — the sheet shows what it costed at."
+        note="Sheet size is the PAPER sheet. The carton's own size goes in Job size below, and the coatings are costed on THAT. Quantity is rounded upward to a 1,000-sheet slab above 3,300 — the sheet shows what it costed at."
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <Field
@@ -365,6 +365,25 @@ export function CostingForm({
             required
             defaultValue={sheet ? String(sheet.actualSheets) : ""}
             placeholder="5000"
+          />
+          {/* THE JOB'S OWN SIZE (DD12). Separate from the sheet above, and the
+              size the four coatings are costed on. Blank is allowed — a job
+              with no coating never needs it — and the engine asks for it the
+              moment one is ticked. Both boxes or neither. */}
+          <Field
+            name="jobLengthIn"
+            label="Job length (in)"
+            inputMode="decimal"
+            defaultValue={trim(sheet?.jobLengthIn ?? null)}
+            placeholder="10"
+            hint="The finished carton, not the sheet. Lamination, varnish, hybrid UV and full UV cost on this."
+          />
+          <Field
+            name="jobWidthIn"
+            label="Job width (in)"
+            inputMode="decimal"
+            defaultValue={trim(sheet?.jobWidthIn ?? null)}
+            placeholder="8"
           />
           <Field
             name="ups"
@@ -413,17 +432,13 @@ export function CostingForm({
             inputMode="numeric"
             defaultValue={sheet ? String(sheet.coloursNormal) : "0"}
           />
+          {/* One box, not two. Metallic, UV and LED are the same thing and
+              the rulebook priced them identically at ₹350 (DD12). */}
           <Field
-            name="coloursMetallic"
-            label="Metallic colours"
+            name="coloursMetallicUv"
+            label="Metallic/UV/LED colours"
             inputMode="numeric"
-            defaultValue={sheet ? String(sheet.coloursMetallic) : "0"}
-          />
-          <Field
-            name="coloursUv"
-            label="UV colours"
-            inputMode="numeric"
-            defaultValue={sheet ? String(sheet.coloursUv) : "0"}
+            defaultValue={sheet ? String(sheet.coloursMetallicUv) : "0"}
           />
         </div>
 
@@ -433,8 +448,7 @@ export function CostingForm({
           {rate("printingNormalPer1000")}
           {rate("printingLedUvPer1000")}
           {rate("platingNormal")}
-          {rate("platingMetallic")}
-          {rate("platingUv")}
+          {rate("platingMetallicUv")}
         </div>
       </Section>
 

@@ -184,8 +184,71 @@ describe("colour counts", () => {
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
     expect(parsed.data.coloursNormal).toBe(0);
-    expect(parsed.data.coloursMetallic).toBe(0);
-    expect(parsed.data.coloursUv).toBe(0);
+    expect(parsed.data.coloursMetallicUv).toBe(0);
+  });
+
+  /* Two boxes, not three, since DD12: "Metallic/UV/LED is the same thing." */
+  it("have no separate UV box left to fill in", () => {
+    const fd = form();
+    fd.set("coloursUv", "4");
+    const parsed = parseCostingSheet(fd);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.coloursMetallicUv).toBe(0);
+    expect("coloursUv" in parsed.data).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* The job size (DD12)                                                         */
+/* -------------------------------------------------------------------------- */
+
+describe("the job size", () => {
+  it("is optional — a job with no coating never needs the carton's size", () => {
+    const parsed = parseCostingSheet(form());
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.jobLengthIn).toBeUndefined();
+    expect(parsed.data.jobWidthIn).toBeUndefined();
+  });
+
+  it("takes inches with a decimal, like a 9.5″ carton", () => {
+    const fd = form();
+    fd.set("jobLengthIn", "9.5");
+    fd.set("jobWidthIn", "8");
+    const parsed = parseCostingSheet(fd);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.jobLengthIn).toBe(9.5);
+    expect(parsed.data.jobWidthIn).toBe(8);
+  });
+
+  /*
+   * BOTH OR NEITHER, and this is the test that earns its keep. One dimension
+   * typed reads to the engine as no size at all, so every coating would go
+   * uncosted while the box that IS filled in makes the screen look answered.
+   * Refused here, where the empty box can be pointed at.
+   */
+  it("refuses one dimension on its own, and says which box is empty", () => {
+    for (const [given, wanted] of [
+      ["jobLengthIn", "jobWidthIn"],
+      ["jobWidthIn", "jobLengthIn"],
+    ]) {
+      const fd = form();
+      fd.set(given, "10");
+      const parsed = parseCostingSheet(fd);
+      expect(parsed.success, given).toBe(false);
+      if (parsed.success) continue;
+      const paths = parsed.error.issues.map((i) => i.path.join("."));
+      expect(paths, given).toContain(wanted);
+    }
+  });
+
+  it("refuses a carton of zero inches, which is not a size", () => {
+    const fd = form();
+    fd.set("jobLengthIn", "0");
+    fd.set("jobWidthIn", "8");
+    expect(parseCostingSheet(fd).success).toBe(false);
   });
 });
 

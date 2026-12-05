@@ -379,6 +379,13 @@
       "when": 1796449273145,
       "tag": "0053_costing",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796462661456,
+      "tag": "0054_costing_job_size",
+      "breakpoints": true
     }
   ]
 }

@@ -207,8 +207,7 @@ export default async function CostingSheetPage({
             value={[
               sheet.printingType ?? "type not said",
               colours(sheet.coloursNormal, "normal"),
-              colours(sheet.coloursMetallic, "metallic"),
-              colours(sheet.coloursUv, "UV"),
+              colours(sheet.coloursMetallicUv, "metallic/UV"),
             ]
               .filter(Boolean)
               .join(" · ")}

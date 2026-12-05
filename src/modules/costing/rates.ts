@@ -38,7 +38,15 @@
  * sheet means nothing already quoted moves when that happens.
  */
 
-/** Divisors are per square inch of the sheet; rates are rupees. */
+/**
+ * Divisors are per square inch; rates are rupees.
+ *
+ * WHICH AREA a divisor divides is NOT a property of the rate — it is a property
+ * of the head, and since DD12 the four coatings divide the JOB's area while
+ * paper uses the PAPER SHEET's. The labels below say "L × W" without saying
+ * whose, deliberately: the engine owns that, and spelling a size into a rate
+ * label would be the second place it is written down.
+ */
 export type CostingRates = {
   /* -- printing ---------------------------------------------------------- */
   /** Per 1,000 sheets. */
@@ -47,8 +55,12 @@ export type CostingRates = {
 
   /* -- plates, one per colour -------------------------------------------- */
   platingNormal: number;
-  platingMetallic: number;
-  platingUv: number;
+  /**
+   * ONE rate for metallic, UV and LED. Utkarsh, 5 Dec 2026: "Metallic/UV/LED
+   * is the same thing." The rulebook had already said so without noticing —
+   * it listed metallic and UV separately and gave both ₹350.
+   */
+  platingMetallicUv: number;
 
   /* -- area processes: rate per sheet = L × W ÷ divisor ------------------- */
   laminationMatteDivisor: number;
@@ -79,8 +91,7 @@ export const RULEBOOK_RATES: CostingRates = {
   printingLedUvPer1000: 3000,
 
   platingNormal: 250,
-  platingMetallic: 350,
-  platingUv: 350,
+  platingMetallicUv: 350,
 
   laminationMatteDivisor: 300,
   laminationGlossDivisor: 300,
@@ -154,8 +165,7 @@ export const RATE_SETTING_KEYS = {
   printingLedUvPer1000: "costing_printing_led_uv_per_1000",
 
   platingNormal: "costing_plating_normal",
-  platingMetallic: "costing_plating_metallic",
-  platingUv: "costing_plating_uv",
+  platingMetallicUv: "costing_plating_metallic_uv",
 
   laminationMatteDivisor: "costing_lamination_matte_divisor",
   laminationGlossDivisor: "costing_lamination_gloss_divisor",
@@ -246,8 +256,7 @@ export const RATE_LABELS = {
   printingLedUvPer1000: "Printing rate, LED/UV (₹ per 1,000 sheets)",
 
   platingNormal: "Plate rate, normal (₹ per plate)",
-  platingMetallic: "Plate rate, metallic (₹ per plate)",
-  platingUv: "Plate rate, UV (₹ per plate)",
+  platingMetallicUv: "Plate rate, metallic/UV/LED (₹ per plate)",
 
   laminationMatteDivisor: "Lamination divisor, matte (L × W ÷ this = ₹ per sheet)",
   laminationGlossDivisor: "Lamination divisor, gloss (L × W ÷ this = ₹ per sheet)",

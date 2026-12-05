@@ -6306,3 +6306,87 @@ and the promotion was clean, and none of that makes the sequence correct: the ac
 cheap, it runs against production without touching it, and running it before the push would have
 made the whole incident visible as a missing migration rather than as a broken screen. It takes
 about three seconds. Run it first.
+
+## DD12 — two sizes, and one kind of special plate
+
+*Utkarsh, 5 Dec 2026, hours after costing went live: "Metallic/UV/LED is the same thing. And add
+an option for job size as well. (Lamination, Hybrid UV, Spot UV will take that size only)."*
+
+### The plate categories were always one thing
+
+0053 carried three plate categories — normal, metallic, UV — and three rates, and gave metallic
+and UV **₹350 each**. The rulebook had been saying they were the same process without noticing,
+and the only thing the split bought was the chance to put six colours in two boxes and read the
+sheet as though two different things had happened. So `colours_metallic` and `colours_uv` become
+one count, and the two settings become `costing_plating_metallic_uv`.
+
+**Printing type is untouched**, and that is not an oversight. 'Normal' and 'LED/UV' stay two
+values and the form keeps asking, because a job can be LED/UV printed whatever its plates are and
+₹1,000 against ₹3,000 per 1,000 sheets is far too large a gap to infer from a colour count.
+
+### Two sizes where there was one
+
+0053 stored only the paper sheet, and the form said so in as many words — *"Sheet size is the
+PAPER sheet, not the carton"* — because there was no carton size to offer. Now there is, and they
+are different facts: paper is bought and printed by the sheet, a coating is charged on the piece.
+
+| head | costs on |
+|---|---|
+| paper | the **sheet** (× gsm ÷ 3100), unchanged |
+| lamination, varnish, hybrid UV, full UV | the **job** (÷ divisor, × costing sheets) |
+| spot UV | **neither** — flat ₹1.25 a sheet |
+| foiling | its own foiled area, as before |
+
+**Three things were asked rather than inferred, and all three could have gone the other way.**
+
+1. **Spot UV.** He named it, but it has never been an area formula — it is ₹1.25 a sheet, and
+   ₹1.25 cannot be converted into a divisor. Asked whether it should become one, he kept it flat.
+   So a spot-UV job records and prints the carton size and does not cost on it.
+2. **The quantity.** The area moved to the job; the multiplier stayed **sheets**, on his word.
+   This is the big one: on a 4-up job, `× pieces` would be four times `× sheets`. It means a
+   coating line reads "job 10″ × 8″ ÷ 300 = ₹0.27 a sheet × 5,000", which looks dimensionally
+   odd written out and is what the factory charges.
+3. **Varnish and full UV**, which he had not named. They are the same kind of coating as the
+   three he did, so leaving them on the sheet would have put two formulas on one screen dividing
+   two different areas. Asked, he moved them too. Paper is now the only head left on the sheet.
+
+**Nullable, and not required by any constraint.** A job with no coating never needs a carton
+size, and a draft saved half-filled must still save. The requirement bites in the engine, which
+refuses to cost a coating while the size is absent — the same mechanism that has always refused to
+cost paper with no paper rate.
+
+**What IS constrained is both-or-neither**, in the database and in the form. One dimension typed
+reads to the engine as no size at all, so every coating would go uncosted while the box that *is*
+filled in makes the screen look answered. That is the quiet kind of wrong.
+
+**The new failure mode, and the test that pins it.** Before this, every coating divided a size
+that was always present, so none could be absent. Now one can — and a coating costed on a missing
+size would come out at **₹0.00 and read as a confirmed answer**, which is the single thing this
+engine exists to refuse. Hence `requireJobArea()`, which asks **once** however many coatings want
+it: four identical lines is a list people stop reading, and then they stop reading the one that
+mattered.
+
+### Why this was cheap, and why it was checked first
+
+One costing sheet existed, a Draft, with zero in both colour columns, and nothing had ever been
+Approved — so no quotation number had been issued and no figure a customer had seen depended on
+either change. Counted on both branches before the migration was written, not assumed.
+
+**The merge is not fully reversible and 0054's down file says so.** Splitting a merged count back
+into metallic and UV is impossible; the down puts the whole count in metallic, which is exact for
+every row that existed and a guess for anything typed after. The plate *cost* survives the round
+trip even where the category does not, because 0053 priced both at ₹350.
+
+**0053 was not rewritten.** Its header still describes the coatings as costing on the sheet, which
+is what 0053 did. An applied migration is a record of what happened, not a description of the
+current schema — and editing one changes its hash, which on a migration now applied to production
+would mean rolling back and re-applying on two databases to correct a comment. 0054 carries the
+new table.
+
+### The lesson from DD11, applied this time
+
+A commit that adds a screen and a migration has two release steps. 0054 is worse than 0053 in one
+respect: it is **breaking in both directions**. Old code selects `colours_metallic`, which 0054
+drops; new code selects `colours_metallic_uv`, which does not exist until 0054 runs. There is no
+window where either half works alone, so the code and the migration have to land together — and
+`/api/health` now carries an expectation that fails loudly if they ever do not.

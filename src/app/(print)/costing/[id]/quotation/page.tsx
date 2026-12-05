@@ -91,8 +91,7 @@ export default async function QuotationPrintPage({
         [
           sheet.printingType,
           plural(sheet.coloursNormal, "colour"),
-          sheet.coloursMetallic > 0 ? `${sheet.coloursMetallic} metallic` : null,
-          sheet.coloursUv > 0 ? `${sheet.coloursUv} UV` : null,
+          sheet.coloursMetallicUv > 0 ? `${sheet.coloursMetallicUv} metallic/UV` : null,
         ]
           .filter(Boolean)
           .join(", ") || "—",

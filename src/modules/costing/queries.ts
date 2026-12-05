@@ -60,10 +60,13 @@ function req(v: string | number): number {
 /**
  * A stored row as the engine's input.
  *
- * `colours` is assembled from the three counts and the zero entries are kept
- * rather than stripped: the engine reads a 0 as "no metallic colours on this
- * job", which is what the form said, and a missing key would mean the same
- * thing here only by luck.
+ * `colours` is assembled from the two counts and the zero entries are kept
+ * rather than stripped: the engine reads a 0 as "no metallic/UV colours on
+ * this job", which is what the form said, and a missing key would mean the
+ * same thing here only by luck.
+ *
+ * The job size uses `num()`, so a null column arrives as `undefined` and never
+ * as 0. A carton of 0″ would be costed; an unanswered one is asked for.
  */
 export function toInput(row: CostingSheetRow): CostingInput {
   return {
@@ -72,6 +75,9 @@ export function toInput(row: CostingSheetRow): CostingInput {
     gsm: row.gsm,
     paperRate: num(row.paperRate),
 
+    jobLengthIn: num(row.jobLengthIn),
+    jobWidthIn: num(row.jobWidthIn),
+
     actualSheets: row.actualSheets,
     ups: row.ups ?? undefined,
     goodFinishedQty: row.goodFinishedQty ?? undefined,
@@ -79,8 +85,7 @@ export function toInput(row: CostingSheetRow): CostingInput {
     printingType: row.printingType ?? undefined,
     colours: {
       Normal: row.coloursNormal,
-      Metallic: row.coloursMetallic,
-      UV: row.coloursUv,
+      "Metallic/UV": row.coloursMetallicUv,
     },
 
     lamination: row.lamination,

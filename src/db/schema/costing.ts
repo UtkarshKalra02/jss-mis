@@ -114,6 +114,21 @@ export const costingSheet = pgTable(
 
     actualSheets: integer().notNull(),
 
+    /* -- the job ---------------------------------------------------------- */
+
+    /**
+     * The FINISHED CARTON in inches, which is a different size from the sheet
+     * above and since DD12 the one the four coatings cost on.
+     *
+     * Nullable, because a job with no lamination, varnish, hybrid UV or full UV
+     * never needs it. When one of those applies the engine refuses to cost it
+     * without the size — the same place every other "ask, do not assume" rule
+     * bites, rather than a constraint that would block saving a half-filled
+     * draft.
+     */
+    jobLengthIn: numeric({ precision: 8, scale: 2 }),
+    jobWidthIn: numeric({ precision: 8, scale: 2 }),
+
     /** Pieces per sheet. Lock pasting and cost per piece both refuse without it. */
     ups: integer(),
 
@@ -128,13 +143,16 @@ export const costingSheet = pgTable(
     printingType: costingPrintingTypeEnum(),
 
     /**
-     * Colours by plate type, counted separately because the plate rates
-     * differ and a metallic plate REPLACES the normal rate for that colour
-     * rather than adding to it.
+     * Colours in TWO categories, not three (DD12). Utkarsh: "Metallic/UV/LED is
+     * the same thing" — so metallic and UV, which the rulebook listed apart and
+     * priced identically at ₹350, are one count against one plate rate.
+     *
+     * Still counted separately from normal, because that rate differs (₹250)
+     * and a metallic plate REPLACES the normal rate for that colour rather
+     * than adding to it.
      */
     coloursNormal: integer().notNull().default(0),
-    coloursMetallic: integer().notNull().default(0),
-    coloursUv: integer().notNull().default(0),
+    coloursMetallicUv: integer().notNull().default(0),
 
     /* -- surface ---------------------------------------------------------- */
 
@@ -242,9 +260,30 @@ export const costingSheet = pgTable(
     check(
       "costing_sheet_colours_not_negative",
       sql`${t.coloursNormal} is not null and ${t.coloursNormal} >= 0
-          and ${t.coloursMetallic} is not null and ${t.coloursMetallic} >= 0
-          and ${t.coloursUv} is not null and ${t.coloursUv} >= 0
+          and ${t.coloursMetallicUv} is not null and ${t.coloursMetallicUv} >= 0
           and ${t.embossingPolymers} is not null and ${t.embossingPolymers} >= 0`,
+    ),
+
+    /*
+     * The job size, by the 0045 lesson: a CHECK passes when its expression is
+     * NULL, so "is null or > 0" has to be written out for each term or a null
+     * length with a given width would slip through.
+     */
+    check(
+      "costing_sheet_job_size_positive",
+      sql`(${t.jobLengthIn} is null or ${t.jobLengthIn} > 0)
+          and (${t.jobWidthIn} is null or ${t.jobWidthIn} > 0)`,
+    ),
+
+    /*
+     * BOTH or NEITHER. One dimension alone is not a size, and the engine would
+     * read it as no size at all and refuse to cost the coating — a refusal
+     * whose cause is invisible on the screen, because the box that IS filled in
+     * looks answered.
+     */
+    check(
+      "costing_sheet_job_size_complete",
+      sql`(${t.jobLengthIn} is null) = (${t.jobWidthIn} is null)`,
     ),
 
     /*

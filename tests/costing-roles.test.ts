@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -343,12 +344,44 @@ describe("costing_sheet constraints", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("the rate settings — which suggest and do not apply (DD10)", () => {
-  const migration = readFileSync("drizzle/0053_costing.sql", "utf8");
+  /*
+   * EVERY costing migration, not just the one that created the table.
+   *
+   * This read 0053 alone and broke the moment 0054 merged the metallic and UV
+   * plate rates into a key 0053 has never heard of. Reading the directory means
+   * the next rate to move, or be added, needs no change here — and the test
+   * still fails if a key exists in the code and in no migration at all, which
+   * is the thing it is actually for.
+   */
+  const migration = readdirSync("drizzle")
+    .filter((f) => /^\d{4}.*costing.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join("drizzle", f), "utf8"))
+    .join("\n");
 
-  it("spells every key the same way in the migration and in the code", () => {
+  it("spells every key the same way in the migrations and in the code", () => {
     for (const key of Object.values(RATE_SETTING_KEYS)) {
       expect(migration, key).toContain(`'${key}'`);
     }
+  });
+
+  /*
+   * The other direction, which the test above cannot see: a key the migrations
+   * seed and the code no longer reads. 0054 retired two of those, and a stale
+   * row is not harmless — `loadSuggestedRates` would never read it, so the
+   * figure would sit in the settings screen looking authoritative and change
+   * nothing at all.
+   */
+  it("has retired the two plate keys 0054 merged, everywhere", () => {
+    const retired = ["costing_plating_metallic", "costing_plating_uv"];
+    for (const key of retired) {
+      expect(Object.values(RATE_SETTING_KEYS), key).not.toContain(key);
+    }
+    // Named in 0054 only as the DELETE that removes them and in the down file
+    // that puts them back — never seeded forward again.
+    const up = readFileSync("drizzle/0054_costing_job_size.sql", "utf8");
+    expect(up).toContain("DELETE FROM app_setting WHERE key IN (");
+    expect(up).toContain("'costing_plating_metallic_uv'");
   });
 
   it("seeds no paper rate, by Utkarsh's instruction", () => {
