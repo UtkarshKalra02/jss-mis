@@ -96,6 +96,24 @@ function toColumns(v: CostingSheetInput) {
     paperRate: money(v.paperRate),
 
     actualSheets: v.actualSheets,
+
+    /*
+     * THE PART, AND THE CARTON (DD14).
+     *
+     * These were missing. 0054 added the job size to the schema, the form and
+     * the validator, and this builder — which lists every column by hand —
+     * never got the two lines, so every costing inserted a NULL and the box did
+     * nothing at all. tsc cannot catch it: an absent column in a Drizzle insert
+     * is a legal partial insert, not a type error. It is the whole argument for
+     * the round-trip test added in costing-roles.test.ts, which types a value
+     * into the form, saves it, reads the row back and asserts it survived.
+     */
+    partLengthIn: dim(v.partLengthIn),
+    partWidthIn: dim(v.partWidthIn),
+    partsPerSheet: v.partsPerSheet,
+    jobLengthIn: dim(v.jobLengthIn),
+    jobWidthIn: dim(v.jobWidthIn),
+
     ups: v.ups ?? null,
     goodFinishedQty: v.goodFinishedQty ?? null,
 

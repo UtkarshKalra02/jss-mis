@@ -1,4 +1,5 @@
 import {
+  costingParts,
   costingPieces,
   costingQuantity,
   money,
@@ -41,18 +42,30 @@ import {
  *    is wrong by a factor of UPS — four, eight, twelve. Without UPS the engine
  *    refuses to cost it at all.
  *
- * 4. THERE ARE TWO SIZES AND EVERY AREA FORMULA DECLARES WHICH ONE IT USES.
- *    Added by DD12, on Utkarsh's instruction. The PAPER SHEET is what paper is
- *    bought and printed on; the JOB is the carton or label the customer
- *    ordered. Paper costs on the sheet. The four coatings — lamination,
- *    varnish, hybrid UV, full UV — cost on the JOB. Foiling has always costed
- *    on its own foiled area, which is neither. Spot UV costs on neither: it is
- *    a flat rate a sheet.
+ * 4. THERE ARE THREE SIZES, AND A QUANTITY FOR EACH. This is DD14, and it
+ *    replaces DD12's two-size model, which was wrong.
  *
- *    The QUANTITY does not move with the area. A coating is still × costing
- *    sheets, not × pieces — asked directly, Utkarsh said sheets. So a coating
- *    line reads "job area ÷ divisor × sheets", which looks dimensionally odd
- *    written down and is what the factory charges.
+ *    Utkarsh: "the paper size comes big suppose 25x36, it gets divided into
+ *    parts according to job size. And that part has number of Ups per piece."
+ *
+ *      the SHEET   25″ × 36″, as bought.          Paper, and nothing else.
+ *      the PART    cut from the sheet, say        Printing, all four coatings,
+ *                  12.5″ × 18″. Runs on the       spot UV, die cutting, side
+ *                  press.                         pasting.
+ *      the CARTON  10″ × 8″, what was ordered.    The quotation's spec. NOT
+ *                                                 costed on — it is what the
+ *                                                 customer recognises.
+ *
+ *    And the quantities chain: `sheets` is what paper is bought by, `parts =
+ *    sheets × partsPerSheet` is what the press runs, `pieces = parts × ups` is
+ *    what is delivered. UPS IS PER PART. The old code read ups as pieces per
+ *    sheet, so a sheet cut four ways with 2 ups a part came out at two cartons
+ *    instead of eight.
+ *
+ *    PARTS PER SHEET OF 1 IS THE IDENTITY. A job that runs on the whole sheet
+ *    has one part, the part size is the sheet size, and every figure here is
+ *    what it was before DD14 — which is why the rulebook's worked examples are
+ *    still the tests of this arithmetic.
  */
 
 export type PrintingType = "Normal" | "LED/UV";
@@ -88,24 +101,35 @@ export type CostingInput = {
   /** Typed every time, by Utkarsh's instruction. No default exists. */
   paperRate?: number;
 
+  /** FULL SHEETS of paper the job needs. Paper is bought by these. */
   actualSheets: number;
-  /** Pieces per sheet. Needed by lock pasting and by cost per piece. */
+  /** Pieces per PART (DD14). Needed by lock pasting and by cost per piece. */
   ups?: number;
   /** What actually came out good. Cost per piece divides by THIS, never by
    *  the theoretical costing pieces. */
   goodFinishedQty?: number;
 
-  /* -- the job ------------------------------------------------------------ */
+  /* -- the part, which is what the press runs ----------------------------- */
   /**
-   * The CARTON or label the customer ordered, in inches — the finished piece,
-   * not the sheet it is printed on (DD12).
+   * The PART in inches — the piece the big sheet is cut into for this job, and
+   * the thing that goes through the press, the laminator and the die (DD14).
    *
    * Optional in the type and required by the arithmetic: a job with no coating
    * never needs it, and a job with any of the four coatings cannot be costed
    * without it. Same shape as the foiled area, for the same reason.
    */
-  jobLengthIn?: number;
-  jobWidthIn?: number;
+  partLengthIn?: number;
+  partWidthIn?: number;
+
+  /**
+   * How many parts one sheet is cut into. Typed, never derived from the two
+   * sizes — `floor(25 ÷ 12.5) × floor(36 ÷ 18)` ignores grain direction and
+   * gripper margin, so it is confidently wrong on exactly the jobs where it
+   * matters.
+   *
+   * ONE means the job runs on the whole sheet, and is the default everywhere.
+   */
+  partsPerSheet?: number;
 
   /* -- printing ----------------------------------------------------------- */
   printingType?: PrintingType;
@@ -229,36 +253,56 @@ export function computeCosting(
     return read.value;
   };
 
-  const Q = costingQuantity(input.actualSheets);
-  const sheetArea = area(input.sheetLengthIn, input.sheetWidthIn);
-  const pieces = input.ups !== undefined ? costingPieces(Q, input.ups) : null;
-
   /*
-   * The JOB's area — the carton, not the sheet (DD12). Null when nobody has
-   * given it, and null is not zero: a coating costed on a missing size would
-   * come out at ₹0.00 and read as a confirmed answer, which is the one failure
-   * this engine exists to refuse. So every coating goes through
-   * `requireJobArea()` and is simply not costed while the size is absent,
-   * exactly as a head with no rate is not costed.
+   * THE THREE QUANTITIES, in the order they come from one another (DD14).
+   *
+   *   SHEETS  what paper is bought by. The rounding slab applies here, where
+   *           it always has, so paper is unchanged by DD14.
+   *   PARTS   what the press runs: sheets × partsPerSheet. Printing, every
+   *           coating, spot UV, die cutting and side pasting are all per part.
+   *   PIECES  what is delivered: parts × ups. Lock pasting is per piece.
+   *
+   * PARTS PER SHEET DEFAULTS TO 1, so a job that runs on the whole sheet gives
+   * parts === sheets and every figure is what it was before DD14.
    */
-  const jobArea =
-    input.jobLengthIn !== undefined && input.jobWidthIn !== undefined
-      ? area(input.jobLengthIn, input.jobWidthIn)
-      : null;
-  const jobDims = `job ${input.jobLengthIn}″ × ${input.jobWidthIn}″`;
+  const Q = costingQuantity(input.actualSheets);
+  const partsPerSheet = input.partsPerSheet ?? 1;
+  const parts = costingParts(Q, partsPerSheet);
+  const sheetArea = area(input.sheetLengthIn, input.sheetWidthIn);
+  const pieces = input.ups !== undefined ? costingPieces(parts, input.ups) : null;
+
+  /** How a per-part line shows its working when a sheet is cut up. */
+  const perPart = parts === Q
+    ? `${Q.toLocaleString("en-IN")} sheets`
+    : `${Q.toLocaleString("en-IN")} sheets × ${partsPerSheet} parts = ${parts.toLocaleString("en-IN")}`;
 
   /*
-   * Asked once, however many coatings want it. Four separate "job size —"
+   * The PART's area — the piece the sheet is cut into, which is what actually
+   * goes through the laminator (DD14). Null when nobody has given it, and null
+   * is not zero: a coating costed on a missing size would come out at ₹0.00 and
+   * read as a confirmed answer, which is the one failure this engine exists to
+   * refuse. So every coating goes through `requirePartArea()` and is simply not
+   * costed while the size is absent, exactly as a head with no rate is not
+   * costed.
+   */
+  const partArea =
+    input.partLengthIn !== undefined && input.partWidthIn !== undefined
+      ? area(input.partLengthIn, input.partWidthIn)
+      : null;
+  const partDims = `part ${input.partLengthIn}″ × ${input.partWidthIn}″`;
+
+  /*
+   * Asked once, however many coatings want it. Four separate "part size —"
    * lines for one missing pair of numbers is the kind of list people stop
    * reading, and then stop reading the one line that mattered.
    */
-  let jobSizeAsked = false;
-  const requireJobArea = (): number | null => {
-    if (jobArea !== null) return jobArea;
-    if (!jobSizeAsked) {
-      jobSizeAsked = true;
+  let partSizeAsked = false;
+  const requirePartArea = (): number | null => {
+    if (partArea !== null) return partArea;
+    if (!partSizeAsked) {
+      partSizeAsked = true;
       missing.push(
-        "Job size — the finished carton in inches. Lamination, varnish, hybrid UV and full UV are all costed on it, not on the paper sheet.",
+        "Part size — the piece the sheet is cut into, in inches. Lamination, varnish, hybrid UV and full UV all run on the part, not on the full sheet.",
       );
     }
     return null;
@@ -294,10 +338,12 @@ export function computeCosting(
       input.printingType === "LED/UV" ? "printingLedUvPer1000" : "printingNormalPer1000",
     );
     if (r !== null) {
+      // PER PART, because the press runs parts (DD14). A sheet cut four ways
+      // goes through the press four times.
       add(
         `Printing (${input.printingType})`,
-        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
-        (r * Q) / 1000,
+        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        (r * parts) / 1000,
       );
     }
   }
@@ -329,24 +375,24 @@ export function computeCosting(
   } else if (wantsLamination) {
     const finish = input.lamination as Exclude<SurfaceFinish, "None">;
     const divisor = rate(LAMINATION_DIVISOR[finish]);
-    const a = requireJobArea();
+    const a = requirePartArea();
     if (divisor !== null && a !== null) {
-      const perSheet = a / divisor;
+      const perPartCost = a / divisor;
       add(
         `Lamination (${finish})`,
-        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
-        perSheet * Q,
+        `${partDims} ÷ ${divisor} = ₹${inr(money(perPartCost))} per part × ${perPart}`,
+        perPartCost * parts,
       );
     }
   } else if (input.varnish) {
     const divisor = rate("varnishDivisor");
-    const a = requireJobArea();
+    const a = requirePartArea();
     if (divisor !== null && a !== null) {
-      const perSheet = a / divisor;
+      const perPartCost = a / divisor;
       add(
         "Varnish",
-        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
-        perSheet * Q,
+        `${partDims} ÷ ${divisor} = ₹${inr(money(perPartCost))} per part × ${perPart}`,
+        perPartCost * parts,
       );
     }
   }
@@ -354,26 +400,26 @@ export function computeCosting(
   /* Hybrid UV follows SILVER's divisor, not Full UV's. */
   if (input.hybridUv) {
     const divisor = rate("hybridUvDivisor");
-    const a = requireJobArea();
+    const a = requirePartArea();
     if (divisor !== null && a !== null) {
-      const perSheet = a / divisor;
+      const perPartCost = a / divisor;
       add(
         "Hybrid UV",
-        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
-        perSheet * Q,
+        `${partDims} ÷ ${divisor} = ₹${inr(money(perPartCost))} per part × ${perPart}`,
+        perPartCost * parts,
       );
     }
   }
 
   if (input.fullUv) {
     const divisor = rate("fullUvDivisor");
-    const a = requireJobArea();
+    const a = requirePartArea();
     if (divisor !== null && a !== null) {
-      const perSheet = a / divisor;
+      const perPartCost = a / divisor;
       add(
         "Full UV",
-        `${jobDims} ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
-        perSheet * Q,
+        `${partDims} ÷ ${divisor} = ₹${inr(money(perPartCost))} per part × ${perPart}`,
+        perPartCost * parts,
       );
     }
   }
@@ -386,12 +432,12 @@ export function computeCosting(
    * for a spot-UV job, and the arithmetic does not use it.
    */
   if (input.spotUv) {
-    const perSheet = rate("spotUvPerSheet");
-    if (perSheet !== null) {
+    const perPartRate = rate("spotUvPerSheet");
+    if (perPartRate !== null) {
       add(
         "Spot UV",
-        `₹${perSheet} × ${Q.toLocaleString("en-IN")} sheets`,
-        perSheet * Q,
+        `₹${perPartRate} × ${perPart} parts`,
+        perPartRate * parts,
       );
     }
     if (input.spotUvFrame === undefined) {
@@ -428,10 +474,12 @@ export function computeCosting(
 
     const running = rate("foilingRunningPerSheet");
     if (running !== null) {
-      const foiled = input.foiledSheets ?? Q;
+      // Blank means all of them, and "all of them" is the PARTS that run,
+      // not the uncut sheets.
+      const foiled = input.foiledSheets ?? parts;
       add(
         "Foiling (running)",
-        `₹${running} × ${foiled.toLocaleString("en-IN")} foiled sheets`,
+        `₹${running} × ${foiled.toLocaleString("en-IN")} foiled parts`,
         running * foiled,
       );
     }
@@ -457,10 +505,11 @@ export function computeCosting(
   if (input.dieCutting) {
     const r = rate("dieCuttingPer1000");
     if (r !== null) {
+      // The die cuts a PART, not the uncut sheet.
       add(
         "Die cutting",
-        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
-        (r * Q) / 1000,
+        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        (r * parts) / 1000,
       );
     }
   }
@@ -468,10 +517,11 @@ export function computeCosting(
   if (input.embossing) {
     const r = rate("embossingPer1000");
     if (r !== null) {
+      // Embossed on the part, like every other press and finishing pass.
       add(
         "Embossing",
-        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
-        (r * Q) / 1000,
+        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        (r * parts) / 1000,
       );
     }
     const polymers = input.embossingPolymers ?? 0;
@@ -489,10 +539,11 @@ export function computeCosting(
   if (input.pasting === "Side") {
     const r = rate("sidePastingPer1000Sheets");
     if (r !== null) {
+      // "Per 1,000 sheets" means per 1,000 PARTS — the thing that is handled.
       add(
         "Side pasting",
-        `₹${r} per 1,000 SHEETS × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
-        (r * Q) / 1000,
+        `₹${r} per 1,000 PARTS × ${perPart} ÷ 1,000`,
+        (r * parts) / 1000,
       );
     }
   } else if (input.pasting === "Lock") {
@@ -576,6 +627,12 @@ export function computeCosting(
     costingPieces: pieces,
     lines,
     total,
+    /*
+     * PER FULL PAPER SHEET, deliberately, because that is the unit somebody
+     * holds in their hand and the unit paper is bought in. Cost per PART would
+     * be this divided by partsPerSheet, and showing both invites reading the
+     * wrong one. Cost per piece below is the figure a price is built from.
+     */
     costPerSheet: Q > 0 ? money(total / Q) : null,
     costPerPiece:
       input.goodFinishedQty && input.goodFinishedQty > 0 ? money(total / input.goodFinishedQty) : null,

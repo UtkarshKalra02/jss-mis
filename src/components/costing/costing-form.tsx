@@ -384,7 +384,7 @@ export function CostingForm({
       {/* ------------------------------------------------------------------ */}
       <Section
         title="Paper and quantity"
-        note="Sheet size is the PAPER sheet. The carton's own size goes in Job size below, and the coatings are costed on THAT. Quantity is rounded upward to a 1,000-sheet slab above 3,300 — the sheet shows what it costed at."
+        note="Three sizes. The SHEET is the paper as bought and only paper is costed on it. The PART is what that sheet is cut into and what the press runs — printing, the coatings, die cutting and pasting are all per part. The CARTON is the finished piece, printed on the quotation and costed on by nothing. Ups is pieces per PART. Quantity is rounded upward to a 1,000-sheet slab above 3,300."
       >
         <div className="grid gap-4 sm:grid-cols-3">
           <Field
@@ -432,32 +432,55 @@ export function CostingForm({
             defaultValue={sheet ? String(sheet.actualSheets) : ""}
             placeholder="5000"
           />
-          {/* THE JOB'S OWN SIZE (DD12). Separate from the sheet above, and the
-              size the four coatings are costed on. Blank is allowed — a job
-              with no coating never needs it — and the engine asks for it the
-              moment one is ticked. Both boxes or neither. */}
+          {/* THE PART (DD14) — the piece the big sheet is cut into, which is
+              what the press runs and the laminator coats. Blank is allowed: a
+              job with no coating never needs it, and the engine asks the moment
+              one is ticked. Both boxes or neither. */}
+          <Field
+            name="partLengthIn"
+            label="Part length (in)"
+            inputMode="decimal"
+            defaultValue={trim(sheet?.partLengthIn ?? null)}
+            placeholder="18"
+            hint="The piece the sheet is cut into. Printing, the coatings, die cutting and pasting all run on this."
+          />
+          <Field
+            name="partWidthIn"
+            label="Part width (in)"
+            inputMode="decimal"
+            defaultValue={trim(sheet?.partWidthIn ?? null)}
+            placeholder="12.5"
+          />
+          <Field
+            name="partsPerSheet"
+            label="Parts per sheet"
+            inputMode="numeric"
+            defaultValue={sheet ? String(sheet.partsPerSheet) : "1"}
+            placeholder="4"
+            hint="1 if the job runs on the whole sheet. Typed, not worked out — grain and gripper decide it."
+          />
           <Field
             name="jobLengthIn"
-            label="Job length (in)"
+            label="Carton length (in)"
             inputMode="decimal"
             defaultValue={trim(sheet?.jobLengthIn ?? null)}
             placeholder="10"
-            hint="The finished carton, not the sheet. Lamination, varnish, hybrid UV and full UV cost on this."
+            hint="The finished piece. Printed on the quotation; nothing is costed on it."
           />
           <Field
             name="jobWidthIn"
-            label="Job width (in)"
+            label="Carton width (in)"
             inputMode="decimal"
             defaultValue={trim(sheet?.jobWidthIn ?? null)}
             placeholder="8"
           />
           <Field
             name="ups"
-            label="Pieces per sheet (ups)"
+            label="Ups (pieces per part)"
             inputMode="numeric"
             defaultValue={sheet?.ups ? String(sheet.ups) : ""}
-            placeholder="4"
-            hint="Needed for lock pasting and for cost per piece."
+            placeholder="2"
+            hint="Per PART, not per sheet. Needed for lock pasting and for cost per piece."
           />
           <Field
             name="goodFinishedQty"

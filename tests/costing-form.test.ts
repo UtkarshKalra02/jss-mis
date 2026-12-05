@@ -203,24 +203,46 @@ describe("colour counts", () => {
 /* The job size (DD12)                                                         */
 /* -------------------------------------------------------------------------- */
 
-describe("the job size", () => {
-  it("is optional — a job with no coating never needs the carton's size", () => {
+describe("the three sizes", () => {
+  it("leaves part and carton optional — a job with no coating needs neither", () => {
     const parsed = parseCostingSheet(form());
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
+    expect(parsed.data.partLengthIn).toBeUndefined();
+    expect(parsed.data.partWidthIn).toBeUndefined();
     expect(parsed.data.jobLengthIn).toBeUndefined();
     expect(parsed.data.jobWidthIn).toBeUndefined();
   });
 
-  it("takes inches with a decimal, like a 9.5″ carton", () => {
+  /* ONE, not zero and not undefined. Zero parts would make every per-part head
+   * free and leave a total that still looks like a number. */
+  it("defaults parts per sheet to one, the identity", () => {
+    const parsed = parseCostingSheet(form());
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+    expect(parsed.data.partsPerSheet).toBe(1);
+  });
+
+  it("refuses zero parts to a sheet", () => {
     const fd = form();
+    fd.set("partsPerSheet", "0");
+    expect(parseCostingSheet(fd).success).toBe(false);
+  });
+
+  it("takes inches with a decimal, like a 12.5″ part", () => {
+    const fd = form();
+    fd.set("partLengthIn", "18");
+    fd.set("partWidthIn", "12.5");
     fd.set("jobLengthIn", "9.5");
     fd.set("jobWidthIn", "8");
+    fd.set("partsPerSheet", "4");
     const parsed = parseCostingSheet(fd);
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
+    expect(parsed.data.partLengthIn).toBe(18);
+    expect(parsed.data.partWidthIn).toBe(12.5);
     expect(parsed.data.jobLengthIn).toBe(9.5);
-    expect(parsed.data.jobWidthIn).toBe(8);
+    expect(parsed.data.partsPerSheet).toBe(4);
   });
 
   /*
@@ -233,6 +255,8 @@ describe("the job size", () => {
     for (const [given, wanted] of [
       ["jobLengthIn", "jobWidthIn"],
       ["jobWidthIn", "jobLengthIn"],
+      ["partLengthIn", "partWidthIn"],
+      ["partWidthIn", "partLengthIn"],
     ]) {
       const fd = form();
       fd.set(given, "10");

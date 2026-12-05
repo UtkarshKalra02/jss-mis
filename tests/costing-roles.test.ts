@@ -340,6 +340,108 @@ describe("costing_sheet constraints", () => {
 });
 
 /* -------------------------------------------------------------------------- */
+/* What the form types actually reaches the row — DD14                         */
+/* -------------------------------------------------------------------------- */
+
+/*
+ * THE TEST THAT SHOULD HAVE EXISTED ON 5 DEC 2026.
+ *
+ * 0054 added the job size to the schema, the form and the validator — and the
+ * row builder in actions.ts, which lists every column by hand, never got its
+ * two lines. So every costing saved a NULL and the box did nothing. It shipped
+ * to production that way and nothing caught it: tsc cannot, because an absent
+ * column in a Drizzle insert is a legal partial insert rather than a type
+ * error, and no test went from a parsed form to a stored row and back.
+ *
+ * This one does. It is deliberately about the COLUMNS and not about the
+ * arithmetic: every measurement the form offers has to survive the round trip,
+ * and the list is spelled out so adding a box to the form without wiring it
+ * through fails here.
+ */
+describe("every size the form offers survives the round trip", () => {
+  const MEASUREMENTS = {
+    sheetLengthIn: "25.00",
+    sheetWidthIn: "36.00",
+    partLengthIn: "18.00",
+    partWidthIn: "12.50",
+    jobLengthIn: "10.00",
+    jobWidthIn: "8.00",
+  } as const;
+
+  it("stores the sheet, the part and the carton — none of them silently null", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ADMIN");
+      const row = await auditedInsert(
+        actor,
+        costingSheet,
+        draft({ ...MEASUREMENTS, partsPerSheet: 4, ups: 2 }),
+        tx,
+      );
+
+      for (const [column, expected] of Object.entries(MEASUREMENTS)) {
+        expect(row[column as keyof typeof row], column).toBe(expected);
+      }
+      expect(row.partsPerSheet).toBe(4);
+      expect(row.ups).toBe(2);
+    });
+  });
+
+  it("defaults parts per sheet to 1 in the database, not to 0 or null", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ADMIN");
+      const row = await auditedInsert(actor, costingSheet, draft(), tx);
+      expect(row.partsPerSheet).toBe(1);
+    });
+  });
+
+  /*
+   * And the engine reads what was stored. `toInput` is the other place a column
+   * can go missing — it maps the row by hand too, and a field it forgets is a
+   * field the arithmetic silently stops seeing.
+   */
+  it("hands the part and the parts count to the engine", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ADMIN");
+      const row = await auditedInsert(
+        actor,
+        costingSheet,
+        draft({ ...MEASUREMENTS, partsPerSheet: 4, ups: 2 }),
+        tx,
+      );
+      const input = toInput(row);
+      expect(input.partLengthIn).toBe(18);
+      expect(input.partWidthIn).toBe(12.5);
+      expect(input.partsPerSheet).toBe(4);
+
+      // 5,000 sheets x 4 parts x 2 ups.
+      expect(derive(row).result.costingPieces).toBe(40_000);
+    });
+  });
+
+  it("refuses a part size with one dimension, at the database too", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ADMIN");
+      const bad = await expectFailure(tx, (sp) =>
+        auditedInsert(actor, costingSheet, draft({ partLengthIn: "18.00" }), sp),
+      );
+      expect(bad.threw).toBe(true);
+      expect(bad.message).toContain("costing_sheet_job_size_complete");
+    });
+  });
+
+  it("refuses zero parts to a sheet, at the database too", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ADMIN");
+      const bad = await expectFailure(tx, (sp) =>
+        auditedInsert(actor, costingSheet, draft({ partsPerSheet: 0 }), sp),
+      );
+      expect(bad.threw).toBe(true);
+      expect(bad.message).toContain("costing_sheet_parts_per_sheet_positive");
+    });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* The rate master                                                             */
 /* -------------------------------------------------------------------------- */
 

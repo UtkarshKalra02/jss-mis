@@ -190,9 +190,23 @@ export const costingSheetSchema = z
     }),
 
     /*
-     * The JOB — the finished carton (DD12). Optional, because a job with no
-     * coating never needs it; the engine asks when a coating applies.
+     * THE PART (DD14) — the piece the sheet is cut into, which the press runs
+     * and the laminator coats. Optional, because a job with no coating never
+     * needs it; the engine asks when a coating applies.
      */
+    partLengthIn: optionalInches("Enter the part length in inches, like 18 or 12.5."),
+    partWidthIn: optionalInches("Enter the part width in inches, like 12.5."),
+    partsPerSheet: z.preprocess(
+      (v) => (v === null || v === undefined || v === "" ? "1" : v),
+      z
+        .string()
+        .regex(/^\d+$/, "Parts per sheet is a whole number — 1 if the job runs on the whole sheet.")
+        .transform(Number)
+        .refine((n) => n >= 1, "A sheet yields at least one part.")
+        .refine((n) => n <= 64, "Sixty-four parts to a sheet looks like a typo."),
+    ),
+
+    /* The finished carton. Recorded and printed; costed on by nothing. */
     jobLengthIn: optionalInches("Enter the finished carton length in inches, like 10 or 9.5."),
     jobWidthIn: optionalInches("Enter the finished carton width in inches, like 8."),
     ups: countField("Pieces per sheet is a whole number.", 10_000),
@@ -305,12 +319,17 @@ export const costingSheetSchema = z
      * no size at all, so the coatings go uncosted while the filled-in box makes
      * the screen look answered.
      */
-    if ((v.jobLengthIn === undefined) !== (v.jobWidthIn === undefined)) {
-      ctx.addIssue({
-        code: "custom",
-        path: [v.jobLengthIn === undefined ? "jobLengthIn" : "jobWidthIn"],
-        message: "A job size needs both dimensions. Give the other one, or clear both.",
-      });
+    for (const [l, w, what] of [
+      ["jobLengthIn", "jobWidthIn", "A carton size"],
+      ["partLengthIn", "partWidthIn", "A part size"],
+    ] as const) {
+      if ((v[l] === undefined) !== (v[w] === undefined)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [v[l] === undefined ? l : w],
+          message: `${what} needs both dimensions. Give the other one, or clear both.`,
+        });
+      }
     }
 
     /*
@@ -429,6 +448,9 @@ export function parseCostingSheet(formData: FormData) {
     paperRate: f("paperRate"),
 
     actualSheets: f("actualSheets"),
+    partLengthIn: f("partLengthIn"),
+    partWidthIn: f("partWidthIn"),
+    partsPerSheet: f("partsPerSheet"),
     jobLengthIn: f("jobLengthIn"),
     jobWidthIn: f("jobWidthIn"),
     ups: f("ups"),

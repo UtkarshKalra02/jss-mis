@@ -26,21 +26,21 @@ import {
 const SHEET = { sheetLengthIn: 28, sheetWidthIn: 40, gsm: 350 };
 
 /*
- * THE JOB, SET EQUAL TO THE SHEET, and the reason is worth stating because it
- * looks like a fudge.
+ * THE PART, SET EQUAL TO THE SHEET, ONE TO A SHEET. Worth stating because it
+ * looks like a fudge and is the opposite.
  *
- * Since DD12 the four coatings divide the JOB's area, not the sheet's, on
- * Utkarsh's instruction. The rulebook's worked examples predate that and used
- * the sheet — so reproducing "₹25,600 of silver lamination" needs the job size
- * to be the figures the rulebook divided, which are 28 × 40.
+ * Since DD14 there are three sizes and the coatings divide the PART's area,
+ * with every per-1,000 rate charged per part. The rulebook's worked examples
+ * predate all of that and assume the job runs on the whole sheet — which is
+ * exactly `partsPerSheet: 1` with the part equal to the sheet. So this is not
+ * a contrivance to keep old numbers passing; it is the identity case of the new
+ * model, and that the rulebook's figures fall out of it unchanged is the
+ * evidence DD14 did not break the arithmetic.
  *
- * What that preserves is the right thing: the rulebook remains the
- * specification of the ARITHMETIC (area ÷ 175 × sheets), while which pair of
- * numbers feeds it is the part Utkarsh changed. The tests below under "the job
- * size" are the ones that pin the change itself — a different job size moves
- * the figure, and an absent one refuses to cost the coating at all.
+ * The tests under "parts" below pin the change itself: cutting a sheet moves
+ * printing, the coatings, die cutting and pasting, and ups counts per part.
  */
-const JOB_AS_SHEET = { jobLengthIn: 28, jobWidthIn: 40 };
+const PART_AS_SHEET = { partLengthIn: 28, partWidthIn: 40, partsPerSheet: 1 };
 
 /** Everything confirmed as nil, so a test can add back only what it is about. */
 const NOTHING_PENDING = {
@@ -57,7 +57,7 @@ const NOTHING_PENDING = {
  */
 function cost(over: Partial<CostingInput>) {
   return computeCosting(
-    { ...SHEET, ...JOB_AS_SHEET, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
+    { ...SHEET, ...PART_AS_SHEET, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
     RULEBOOK_RATES,
   );
 }
@@ -65,7 +65,7 @@ function cost(over: Partial<CostingInput>) {
 /** The same job, with a chosen subset of the rates available. */
 function costWith(rates: CostingRateEntries, over: Partial<CostingInput>) {
   return computeCosting(
-    { ...SHEET, ...JOB_AS_SHEET, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
+    { ...SHEET, ...PART_AS_SHEET, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
     rates,
   );
 }
@@ -185,8 +185,9 @@ describe("printing and plates", () => {
 });
 
 describe("the area processes, and the three UVs that are not each other", () => {
-  // The rulebook's figures, reproduced with the job size set to 28 × 40 — see
-  // JOB_AS_SHEET at the top, and "the job size" below for the change itself.
+  // The rulebook's figures, reproduced on the identity case — one part to a
+  // sheet, the part being the sheet. See PART_AS_SHEET at the top, and "the
+  // part" below for the change itself.
   it("silver lamination: 28 × 40 ÷ 175 = ₹6.40 a sheet, ₹25,600 at 4,000", () => {
     const r = cost({ lamination: "Silver" });
     expect(line(r, "Lamination (Silver)")).toBe(25_600);
@@ -232,92 +233,113 @@ describe("the area processes, and the three UVs that are not each other", () => 
 });
 
 /* -------------------------------------------------------------------------- */
-/* The job size — DD12                                                         */
+/* Parts — DD14                                                                */
 /* -------------------------------------------------------------------------- */
 
-describe("the job size, which the coatings cost on and paper does not", () => {
-  /** A 10″ × 8″ carton off the same 28″ × 40″ sheet. */
-  const JOB = { jobLengthIn: 10, jobWidthIn: 8 };
+describe("the part, which is what the press actually runs", () => {
+  /** The 28″ × 40″ sheet cut four ways, 2 cartons to a part. */
+  const CUT = { partLengthIn: 14, partWidthIn: 20, partsPerSheet: 4 };
 
-  it("prices lamination on the carton, not on the sheet it is printed on", () => {
-    // 10 × 8 ÷ 175 = ₹0.4571 a sheet × 4,000 = ₹1,828.57, against ₹25,600 if
-    // the sheet's 1,120 square inches were used. A factor of 14 — which is why
-    // the engine refuses to guess which size a coating means.
-    const r = computeCosting(
-      { ...SHEET, ...JOB, actualSheets: 4000, ...NOTHING_PENDING, lamination: "Silver" } as CostingInput,
+  const cut = (over: Partial<CostingInput>) =>
+    computeCosting(
+      { ...SHEET, ...CUT, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
       RULEBOOK_RATES,
     );
-    expect(line(r, "Lamination (Silver)")).toBeCloseTo(1828.57, 2);
+
+  it("runs the press once per part, so cutting a sheet four ways costs four times", () => {
+    // 4,000 sheets x 4 = 16,000 parts through the press, at ₹1,000 a thousand.
+    const r = cut({ printingType: "Normal" });
+    expect(line(r, "Printing (Normal)")).toBe(16_000);
+    expect(line(cost({ printingType: "Normal" }), "Printing (Normal)")).toBe(4000);
+  });
+
+  it("shows its working, so the x4 is on the sheet rather than implied", () => {
+    const r = cut({ printingType: "Normal" });
+    const basis = r.lines.find((l) => l.component === "Printing (Normal)")!.basis;
+    expect(basis).toContain("4,000 sheets × 4 parts = 16,000");
+  });
+
+  it("coats the part's area, not the sheet's, and once per part", () => {
+    // 14 x 20 = 280 sq in ÷ 175 = ₹1.60 a part x 16,000 = ₹25,600 — the same
+    // total as the uncut sheet, which is the arithmetic being self-consistent:
+    // four parts of a quarter the area cost what one whole sheet costs.
+    const r = cut({ lamination: "Silver" });
+    expect(line(r, "Lamination (Silver)")).toBe(25_600);
     expect(r.lines.find((l) => l.component === "Lamination (Silver)")!.basis).toContain(
-      "job 10″ × 8″",
+      "part 14″ × 20″",
     );
   });
 
-  it("prices all four coatings on it — varnish and full UV included", () => {
-    for (const [over, component] of [
-      [{ lamination: "Silver" }, "Lamination (Silver)"],
-      [{ varnish: true }, "Varnish"],
-      [{ hybridUv: true }, "Hybrid UV"],
-      [{ fullUv: true }, "Full UV"],
-    ] as [Partial<CostingInput>, string][]) {
-      const onJob = computeCosting(
-        { ...SHEET, ...JOB, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
-        RULEBOOK_RATES,
-      );
-      const onSheet = cost(over); // JOB_AS_SHEET
-      expect(line(onJob, component), component).toBeLessThan(line(onSheet, component));
-      expect(
-        onJob.lines.find((l) => l.component === component)!.basis,
-        component,
-      ).toContain("job 10″ × 8″");
-    }
+  it("counts ups PER PART, which is the half of it that costs money", () => {
+    // 4,000 sheets x 4 parts x 2 ups = 32,000 cartons. Read as pieces per
+    // sheet it would be 8,000 — a factor of four, and the factor lands on lock
+    // pasting and on cost per piece.
+    const r = cut({ ups: 2 });
+    expect(r.costingPieces).toBe(32_000);
+    expect(costingPieces(costingQuantity(4000) * 4, 2)).toBe(32_000);
   });
 
-  /*
-   * Utkarsh was asked this directly, because it is the difference between
-   * lamination at a quarter of today's figure and lamination at roughly
-   * today's: the area moved to the job, the QUANTITY stayed sheets.
-   */
-  it("multiplies by costing sheets, not by finished pieces", () => {
-    const r = computeCosting(
+  it("charges lock pasting on those pieces", () => {
+    // ₹250 per 1,000 finished pieces x 32,000.
+    const r = cut({ ups: 2, pasting: "Lock" });
+    expect(line(r, "Lock pasting")).toBe(8000);
+  });
+
+  it("die cuts, embosses and side pastes per part", () => {
+    expect(line(cut({ dieCutting: true }), "Die cutting")).toBe(4800);
+    expect(line(cut({ embossing: true }), "Embossing")).toBe(4800);
+    expect(line(cut({ pasting: "Side" }), "Side pasting")).toBe(1600);
+  });
+
+  it("leaves paper on the full sheet, which is what is bought", () => {
+    // The rulebook's ₹11,380.65 per 500 sheets, scaled to 4,000 — unmoved by
+    // how the sheet is cut up afterwards.
+    expect(line(cut({ paperRate: 90 }), "Paper")).toBeCloseTo(91_045.16, 2);
+  });
+
+  it("treats one part to a sheet as the identity, whatever else is on the job", () => {
+    const over: Partial<CostingInput> = {
+      printingType: "Normal",
+      lamination: "Silver",
+      dieCutting: true,
+      ups: 2,
+      paperRate: 90,
+    };
+    const one = computeCosting(
+      { ...SHEET, ...PART_AS_SHEET, actualSheets: 4000, ...NOTHING_PENDING, ...over } as CostingInput,
+      RULEBOOK_RATES,
+    );
+    const absent = computeCosting(
       {
         ...SHEET,
-        ...JOB,
+        partLengthIn: 28,
+        partWidthIn: 40,
         actualSheets: 4000,
-        ups: 4,
         ...NOTHING_PENDING,
-        lamination: "Silver",
+        ...over,
       } as CostingInput,
       RULEBOOK_RATES,
     );
-    // Unchanged by ups: 4,000 sheets, not 16,000 pieces.
-    expect(line(r, "Lamination (Silver)")).toBeCloseTo(1828.57, 2);
+    // Omitting partsPerSheet entirely must mean 1, not 0 — zero parts would
+    // make every per-part head free and the total would look plausible.
+    expect(absent.total).toBe(one.total);
+    expect(absent.total).toBeGreaterThan(0);
   });
 
-  it("leaves paper on the SHEET, which is what paper is bought by", () => {
-    const withJob = computeCosting(
-      { ...SHEET, ...JOB, actualSheets: 4000, ...NOTHING_PENDING, paperRate: 90 } as CostingInput,
-      RULEBOOK_RATES,
-    );
-    // The rulebook's own figure, ₹11,380.65 per 500 sheets, scaled to 4,000.
-    expect(line(withJob, "Paper")).toBeCloseTo(91_045.16, 2);
-  });
-
-  it("is not read at all by spot UV, which stayed a flat rate a sheet", () => {
-    const r = computeCosting(
-      { ...SHEET, ...JOB, actualSheets: 4000, ...NOTHING_PENDING, spotUv: true, spotUvFrame: false } as CostingInput,
-      RULEBOOK_RATES,
-    );
-    expect(line(r, "Spot UV")).toBe(5000); // ₹1.25 × 4,000, whatever the carton is
+  it("never multiplies a per-piece charge by the parts twice over", () => {
+    // Lock pasting is per piece and pieces already include the parts. If the
+    // engine applied parts again it would be 4x this.
+    const r = cut({ ups: 2, pasting: "Lock" });
+    expect(line(r, "Lock pasting")).toBe((250 * 32_000) / 1000);
   });
 
   /*
-   * THE FAILURE THIS GUARDS. Before DD12 every coating divided a size that was
-   * always present, so none of them could be absent. Now one can — and a
-   * coating costed on a missing size would come out at ₹0.00 and read as a
-   * confirmed answer, which is the single thing this engine exists to refuse.
+   * THE FAILURE THIS GUARDS, unchanged in shape from DD12 and now about the
+   * part: a coating costed on a missing size would come out at ₹0.00 and read
+   * as a confirmed answer, which is the single thing this engine exists to
+   * refuse.
    */
-  it("refuses to cost a coating when nobody has given it, and says so once", () => {
+  it("refuses to cost a coating with no part size, and says so once", () => {
     const r = computeCosting(
       {
         ...SHEET,
@@ -333,28 +355,32 @@ describe("the job size, which the coatings cost on and paper does not", () => {
     expect(r.lines.map((l) => l.component)).not.toContain("Hybrid UV");
     expect(r.lines.map((l) => l.component)).not.toContain("Full UV");
 
-    // Asked ONCE for three heads. Four identical lines is a list people stop
-    // reading, and then stop reading the one that mattered.
-    const asks = r.missing.filter((m) => m.startsWith("Job size"));
+    const asks = r.missing.filter((m) => m.startsWith("Part size"));
     expect(asks).toHaveLength(1);
-    expect(asks[0]).toContain("not on the paper sheet");
+    expect(asks[0]).toContain("not on the full sheet");
   });
 
-  it("never asks for it on a job that has no coating", () => {
+  it("never asks for it on a job with no coating", () => {
     const r = computeCosting(
       { ...SHEET, actualSheets: 4000, ...NOTHING_PENDING, printingType: "Normal" } as CostingInput,
       RULEBOOK_RATES,
     );
-    expect(r.missing.some((m) => m.startsWith("Job size"))).toBe(false);
+    expect(r.missing.some((m) => m.startsWith("Part size"))).toBe(false);
   });
 
   it("treats one dimension alone as no size, rather than squaring the one it has", () => {
     const r = computeCosting(
-      { ...SHEET, jobLengthIn: 10, actualSheets: 4000, ...NOTHING_PENDING, fullUv: true } as CostingInput,
+      { ...SHEET, partLengthIn: 14, actualSheets: 4000, ...NOTHING_PENDING, fullUv: true } as CostingInput,
       RULEBOOK_RATES,
     );
     expect(r.lines.map((l) => l.component)).not.toContain("Full UV");
-    expect(r.missing.some((m) => m.startsWith("Job size"))).toBe(true);
+    expect(r.missing.some((m) => m.startsWith("Part size"))).toBe(true);
+  });
+
+  it("costs the carton's size at nothing at all — it is specification only", () => {
+    const withCarton = cut({ lamination: "Silver", jobLengthIn: 10, jobWidthIn: 8 } as Partial<CostingInput>);
+    const without = cut({ lamination: "Silver" });
+    expect(withCarton.total).toBe(without.total);
   });
 });
 

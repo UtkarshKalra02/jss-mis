@@ -326,6 +326,14 @@ const SCHEMA_EXPECTATIONS: {
                from costing_sheet limit 1`,
   },
   {
+    // The part, which every per-1,000 rate and all four coatings now depend
+    // on. Same loud failure as 0054: the costing pages select these columns.
+    what: "the part size and parts per sheet",
+    since: "0055_costing_parts",
+    sql: sql`select "part_length_in", "parts_per_sheet"
+               from costing_sheet limit 1`,
+  },
+  {
     // The FUNCTION rather than the tables: petty_cash without
     // petty_cash_balance_on() is the dangerous half-state, because every
     // balance on the screen reads it and the tables alone would render a sheet

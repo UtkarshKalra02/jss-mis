@@ -183,6 +183,22 @@ export default async function CostingSheetPage({
             value={sheet.paperRate ? `₹${trim(sheet.paperRate)} per kg` : "not confirmed"}
           />
           <Row
+            label="Part"
+            value={
+              sheet.partLengthIn && sheet.partWidthIn
+                ? `${trim(sheet.partLengthIn)}" × ${trim(sheet.partWidthIn)}" · ${sheet.partsPerSheet} per sheet`
+                : `not given · ${sheet.partsPerSheet} per sheet`
+            }
+          />
+          <Row
+            label="Carton"
+            value={
+              sheet.jobLengthIn && sheet.jobWidthIn
+                ? `${trim(sheet.jobLengthIn)}" × ${trim(sheet.jobWidthIn)}"`
+                : "not given"
+            }
+          />
+          <Row
             label="Sheets"
             value={
               quantityWasRounded

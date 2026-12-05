@@ -85,6 +85,20 @@ export default async function QuotationPrintPage({
         .filter(Boolean)
         .join(", "),
     },
+    /*
+     * The CARTON, which is the one size the customer recognises — they ordered
+     * a 10" x 8" box, not a part off a 25" x 36" sheet. The sheet and the part
+     * are how the factory makes it; printing them here would invite questions
+     * about the make-ready rather than about the box (DD7, DD14).
+     */
+    ...(sheet.jobLengthIn && sheet.jobWidthIn
+      ? [
+          {
+            label: "Size",
+            value: `${trim(sheet.jobLengthIn)}" × ${trim(sheet.jobWidthIn)}"`,
+          },
+        ]
+      : []),
     {
       label: "Printing",
       value:

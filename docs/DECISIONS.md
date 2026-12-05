@@ -6451,3 +6451,80 @@ shrinks is somebody hunting for the foiling rate on a job that is not foiled.
 surface, foiling, die, pasting, charges, margin, notes. Shortening it further means deciding
 which questions a costing can be taken without, and that is a conversation about the rulebook
 rather than about layout.
+
+## DD14 — the sheet is cut into parts, and DD12 was wrong
+
+*Utkarsh, 5 Dec 2026, after 0054 was already live: "Whatever it is so, just saying, that the paper
+size comes big suppose 25x36, it gets divided into parts according to job size. And that part has
+number of Ups per piece. Did you get it"*
+
+He was telling me how the factory works, not asking for a feature, and it exposed a wrong model
+that I had already deployed. **DD12 is superseded.**
+
+### Three sizes, not two
+
+| | | drives |
+|---|---|---|
+| the **sheet** | 25″ × 36″, as bought | **paper, and nothing else** |
+| the **part** | cut from the sheet for this job, say 12.5″ × 18″. Runs on the press | printing, all four coatings, spot UV, die cutting, embossing, side pasting |
+| the **carton** | 10″ × 8″, what was ordered | the quotation's specification. Costed on by **nothing** |
+
+And the quantities chain from it: `sheets` is what paper is bought by and where the 3,300 rounding
+slab applies; `parts = sheets × partsPerSheet` is what the press runs; `pieces = parts × ups` is
+what is delivered.
+
+**Ups is per PART.** That is the half of his sentence that costs money. The old code read ups as
+pieces per sheet, so a 25 × 36 cut four ways with 2 ups to a part came out at two cartons a sheet
+instead of eight — a factor of four, landing on lock pasting and on cost per piece.
+
+### What was wrong in production, and for how long
+
+Between 0054 going live and this, printing, die cutting, embossing and side pasting all multiplied
+**full sheets**. On a job whose sheet is cut four ways they were a **quarter** of the true figure.
+The four coatings divided the carton's area instead of the part's. **Nothing had been approved and
+no quotation number had been issued**, so no customer saw any of it — checked on the production
+database, not assumed.
+
+### Parts per sheet is 1 by default, and that is what makes it safe
+
+One part to a sheet is the identity: `parts === sheets`, and every figure in the engine is what it
+was. So the draft row that predates 0055 keeps costing exactly as it did, and — more usefully —
+the rulebook's own worked examples, which assume the job runs on the whole sheet, are *still the
+tests of the arithmetic*. `PART_AS_SHEET` in the engine tests is not a contrivance to keep old
+numbers green; it is the identity case, and that ₹25,600 of silver lamination falls out of it
+unchanged is the evidence DD14 did not break anything.
+
+There is a pleasing check in the other direction too: the 28 × 40 sheet cut four ways into 14 × 20
+parts laminates at ₹25,600 as well — four parts of a quarter the area cost what one whole sheet
+costs. The arithmetic is self-consistent, which it would not be if the quantity and the area had
+moved independently.
+
+### It is typed, not calculated
+
+`floor(25 ÷ 12.5) × floor(36 ÷ 18)` is 4 and would be right surprisingly often. It ignores grain
+direction and gripper margin, so it is confidently wrong on exactly the jobs where the answer is
+not obvious — and a confidently wrong number is the only kind of costing error that reaches a
+customer. Offered the choice, Utkarsh picked a typed box.
+
+### A worse bug found on the way: DD12's job size never reached the database
+
+The row builder in `actions.ts` lists every column by hand, and 0054 never added its two lines. So
+the job size box I shipped that morning wrote **NULL every time** and did nothing at all.
+
+Nothing caught it, and the reasons are worth keeping:
+
+- **tsc cannot.** An absent column in a Drizzle insert is a legal partial insert, not a type error.
+- **No test went from a parsed form to a stored row and back.** The form tests stop at the parse,
+  the engine tests start from a typed input, and the two never met.
+
+So `tests/costing-roles.test.ts` now has *"every size the form offers survives the round trip"* —
+it inserts a costing with all six measurements, asserts each column holds what was typed, asserts
+`toInput` hands them to the engine, and asserts the database refuses half a size and zero parts.
+The measurement list is spelled out, so adding a box to the form without wiring it through fails
+there.
+
+**The lesson is about where I stopped checking.** Both DD12 bugs — the wrong model and the dead
+column — would have been caught by one person taking one costing and looking at the result. I had
+written "nobody has looked at this" at the end of every message that day and then kept building on
+top of it anyway. A green suite is evidence about the code I wrote, not about the model being
+right, and 953 tests said nothing about either failure.

@@ -136,9 +136,33 @@ export function costingQuantity(actualSheets: number): number {
   return Math.ceil(sheets / 1000) * 1000;
 }
 
-/** Finished pieces the costing quantity yields. UPS = pieces per sheet. */
-export function costingPieces(costingSheets: number, ups: number): number {
-  return costingSheets * ups;
+/**
+ * PARTS the costing quantity yields — the press sheets (DD14).
+ *
+ * Utkarsh: "the paper size comes big suppose 25x36, it gets divided into parts
+ * according to job size. And that part has number of Ups per piece." So a
+ * 25″ × 36″ sheet cut four ways gives four parts, and it is the PART that goes
+ * through the press, the laminator and the die.
+ *
+ * ONE is the identity and the default. A job that runs on the whole sheet has
+ * one part, and then every figure in this engine is what it was before DD14 —
+ * which is why the rulebook's worked examples are still the tests.
+ */
+export function costingParts(costingSheets: number, partsPerSheet: number): number {
+  if (!Number.isFinite(partsPerSheet) || partsPerSheet < 1) return costingSheets;
+  return costingSheets * Math.floor(partsPerSheet);
+}
+
+/**
+ * Finished pieces. UPS IS PER PART, not per sheet (DD14) — his words, "that
+ * part has number of Ups per piece".
+ *
+ * This took an argument called `costingSheets` before and multiplied by ups,
+ * which silently dropped the parts: a 25 × 36 sheet cut four ways with 2 ups a
+ * part yields EIGHT cartons a sheet, and the old arithmetic said two.
+ */
+export function costingPieces(costingParts: number, ups: number): number {
+  return costingParts * ups;
 }
 
 /** Rupees, to the paisa. Every line is rounded here and totals sum the rounded

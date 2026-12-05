@@ -386,6 +386,13 @@
       "when": 1796462661456,
       "tag": "0054_costing_job_size",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796468436413,
+      "tag": "0055_costing_parts",
+      "breakpoints": true
     }
   ]
 }

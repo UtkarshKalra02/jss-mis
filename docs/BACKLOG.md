@@ -801,13 +801,15 @@ read before touching it.
 > gets taken is the real test, and the figures on it should be checked by hand before anybody
 > sends the quotation out.
 
-- **A piece size that drives ups.** DD12 added the carton's size because the coatings are
-  charged on it. Nothing uses it to CHECK the ups: a 10″ × 8″ carton on a 28″ × 40″ sheet is
-  about 4-up with grain and gripper allowed for, and the sheet takes ups as a typed number
-  nobody verifies. Worth doing eventually, and genuinely harder than it looks — the allowance
-  depends on grain direction, gripper margin and how the job is ganged, so a naive
-  `floor(sheet ÷ carton)` would be confidently wrong more often than useful. Not a calculation
-  to guess at.
+- **Checking the three sizes against each other.** DD14 stores the sheet, the part and the
+  carton, and `parts per sheet` and `ups` are both typed. Nothing checks that the numbers are
+  consistent: four 18″ × 12.5″ parts do not fit on a 25″ × 36″ sheet, and the costing will
+  happily say they do. The arithmetic to flag it is easy; the arithmetic to be RIGHT about it
+  is not, because the allowance depends on grain direction, gripper margin and how the job is
+  ganged. Worth doing as a **warning that never blocks** — "these sizes do not look like they
+  fit" beside the box, never a refusal, because the person in front of the press knows
+  something the formula does not. What must not be built is a calculated parts-per-sheet that
+  overrides what somebody typed.
 
 - **Switching the rate master back on.** This is the one Utkarsh has already asked for, in
   advance: *"rates should be entered manually for now, we can change it afterwards"* (DD10).

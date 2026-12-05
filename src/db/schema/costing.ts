@@ -114,17 +114,43 @@ export const costingSheet = pgTable(
 
     actualSheets: integer().notNull(),
 
-    /* -- the job ---------------------------------------------------------- */
+    /* -- the part, and the job ------------------------------------------- */
 
     /**
-     * The FINISHED CARTON in inches, which is a different size from the sheet
-     * above and since DD12 the one the four coatings cost on.
+     * THREE SIZES, and this table holds all of them (DD14). Utkarsh: "the paper
+     * size comes big suppose 25x36, it gets divided into parts according to job
+     * size. And that part has number of Ups per piece."
+     *
+     * The PART is the piece the sheet is cut into — what the press runs, what
+     * the laminator coats, what the die cuts. Every per-1,000 rate and all four
+     * coatings are charged on it.
      *
      * Nullable, because a job with no lamination, varnish, hybrid UV or full UV
-     * never needs it. When one of those applies the engine refuses to cost it
-     * without the size — the same place every other "ask, do not assume" rule
-     * bites, rather than a constraint that would block saving a half-filled
-     * draft.
+     * never needs the size. When one of those applies the engine refuses to
+     * cost it without one — the same place every other "ask, do not assume"
+     * rule bites, rather than a constraint that would block saving a
+     * half-filled draft.
+     */
+    partLengthIn: numeric({ precision: 8, scale: 2 }),
+    partWidthIn: numeric({ precision: 8, scale: 2 }),
+
+    /**
+     * How many parts one sheet is cut into. TYPED, never derived from the two
+     * sizes: `floor(25 ÷ 12.5) × floor(36 ÷ 18)` ignores grain direction and
+     * gripper margin, so it is confidently wrong on exactly the jobs where it
+     * matters.
+     *
+     * DEFAULT 1 is the identity — a job that runs on the whole sheet has one
+     * part, and then every figure is what it was before DD14. That is also what
+     * makes 0055 safe on a row that predates it.
+     */
+    partsPerSheet: integer().notNull().default(1),
+
+    /**
+     * The FINISHED CARTON in inches. Recorded and printed on the quotation's
+     * specification, because it is the size the customer recognises — and NOT
+     * costed on by anything. DD12 had the coatings dividing this; DD14 moved
+     * them to the part, which is what physically goes through the machine.
      */
     jobLengthIn: numeric({ precision: 8, scale: 2 }),
     jobWidthIn: numeric({ precision: 8, scale: 2 }),
@@ -272,7 +298,18 @@ export const costingSheet = pgTable(
     check(
       "costing_sheet_job_size_positive",
       sql`(${t.jobLengthIn} is null or ${t.jobLengthIn} > 0)
-          and (${t.jobWidthIn} is null or ${t.jobWidthIn} > 0)`,
+          and (${t.jobWidthIn} is null or ${t.jobWidthIn} > 0)
+          and (${t.partLengthIn} is null or ${t.partLengthIn} > 0)
+          and (${t.partWidthIn} is null or ${t.partWidthIn} > 0)`,
+    ),
+
+    /*
+     * At least one part to a sheet. Zero would make parts zero and every
+     * per-part head free, which is the silent kind of wrong.
+     */
+    check(
+      "costing_sheet_parts_per_sheet_positive",
+      sql`${t.partsPerSheet} is not null and ${t.partsPerSheet} >= 1`,
     ),
 
     /*
@@ -283,7 +320,8 @@ export const costingSheet = pgTable(
      */
     check(
       "costing_sheet_job_size_complete",
-      sql`(${t.jobLengthIn} is null) = (${t.jobWidthIn} is null)`,
+      sql`(${t.jobLengthIn} is null) = (${t.jobWidthIn} is null)
+          and (${t.partLengthIn} is null) = (${t.partWidthIn} is null)`,
     ),
 
     /*

@@ -75,8 +75,14 @@ export function toInput(row: CostingSheetRow): CostingInput {
     gsm: row.gsm,
     paperRate: num(row.paperRate),
 
-    jobLengthIn: num(row.jobLengthIn),
-    jobWidthIn: num(row.jobWidthIn),
+    /*
+     * The PART and how many come off a sheet (DD14). The carton's own size is
+     * NOT passed to the engine — nothing is costed on it, and handing the
+     * engine a field it must not use is how it gets used.
+     */
+    partLengthIn: num(row.partLengthIn),
+    partWidthIn: num(row.partWidthIn),
+    partsPerSheet: row.partsPerSheet,
 
     actualSheets: row.actualSheets,
     ups: row.ups ?? undefined,
