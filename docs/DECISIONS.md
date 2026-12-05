@@ -6060,6 +6060,13 @@ online."*
 On it: the letterhead, the quotation number and date, who it is for, the job and its
 specification, the quantity, the total price, and the rate that works out at per piece.
 
+The **rate per piece** went on unasked — he asked for the final cost after margin, which is the
+total. I put it there because that is the figure a customer compares against another printer's
+quote, and dividing by the quantity is the first thing they would do anyway. Put to him with the
+offer to take it off, and on 5 Dec 2026: **"Yes keep both."** So it stays, and it is still the
+only derived figure the customer sees — nothing about cost, margin or profit follows it onto the
+page.
+
 Off it, each for its own reason:
 
 - **The component breakdown.** Not left off for tidiness — the breakdown *is* the factory's
@@ -6199,7 +6206,8 @@ as unconfirmed.
 
 **`foilingAreaFactor` is NOT prefilled**, and it is the one a reader will expect to find in the
 set: `foiled L × W × 2.5` is dimensionally a divisor's twin. It is out because the rulebook says
-its basis is confirmed per job. One line to move if that reads wrong.
+its basis is confirmed per job — put to him as the one judgement call in the split, and confirmed
+on 5 Dec 2026 ("Yes keep both"). One line to move if a job ever shows that reading to be wrong.
 
 **Prefilled is not fixed.** The box is an ordinary editable box, what is in it at submit lands in
 that sheet's own snapshot like any other rate, and a typed value always wins over the master when
