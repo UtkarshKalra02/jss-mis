@@ -94,17 +94,20 @@ describe("who gets costing", () => {
   });
 
   /*
-   * It was marked built, and the link went live on production on 5 Dec 2026
-   * against a database with no costing_sheet, where the first page load throws.
-   * Held back instead until 0053 is promoted. The nav entry stays — the module
-   * is not hidden, it is not yet reachable — and the commit that promotes 0053
-   * moves "costing" from AWAITING_MIGRATION into BUILT.
+   * Built again, and this assertion is the reason the round trip is worth
+   * keeping in the history. It was marked built on 5 Dec 2026 with 0053 on dev
+   * only, so the link went live against a production database with no
+   * costing_sheet; it was held back; 0053 was promoted the same day after the
+   * rehearsal passed on production data, so it moved back. Both halves are
+   * pinned — in BUILT, and no longer held back — because the failure mode now
+   * is the opposite one: a module left in AWAITING_MIGRATION after its
+   * migration lands is a finished screen nobody can reach.
    */
-  it("is in the nav, and held back until 0053 reaches production", () => {
+  it("is in the nav, marked built, and no longer held back", () => {
     const entry = NAV.flatMap((g) => g.items).find((i) => i.resource === "costing");
     expect(entry?.href).toBe("/costing");
-    expect(AWAITING_MIGRATION.has("costing")).toBe(true);
-    expect(BUILT.has("costing")).toBe(false);
+    expect(BUILT.has("costing")).toBe(true);
+    expect(AWAITING_MIGRATION.has("costing")).toBe(false);
   });
 });
 

@@ -6224,8 +6224,8 @@ that matters is unchanged: a correction affects **that sheet and no other**.
 with "for now", and the right fix is the copy-an-old-costing feature already in `BACKLOG.md` —
 which must copy the rates and **must not** copy the paper rate, the die charge or the freight.
 
-*Superseded in part by [DD11](#dd11--a-screen-can-be-built-and-not-yet-released-and-the-nav-has-to-know):
-the costing screens exist but are held back from the sidebar until 0053 reaches production.*
+*See [DD11](#dd11--a-screen-can-be-built-and-not-yet-released-and-the-nav-has-to-know): the
+costing screens were held back from the sidebar for part of 5 Dec 2026, until 0053 was promoted.*
 
 ## DD11 — a screen can be built and not yet released, and the nav has to know
 
@@ -6275,3 +6275,34 @@ no state for it to leave behind.
 migration has **two** release steps, and pushing the code is only the first. Until the migration
 is promoted, the screen is held back. The cost of remembering that is one line in a set; the cost
 of forgetting it is a 500 on a live screen.
+
+### How it actually ended, the same afternoon
+
+The hold-back was committed and not yet pushed when Utkarsh hit the error himself and asked which
+way to close it. He chose **promote**, which made the hold-back moot within the hour — so the set
+above was written, used once, and emptied on the same day. It stays anyway, and the round trip is
+pinned by a test, because the gap it covers is structural: every module whose first commit carries
+a migration opens it again.
+
+**What promotion was gated on, and what the gate actually said.** The brief wants the section 4
+acceptance checks against a production snapshot, and `scripts/rehearse-migrations.ts` is that
+check — it applies the batch to the real production database inside one transaction, compares, and
+always rolls back. On 5 Dec 2026 against `ep-wispy-dawn`, with 0053 the only pending migration:
+
+- all 13 existing views returned identical rows before and after, on the columns they already had;
+- not one existing row was written and **not one audit row** appeared — 5,968 before, 5,968 after,
+  newest audit timestamp unmoved;
+- the batch added 52 columns, 11 constraints, 5 enums, 2 partial unique indexes, 1 trigger and the
+  21 settings, and nothing else;
+- the down file restored the schema **exactly** — 793 columns, 533 constraints, 156 indexes, 26
+  functions, 41 triggers, 13 views, 33 enums, 9 settings, all identical;
+- and the views read the same again after the down.
+
+Then 0053 was applied for real and `/api/health` answered `ok: true`, `upToDate: true`.
+
+**The order of events is worth keeping, because it is the wrong order.** The rehearsal that
+qualified this migration ran AFTER the code was already live and 500ing, not before. It passed,
+and the promotion was clean, and none of that makes the sequence correct: the acceptance check is
+cheap, it runs against production without touching it, and running it before the push would have
+made the whole incident visible as a missing migration rather than as a broken screen. It takes
+about three seconds. Run it first.

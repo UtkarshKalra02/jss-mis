@@ -295,7 +295,7 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "job_planning",
   "material",
   "petty_cash",
-  // "costing" — see AWAITING_MIGRATION below.
+  "costing",
 ]);
 
 /**
@@ -311,8 +311,10 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // 0053 is applied on the dev branch and not on production. Section DD was
-  // pushed to main on 5 Dec 2026 before promotion, so the link would have gone
-  // live against a database with no costing_sheet.
-  "costing",
+  // EMPTY, and kept. Costing was the first member and was released the same
+  // day — 0053 promoted to production on 5 Dec 2026, so "costing" moved up into
+  // BUILT and left here. The set stays because the gap it covers is structural,
+  // not a one-off: any module whose first commit carries a migration opens it
+  // again, and the next person wants the mechanism and its tests already here
+  // rather than discovering the need the way this one was discovered.
 ]);
