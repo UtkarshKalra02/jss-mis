@@ -6223,3 +6223,55 @@ that matters is unchanged: a correction affects **that sheet and no other**.
 **The cost.** A repeat job means retyping six or seven rates. That is the friction he accepted
 with "for now", and the right fix is the copy-an-old-costing feature already in `BACKLOG.md` —
 which must copy the rates and **must not** copy the paper rate, the die charge or the freight.
+
+*Superseded in part by [DD11](#dd11--a-screen-can-be-built-and-not-yet-released-and-the-nav-has-to-know):
+the costing screens exist but are held back from the sidebar until 0053 reaches production.*
+
+## DD11 — a screen can be built and not yet released, and the nav has to know
+
+*5 Dec 2026, minutes after section DD was pushed to `main`.*
+
+Costing was committed with `"costing"` in `BUILT`, and `main` deploys. 0053 was applied on the
+dev branch only, so for a few minutes the production sidebar offered OWNER, ACCOUNTS and ADMIN a
+Costing link into a database with no `costing_sheet` — where, as the comment in `health/route.ts`
+already said in so many words, the first page load throws.
+
+Nothing was damaged. The page fails on its first read, so there was no write, no partial row and
+no bad figure; the exposure was a broken screen in front of the three people who most need to
+trust the system. Asked which way to close it, Utkarsh chose to **hide the link** rather than
+promote, which is the right call twice over: promotion is his word for a phase, and neither of us
+has yet looked at a single costing screen with our eyes.
+
+**The mistake was in `BUILT`'s definition, not in forgetting to update it.** It read "screens
+that exist right now", and every test pinned it to the filesystem — an entry is built exactly
+when its `page.tsx` exists. That rule is why the store never shipped a live route with a dead
+link again, and it is also quietly wrong: a page's existence is a fact about the repository,
+while reaching it is a fact about **the database this code is talking to**. Those two agree on
+every screen built before a migration gap opened between dev and production, which is why it
+took until section DD to notice.
+
+So `BUILT` keeps its filesystem rule and gains one named exception, `AWAITING_MIGRATION`:
+
+- a member must have a nav entry and a page on disk — otherwise it is simply not built and
+  belongs in neither set;
+- a member must NOT be in `BUILT`;
+- the commit that promotes its migration moves it into `BUILT` and deletes it from here.
+
+All three are tested, because the failure this set invites is the opposite of the one it fixes: a
+resource left held back after its migration is promoted is a finished screen nobody can reach
+from the sidebar, and nothing else in the suite would say a word about it.
+
+**The sidebar says which kind of inert it is.** An unbuilt entry has always rendered as a dimmed
+`<span>` with no link — the right behaviour, reused here unchanged — but its tooltip read "Built
+in Phase 7", which for a held-back entry is a lie to the one person who hovers it wondering where
+Costing went. Held back now reads *"Ready, waiting to be released on this database."*
+
+**What this does not fix.** A typed `/costing` URL still reaches the page on production and still
+throws. Hiding the link is the right half of the fix; promoting 0053 is the whole one. What makes
+the half acceptable in the meantime is that the failure is a read on the first query — there is
+no state for it to leave behind.
+
+**The lesson, stated so the next module gets it for free:** a commit that adds a screen and a
+migration has **two** release steps, and pushing the code is only the first. Until the migration
+is promoted, the screen is held back. The cost of remembering that is one line in a set; the cost
+of forgetting it is a 500 on a live screen.

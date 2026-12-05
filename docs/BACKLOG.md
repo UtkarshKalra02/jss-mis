@@ -793,6 +793,14 @@ Built on 5 Dec 2026 from the rulebook Utkarsh pasted: the engine, the sheet, the
 snapshot, approval, and the printed quotation. Four things it does not do, and one thing to
 read before touching it.
 
+> **Held back, not finished.** 0053 is applied on the dev branch only, so `"costing"` sits in
+> `AWAITING_MIGRATION` rather than `BUILT` and the sidebar shows it dimmed (DD11). **The commit
+> that promotes 0053 must move it into `BUILT` and delete it from `AWAITING_MIGRATION`** — the
+> suite will fail until it does, which is deliberate. Promotion also still wants the two things
+> nobody has done: the section 4 acceptance checks against a production snapshot, and somebody
+> actually looking at `/costing/new`, the sheet, the list and the printed quotation with their
+> eyes. None of it has been seen rendered.
+
 - **Switching the rate master back on.** This is the one Utkarsh has already asked for, in
   advance: *"rates should be entered manually for now, we can change it afterwards"* (DD10).
   Every rate is typed on each costing today, and the `costing_*` settings only supply the

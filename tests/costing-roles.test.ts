@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { ACCESS, can, ROLES, type Role } from "@/auth/roles";
-import { BUILT, NAV } from "@/components/shell/nav";
+import { AWAITING_MIGRATION, BUILT, NAV } from "@/components/shell/nav";
 import {
   auditedInsert,
   auditedRestore,
@@ -93,10 +93,18 @@ describe("who gets costing", () => {
     }
   });
 
-  it("is in the nav and marked built, so the sidebar and the guard agree", () => {
+  /*
+   * It was marked built, and the link went live on production on 5 Dec 2026
+   * against a database with no costing_sheet, where the first page load throws.
+   * Held back instead until 0053 is promoted. The nav entry stays — the module
+   * is not hidden, it is not yet reachable — and the commit that promotes 0053
+   * moves "costing" from AWAITING_MIGRATION into BUILT.
+   */
+  it("is in the nav, and held back until 0053 reaches production", () => {
     const entry = NAV.flatMap((g) => g.items).find((i) => i.resource === "costing");
     expect(entry?.href).toBe("/costing");
-    expect(BUILT.has("costing")).toBe(true);
+    expect(AWAITING_MIGRATION.has("costing")).toBe(true);
+    expect(BUILT.has("costing")).toBe(false);
   });
 });
 

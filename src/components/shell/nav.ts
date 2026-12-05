@@ -264,6 +264,18 @@ export const NAV: NavGroup[] = [
  * Screens that exist right now. Kept separate from `phase` because a screen
  * lands mid-phase: Clients is Phase 1 but arrives two commits after the shell,
  * and linking to it early would 404.
+ *
+ * "EXIST" MEANS ON THE DATABASE THIS CODE IS TALKING TO, not in the repository.
+ * A screen whose migration is applied on dev and not on production is built
+ * here and broken there, and the nav would link OWNER, ACCOUNTS and ADMIN
+ * straight into it. That is what happened to Costing on 5 Dec 2026: the module
+ * was pushed with 0053 applied on dev only, so the link went live against a
+ * production database with no costing_sheet, where the first page load throws.
+ *
+ * Hiding it is the right half of the fix and not the whole one — a typed URL
+ * still reaches the page. What makes that acceptable is that nothing writes:
+ * the page fails on its first read. Promotion is the whole fix, and it is
+ * Utkarsh's word for the phase, never an inference from a green test run.
  */
 export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "dashboard",
@@ -283,5 +295,24 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "job_planning",
   "material",
   "petty_cash",
+  // "costing" — see AWAITING_MIGRATION below.
+]);
+
+/**
+ * The one reason an entry may be absent from BUILT while its page sits on disk.
+ *
+ * Without this set the rule "built means the page exists" is checked against
+ * the filesystem by tests/nav-built.test.ts, and dropping a resource out of
+ * BUILT simply breaks that test. Breaking it is not the answer, because the
+ * rule it pins is the one that stopped the store shipping with a live route and
+ * a dead link. Naming the exception keeps the rule and makes the exception
+ * temporary: every member here MUST have a page, must NOT be in BUILT, and the
+ * commit that promotes its migration moves it into BUILT and deletes it from
+ * here. An entry nobody moves is an entry the suite keeps pointing at.
+ */
+export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
+  // 0053 is applied on the dev branch and not on production. Section DD was
+  // pushed to main on 5 Dec 2026 before promotion, so the link would have gone
+  // live against a database with no costing_sheet.
   "costing",
 ]);

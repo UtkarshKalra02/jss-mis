@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import type { Resource } from "@/auth/roles";
 import { cn } from "@/lib/utils";
 
-import { BUILT, NAV, type NavGroup } from "./nav";
+import { AWAITING_MIGRATION, BUILT, NAV, type NavGroup } from "./nav";
 
 /**
  * Client component only because the active link needs the current pathname.
@@ -42,16 +42,26 @@ export function SidebarNav({
             {group.items.map((item) => {
               const Icon = item.icon;
               const built = BUILT.has(item.resource);
+              const held = AWAITING_MIGRATION.has(item.resource);
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
               // Not yet built: shown, but inert. Communicates the shape of the
               // finished system without offering a link that 404s.
+              //
+              // A HELD-BACK entry is inert for a different reason and says so:
+              // the screen exists, its migration is not on this database yet,
+              // and "Built in Phase 7" would be a lie to the one person who
+              // hovers it wondering where Costing went.
               if (!built) {
                 return (
                   <li key={item.resource}>
                     <span
                       aria-disabled="true"
-                      title={`Built in Phase ${item.phase}`}
+                      title={
+                        held
+                          ? "Ready, waiting to be released on this database"
+                          : `Built in Phase ${item.phase}`
+                      }
                       className="text-muted-foreground/45 flex h-8 cursor-default items-center gap-2.5 rounded-md px-3 text-[13px]"
                     >
                       <Icon className="size-4 shrink-0" strokeWidth={1.75} />
