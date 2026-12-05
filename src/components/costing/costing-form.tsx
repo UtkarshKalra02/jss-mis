@@ -50,6 +50,7 @@ function Field({
   placeholder,
   required,
   inputMode = "decimal",
+  onChange,
 }: {
   name: string;
   label: string;
@@ -58,6 +59,8 @@ function Field({
   placeholder?: string;
   required?: boolean;
   inputMode?: "decimal" | "numeric" | "text";
+  /** For a box whose value decides whether another box is shown. */
+  onChange?: (value: string) => void;
 }) {
   return (
     <div className="space-y-1.5">
@@ -70,6 +73,7 @@ function Field({
         placeholder={placeholder}
         defaultValue={defaultValue}
         autoComplete="off"
+        onChange={(e) => onChange?.(e.currentTarget.value)}
       />
       {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
     </div>
@@ -81,11 +85,14 @@ function Check({
   label,
   hint,
   defaultChecked,
+  onChange,
 }: {
   name: string;
   label: string;
   hint?: string;
   defaultChecked?: boolean;
+  /** So the rate for this process can appear the moment it is ticked. */
+  onChange?: (checked: boolean) => void;
 }) {
   return (
     <label className="flex items-start gap-2.5 text-[13px]">
@@ -93,6 +100,7 @@ function Check({
         type="checkbox"
         name={name}
         defaultChecked={defaultChecked}
+        onChange={(e) => onChange?.(e.currentTarget.checked)}
         className="border-input accent-foreground mt-0.5 size-4 rounded"
       />
       <span>
@@ -243,6 +251,57 @@ export function CostingForm({
 
   const [clientId, setClientId] = useState(sheet?.clientId ?? "");
 
+  /*
+   * WHAT THE JOB IS, held in state for one reason: so the form shows the rates
+   * for the processes this job actually uses and nothing else.
+   *
+   * Before this there were twenty-one rate boxes on every costing. A plain
+   * four-colour printed job — no coating, no foil, no die, no pasting — faced
+   * seventeen boxes it would never use, each with a sentence under it about an
+   * unverified figure. That is not a form somebody reads; it is a form somebody
+   * scrolls past, and the one box that mattered got scrolled past with it.
+   *
+   * NOTHING IS REMOVED. Every rate is one tick away, and the tick is the
+   * question the engine was going to ask anyway ("is this job foiled?"). The
+   * form now asks it in the order the engine does.
+   *
+   * These mirror the inputs rather than controlling them — the inputs keep
+   * their defaultValue and the form still posts in one piece. A mirror can
+   * drift from what it reflects; what makes it safe here is that nothing is
+   * DERIVED from this state. It decides what is on screen, never what is
+   * submitted and never an amount: the engine recomputes from the posted form.
+   */
+  const [printingType, setPrintingType] = useState(sheet?.printingType ?? "");
+  const [coloursNormal, setColoursNormal] = useState(sheet?.coloursNormal ?? 0);
+  const [coloursMetallicUv, setColoursMetallicUv] = useState(sheet?.coloursMetallicUv ?? 0);
+  const [lamination, setLamination] = useState<string>(sheet?.lamination ?? "None");
+  const [varnish, setVarnish] = useState(sheet?.varnish ?? false);
+  const [hybridUv, setHybridUv] = useState(sheet?.hybridUv ?? false);
+  const [fullUv, setFullUv] = useState(sheet?.fullUv ?? false);
+  const [spotUv, setSpotUv] = useState(sheet?.spotUv ?? false);
+  const [foiling, setFoiling] = useState(sheet?.foiling ?? false);
+  const [dieCutting, setDieCutting] = useState(sheet?.dieCutting ?? false);
+  const [embossing, setEmbossing] = useState(sheet?.embossing ?? false);
+  const [pasting, setPasting] = useState<string>(sheet?.pasting ?? "None");
+
+  /** The one lamination divisor this finish uses — not all four. */
+  const laminationRate: keyof CostingRates | null =
+    lamination === "Matte"
+      ? "laminationMatteDivisor"
+      : lamination === "Gloss"
+        ? "laminationGlossDivisor"
+        : lamination === "Silver"
+          ? "laminationSilverDivisor"
+          : lamination === "Thermal Matte" || lamination === "Thermal Gloss"
+            ? "laminationThermalDivisor"
+            : null;
+
+  /** A whole number typed into a count box, for deciding what to show. */
+  const count = (v: string) => {
+    const n = Number(v.replace(/[^\d]/g, ""));
+    return Number.isFinite(n) ? n : 0;
+  };
+
   return (
     <form action={formAction} className="space-y-5">
       {editing ? <input type="hidden" name="id" value={sheet.id} /> : null}
@@ -260,6 +319,13 @@ export function CostingForm({
           {state.message}
         </p>
       ) : null}
+
+      {/* Said once, at the top, because the alternative is somebody hunting
+          for the foiling rate on a job that is not foiled. */}
+      <p className="text-muted-foreground text-xs">
+        Tick what the job has and its rate box appears beside it. A box you cannot see is a
+        process this job does not use — nothing is hidden from you, and nothing is assumed.
+      </p>
 
       {/* ------------------------------------------------------------------ */}
       <Section
@@ -416,6 +482,7 @@ export function CostingForm({
               id="printingType"
               name="printingType"
               defaultValue={sheet?.printingType ?? ""}
+              onChange={(e) => setPrintingType(e.target.value)}
               className={selectClass}
             >
               <option value="">— not said —</option>
@@ -431,6 +498,7 @@ export function CostingForm({
             label="Normal colours"
             inputMode="numeric"
             defaultValue={sheet ? String(sheet.coloursNormal) : "0"}
+            onChange={(v) => setColoursNormal(count(v))}
           />
           {/* One box, not two. Metallic, UV and LED are the same thing and
               the rulebook priced them identically at ₹350 (DD12). */}
@@ -439,16 +507,20 @@ export function CostingForm({
             label="Metallic/UV/LED colours"
             inputMode="numeric"
             defaultValue={sheet ? String(sheet.coloursMetallicUv) : "0"}
+            onChange={(v) => setColoursMetallicUv(count(v))}
           />
         </div>
 
+        {/* The rate for the type chosen, and a plate rate only for a colour
+            category this job actually has. Both printing rates used to show at
+            once so that changing the type later did not lose a typed figure —
+            now the box follows the type as it changes, which is better than
+            keeping both on screen forever. */}
         <div className="grid gap-4 sm:grid-cols-2">
-          {/* Both printing rates, because the type can be changed after the
-              rates are typed and asking again on the sheet would be worse. */}
-          {rate("printingNormalPer1000")}
-          {rate("printingLedUvPer1000")}
-          {rate("platingNormal")}
-          {rate("platingMetallicUv")}
+          {printingType === "Normal" ? rate("printingNormalPer1000") : null}
+          {printingType === "LED/UV" ? rate("printingLedUvPer1000") : null}
+          {coloursNormal > 0 ? rate("platingNormal") : null}
+          {coloursMetallicUv > 0 ? rate("platingMetallicUv") : null}
         </div>
       </Section>
 
@@ -464,6 +536,7 @@ export function CostingForm({
               id="lamination"
               name="lamination"
               defaultValue={sheet?.lamination ?? "None"}
+              onChange={(e) => setLamination(e.target.value)}
               className={selectClass}
             >
               {surfaces.map((s) => (
@@ -474,6 +547,7 @@ export function CostingForm({
             </select>
           </div>
 
+          {spotUv ? (
           <div className="space-y-1.5">
             <Label htmlFor="spotUvFrame">Spot UV frame</Label>
             <select
@@ -496,6 +570,7 @@ export function CostingForm({
               Three answers, not two. Left unsaid, the sheet asks rather than assuming no.
             </p>
           </div>
+          ) : null}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -504,30 +579,41 @@ export function CostingForm({
             label="Varnish"
             hint="Refused together with lamination."
             defaultChecked={sheet?.varnish}
+            onChange={setVarnish}
           />
-          <Check name="spotUv" label="Spot UV" defaultChecked={sheet?.spotUv} />
+          <Check
+            name="spotUv"
+            label="Spot UV"
+            defaultChecked={sheet?.spotUv}
+            onChange={setSpotUv}
+          />
           <Check
             name="hybridUv"
             label="Hybrid UV"
             hint="Charged at the silver rate."
             defaultChecked={sheet?.hybridUv}
+            onChange={setHybridUv}
           />
-          <Check name="fullUv" label="Full UV" defaultChecked={sheet?.fullUv} />
+          <Check
+            name="fullUv"
+            label="Full UV"
+            defaultChecked={sheet?.fullUv}
+            onChange={setFullUv}
+          />
         </div>
 
+        {/* ONE lamination divisor, the one this finish uses — not all four.
+            Hybrid UV and Full UV still get their own boxes with their own
+            labels when both are on, because the rulebook warns twice that the
+            two are confused for each other and separate labels is what makes
+            that hard. */}
         <div className="grid gap-4 sm:grid-cols-2">
-          {rate("laminationMatteDivisor")}
-          {rate("laminationGlossDivisor")}
-          {rate("laminationSilverDivisor")}
-          {rate("laminationThermalDivisor")}
-          {rate("varnishDivisor")}
-          {/* Hybrid UV and Full UV are separate boxes because they are separate
-              rates — the rulebook warns twice that they get confused, and two
-              boxes with their own labels is the layout that makes that hard. */}
-          {rate("hybridUvDivisor")}
-          {rate("fullUvDivisor")}
-          {rate("spotUvPerSheet")}
-          {rate("spotUvFrame")}
+          {laminationRate ? rate(laminationRate) : null}
+          {varnish ? rate("varnishDivisor") : null}
+          {hybridUv ? rate("hybridUvDivisor") : null}
+          {fullUv ? rate("fullUvDivisor") : null}
+          {spotUv ? rate("spotUvPerSheet") : null}
+          {spotUv ? rate("spotUvFrame") : null}
         </div>
       </Section>
 
@@ -536,7 +622,14 @@ export function CostingForm({
         title="Foiling"
         note="Three separate charges: the area foiled, a running charge per foiled sheet, and the block. The area is what is actually foiled, not the whole sheet."
       >
-        <Check name="foiling" label="This job is foiled" defaultChecked={sheet?.foiling} />
+        <Check
+          name="foiling"
+          label="This job is foiled"
+          defaultChecked={sheet?.foiling}
+          onChange={setFoiling}
+        />
+        {foiling ? (
+        <>
         <div className="grid gap-4 sm:grid-cols-4">
           <Field
             name="foilAreaLengthIn"
@@ -569,6 +662,8 @@ export function CostingForm({
           {rate("foilingAreaFactor")}
           {rate("foilingRunningPerSheet")}
         </div>
+        </>
+        ) : null}
       </Section>
 
       {/* ------------------------------------------------------------------ */}
@@ -583,22 +678,34 @@ export function CostingForm({
             defaultValue={trim(sheet?.dieCharge ?? null)}
             hint="0 for an existing die; blank if nobody has said."
           />
-          <Field
-            name="embossingPolymers"
-            label="Embossing polymers"
-            inputMode="numeric"
-            defaultValue={sheet ? String(sheet.embossingPolymers) : "0"}
-          />
+          {embossing ? (
+            <Field
+              name="embossingPolymers"
+              label="Embossing polymers"
+              inputMode="numeric"
+              defaultValue={sheet ? String(sheet.embossingPolymers) : "0"}
+            />
+          ) : null}
           <div className="space-y-3 pt-6">
-            <Check name="dieCutting" label="Die cutting" defaultChecked={sheet?.dieCutting} />
-            <Check name="embossing" label="Embossing" defaultChecked={sheet?.embossing} />
+            <Check
+              name="dieCutting"
+              label="Die cutting"
+              defaultChecked={sheet?.dieCutting}
+              onChange={setDieCutting}
+            />
+            <Check
+              name="embossing"
+              label="Embossing"
+              defaultChecked={sheet?.embossing}
+              onChange={setEmbossing}
+            />
           </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {rate("dieCuttingPer1000")}
-          {rate("embossingPer1000")}
-          {rate("embossingPolymer")}
+          {dieCutting ? rate("dieCuttingPer1000") : null}
+          {embossing ? rate("embossingPer1000") : null}
+          {embossing ? rate("embossingPolymer") : null}
         </div>
       </Section>
 
@@ -614,6 +721,7 @@ export function CostingForm({
               id="pasting"
               name="pasting"
               defaultValue={sheet?.pasting ?? "None"}
+              onChange={(e) => setPasting(e.target.value)}
               className={selectClass}
             >
               {pastings.map((p) => (
@@ -623,17 +731,19 @@ export function CostingForm({
               ))}
             </select>
           </div>
-          <Field
-            name="manualPastingCharge"
-            label="Manual pasting (₹)"
-            defaultValue={trim(sheet?.manualPastingCharge ?? null)}
-            hint="Only for Manual. There is no rate — it is agreed per job."
-          />
+          {pasting === "Manual" ? (
+            <Field
+              name="manualPastingCharge"
+              label="Manual pasting (₹)"
+              defaultValue={trim(sheet?.manualPastingCharge ?? null)}
+              hint="Agreed per job. There is no rate for manual pasting."
+            />
+          ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          {rate("sidePastingPer1000Sheets")}
-          {rate("lockPastingPer1000Pieces")}
+          {pasting === "Side" ? rate("sidePastingPer1000Sheets") : null}
+          {pasting === "Lock" ? rate("lockPastingPer1000Pieces") : null}
         </div>
       </Section>
 

@@ -6390,3 +6390,64 @@ respect: it is **breaking in both directions**. Old code selects `colours_metall
 drops; new code selects `colours_metallic_uv`, which does not exist until 0054 runs. There is no
 window where either half works alone, so the code and the migration have to land together — and
 `/api/health` now carries an expectation that fails loudly if they ever do not.
+
+## DD13 — the form asks about the job, not about the rulebook
+
+*Utkarsh, 5 Dec 2026: "Make it a bit easier to use, like less complicated."*
+
+He is right, and the number says so. The costing form rendered **all twenty-one rate boxes on
+every costing**, whatever the job was. A plain four-colour printed carton — no coating, no foil,
+no die, no pasting — faced seventeen boxes it would never use, each with a sentence underneath
+about an unverified figure from the rulebook. That is not a form somebody reads. It is a form
+somebody scrolls past, and the one box that mattered got scrolled past with it.
+
+Which is worth saying plainly, because the twenty-one boxes came from DD10 and DD10 was right:
+every price is typed on the costing that uses it. The mistake was not asking for the rates. It
+was asking for all of them at once, on a form that already knew which processes the job had.
+
+**Tick the process, its rate appears beside it.** Nothing else changed — not the arithmetic, not
+a rate, not a column.
+
+| what is on screen | before | after, plain printed job | after, laminated and die-cut carton |
+|---|---|---|---|
+| rate boxes | 21 | 2 | 5 |
+
+The rules, each one a question the engine was going to ask anyway:
+
+- **lamination** shows the ONE divisor its finish uses, not all four
+- **varnish, hybrid UV, full UV, spot UV** show their rate when ticked
+- **printing** shows the rate for the type chosen, and a plate rate only for a colour category
+  the job has a count in
+- **foiling** hides its four measurement boxes and both rates until the job is foiled
+- **die cutting** and **embossing** likewise, and the polymer count with them
+- **pasting** shows the side rate for Side, the lock rate for Lock, the manual charge for Manual
+- **the spot UV frame question** appears only on a spot-UV job
+
+**NOTHING IS REMOVED, and that distinction is the whole design.** Every rate is one tick away,
+and the tick is the question that decides whether the rate matters. This is the non-negotiable
+about hiding rather than dropping, applied to a form rather than a module.
+
+**Both printing rates used to show at once on purpose** — the comment said so: the type can be
+changed after the rates are typed, and asking again would be worse. That reasoning only held
+while the form could not react. Now the box follows the type as it changes, which is better than
+keeping both on screen forever.
+
+**The state is a mirror, and only drives what is on screen.** The inputs keep their
+`defaultValue` and the form still posts in one piece; `useState` tracks the selects and
+checkboxes purely to decide what renders. A mirror can drift from the thing it reflects, and what
+makes that safe here is that **nothing is derived from it** — not a submitted value, not an
+amount. The engine recomputes everything from the posted form, as it always has.
+
+**A hidden box posts nothing, which is the behaviour we want.** A rate for a process the job does
+not use should not be in that sheet's snapshot. Checked rather than assumed: `colourCount` reads
+an absent box as 0, `triState` reads it as "nobody has said", and a charge field reads it as
+unconfirmed — so hiding them changes no parse. Untick a process on an existing costing and its
+rate leaves the snapshot, which is correct: the sheet no longer uses it.
+
+**One line of explanation, said once at the top**, because the failure mode of a form that
+shrinks is somebody hunting for the foiling rate on a job that is not foiled.
+
+**What this does NOT fix.** The form is still long — the job, paper and quantity, printing,
+surface, foiling, die, pasting, charges, margin, notes. Shortening it further means deciding
+which questions a costing can be taken without, and that is a conversation about the rulebook
+rather than about layout.
