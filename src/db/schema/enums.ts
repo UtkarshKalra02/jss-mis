@@ -386,3 +386,48 @@ export const materialAdjustmentReasonEnum = pgEnum("material_adjustment_reason",
   "Return to vendor",
   "Other",
 ]);
+
+/* -------------------------------------------------------------------------- */
+/* Costing (section DD)                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * TWO VALUES, not the rulebook's three.
+ *
+ * The rulebook's statuses are DRAFT, NOT FINAL — INPUTS REQUIRED, and
+ * APPROVED. Only the first and the last are decisions a person takes. "Not
+ * final" is the ENGINE's observation that a rate or a dimension is still
+ * missing, so storing it would let a row claim to be complete while the engine
+ * says it is not — a second definition of the same fact. The screen shows the
+ * third status from what computeCosting() reports.
+ */
+export const costingStatusEnum = pgEnum("costing_status", ["Draft", "Approved"]);
+
+export const costingPrintingTypeEnum = pgEnum("costing_printing_type", ["Normal", "LED/UV"]);
+
+/**
+ * Lamination, including 'None'.
+ *
+ * 'None' is a VALUE rather than a null because "no lamination on this job" is a
+ * recorded answer and not an unanswered question. That distinction runs through
+ * the whole module — a job with no labour charge and a job whose labour nobody
+ * has asked about must not cost the same — and the column has to be able to say
+ * which of the two this is.
+ */
+export const costingSurfaceEnum = pgEnum("costing_surface", [
+  "None",
+  "Matte",
+  "Gloss",
+  "Silver",
+  "Thermal Matte",
+  "Thermal Gloss",
+]);
+
+export const costingPastingEnum = pgEnum("costing_pasting", ["None", "Side", "Lock", "Manual"]);
+
+/**
+ * How the margin is read. On a ₹100 cost at 20%, markup gives ₹120 and gross
+ * margin gives ₹125; which was meant is a fact about the quotation, so it is
+ * stored with it rather than being a setting somebody can change afterwards.
+ */
+export const costingMarginModeEnum = pgEnum("costing_margin_mode", ["markup", "gross_margin"]);

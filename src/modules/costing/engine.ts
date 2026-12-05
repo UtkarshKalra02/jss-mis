@@ -1,0 +1,556 @@
+import {
+  costingPieces,
+  costingQuantity,
+  money,
+  readRate,
+  type CostingRateEntries,
+  type CostingRates,
+} from "./rates";
+
+/**
+ * The JSS costing engine — section DD, migration 0053.
+ *
+ * A PURE FUNCTION over typed inputs, with no database and no clock. That is
+ * not tidiness: a costing is an argument about money that somebody will
+ * dispute six months later with a calculator, and the only way to settle such
+ * an argument is a function whose every line can be re-derived from its inputs
+ * and shown beside the number. Every worked example in Utkarsh's rulebook is a
+ * test in tests/costing-engine.test.ts.
+ *
+ * THREE RULES SHAPE THE WHOLE FILE.
+ *
+ * 1. IT NEVER INVENTS A RATE OR A DIMENSION — and since DD10, "a rate" means
+ *    every rate, not only paper's. `rates` is a PARTIAL set: whatever was typed
+ *    on this costing. A head whose rate is absent is NOT costed and is named in
+ *    `missing` instead, by exactly the same mechanism that has always refused to
+ *    cost paper without a paper rate. The rulebook's safeguard table is
+ *    explicit — missing paper rate: ask; missing UPS with a piece-based
+ *    charge: ask; die price, labour, freight, PVC: ask. So anything the person
+ *    has not confirmed comes back in `missing` or `unresolved` and is NOT
+ *    silently costed at zero and NOT guessed from a typical range. A total
+ *    with a hole in it that says where the hole is beats a confident wrong
+ *    number, which is the only kind of costing error that reaches a customer.
+ *
+ * 2. VARNISH AND LAMINATION ARE MUTUALLY EXCLUSIVE. Asked for both, the engine
+ *    reports a conflict and costs NEITHER, because charging both is the
+ *    specific mistake the rulebook names and picking one for the person is
+ *    deciding what the job is.
+ *
+ * 3. LOCK PASTING IS PER FINISHED PIECE. Side pasting is per sheet. They look
+ *    alike, they are both "₹N per 1,000", and getting them the same way round
+ *    is wrong by a factor of UPS — four, eight, twelve. Without UPS the engine
+ *    refuses to cost it at all.
+ */
+
+export type PrintingType = "Normal" | "LED/UV";
+export type PlateType = "Normal" | "Metallic" | "UV";
+export type SurfaceFinish =
+  | "None"
+  | "Matte"
+  | "Gloss"
+  | "Silver"
+  | "Thermal Matte"
+  | "Thermal Gloss";
+export type PastingType = "None" | "Side" | "Lock" | "Manual";
+
+/**
+ * What a person types. Everything optional is optional BECAUSE the rulebook
+ * says to ask for it rather than assume — `undefined` means "not confirmed"
+ * and 0 means "confirmed as nothing". The distinction is the point: a job with
+ * no labour charge and a job whose labour nobody has asked about must not cost
+ * the same.
+ */
+export type CostingInput = {
+  /* -- the sheet ---------------------------------------------------------- */
+  /** Paper SHEET dimensions in inches — not the carton's. */
+  sheetLengthIn: number;
+  sheetWidthIn: number;
+  gsm: number;
+  /** Typed every time, by Utkarsh's instruction. No default exists. */
+  paperRate?: number;
+
+  actualSheets: number;
+  /** Pieces per sheet. Needed by lock pasting and by cost per piece. */
+  ups?: number;
+  /** What actually came out good. Cost per piece divides by THIS, never by
+   *  the theoretical costing pieces. */
+  goodFinishedQty?: number;
+
+  /* -- printing ----------------------------------------------------------- */
+  printingType?: PrintingType;
+  /** Colours by plate type. A mixed job counts each category separately. */
+  colours?: Partial<Record<PlateType, number>>;
+
+  /* -- surface ------------------------------------------------------------ */
+  lamination?: SurfaceFinish;
+  varnish?: boolean;
+  hybridUv?: boolean;
+  fullUv?: boolean;
+  spotUv?: boolean;
+  /** The ₹1,000 frame, when it applies. Confirmed, not assumed. */
+  spotUvFrame?: boolean;
+
+  /* -- foiling: three separate components --------------------------------- */
+  foiling?: boolean;
+  /** The area actually foiled, in inches. NOT assumed to be the full sheet. */
+  foilAreaLengthIn?: number;
+  foilAreaWidthIn?: number;
+  /** Sheets that go through foiling, if not all of them. */
+  foiledSheets?: number;
+  /** Confirmed block charge. The rulebook's ₹1,500–₹2,500 is a range, not a rate. */
+  foilBlockCharge?: number;
+
+  /* -- tooling and cutting ------------------------------------------------ */
+  dieCutting?: boolean;
+  /** Confirmed die charge. 0 is legitimate — an existing die costs nothing. */
+  dieCharge?: number;
+  embossing?: boolean;
+  /** How many polymers, if any. */
+  embossingPolymers?: number;
+
+  /* -- pasting ------------------------------------------------------------ */
+  pasting?: PastingType;
+  /** Manual pasting has no rate; this is the confirmed job charge. */
+  manualPastingCharge?: number;
+
+  /* -- job-level charges -------------------------------------------------- */
+  labour?: number;
+  /** Packing is INSIDE freight and forwarding. Never charged twice. */
+  freight?: number;
+  pvc?: number;
+};
+
+export type CostLine = {
+  /** The cost head, as the sheet prints it. */
+  component: string;
+  /** How this number was arrived at, in the form somebody can re-check. */
+  basis: string;
+  amount: number;
+};
+
+export type CostingResult = {
+  costingSheets: number;
+  costingPieces: number | null;
+  lines: CostLine[];
+  /** The sum of the lines above, which is all it is. */
+  total: number;
+  costPerSheet: number | null;
+  /** Divided by the good finished quantity, or null when nobody has said. */
+  costPerPiece: number | null;
+  /** Inputs the rulebook says to ask for. A costing with any of these is NOT FINAL. */
+  missing: string[];
+  /** Heads that apply but have no confirmed amount yet. */
+  unresolved: string[];
+  /** Mutually exclusive choices. Nothing in conflict is costed. */
+  conflicts: string[];
+};
+
+const PLATE_RATE: Record<PlateType, keyof CostingRates> = {
+  Normal: "platingNormal",
+  Metallic: "platingMetallic",
+  UV: "platingUv",
+};
+
+const LAMINATION_DIVISOR: Record<
+  Exclude<SurfaceFinish, "None">,
+  keyof CostingRates
+> = {
+  Matte: "laminationMatteDivisor",
+  Gloss: "laminationGlossDivisor",
+  Silver: "laminationSilverDivisor",
+  "Thermal Matte": "laminationThermalDivisor",
+  "Thermal Gloss": "laminationThermalDivisor",
+};
+
+/** inches × inches, for the area formulas. */
+function area(l: number, w: number): number {
+  return l * w;
+}
+
+function inr(n: number): string {
+  return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function computeCosting(
+  input: CostingInput,
+  rates: CostingRateEntries,
+): CostingResult {
+  const lines: CostLine[] = [];
+  const missing: string[] = [];
+  const unresolved: string[] = [];
+  const conflicts: string[] = [];
+
+  /**
+   * A rate, or null and a note of what is wanted.
+   *
+   * Every `rates.something` in this function goes through here. That is not
+   * ceremony: the old code read the rate directly, which was safe only while
+   * the type guaranteed a complete set. Now that a sheet carries whatever was
+   * typed, a direct read would multiply by `undefined` and put ₹NaN on a
+   * quotation — silently, because NaN propagates through every total without
+   * throwing.
+   */
+  const rate = (key: keyof CostingRates): number | null => {
+    const read = readRate(rates, key);
+    if ("wanted" in read) {
+      missing.push(read.wanted);
+      return null;
+    }
+    return read.value;
+  };
+
+  const Q = costingQuantity(input.actualSheets);
+  const sheetArea = area(input.sheetLengthIn, input.sheetWidthIn);
+  const pieces = input.ups !== undefined ? costingPieces(Q, input.ups) : null;
+
+  const add = (component: string, basis: string, amount: number) =>
+    lines.push({ component, basis, amount: money(amount) });
+
+  /* ---------------------------------------------------------------------- */
+  /* Paper — the 500-sheet base, then scaled                                 */
+  /* ---------------------------------------------------------------------- */
+  if (input.paperRate === undefined) {
+    missing.push("Paper rate — typed for every job, never defaulted.");
+  } else {
+    // L × W × GSM × rate ÷ 3100 is the cost of FIVE HUNDRED sheets. The
+    // divisor is 3100 and there is no second factor of two; both are rules
+    // somebody has got wrong before, which is why they are stated here.
+    const per500 = (sheetArea * input.gsm * input.paperRate) / 3100;
+    add(
+      "Paper",
+      `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ × ${input.gsm} gsm × ₹${input.paperRate} ÷ 3100 = ₹${inr(money(per500))} per 500 sheets, × ${Q.toLocaleString("en-IN")} ÷ 500`,
+      (per500 * Q) / 500,
+    );
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Printing and plates                                                     */
+  /* ---------------------------------------------------------------------- */
+  if (!input.printingType) {
+    missing.push("Printing type — normal or LED/UV. They differ threefold.");
+  } else {
+    const r = rate(
+      input.printingType === "LED/UV" ? "printingLedUvPer1000" : "printingNormalPer1000",
+    );
+    if (r !== null) {
+      add(
+        `Printing (${input.printingType})`,
+        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
+        (r * Q) / 1000,
+      );
+    }
+  }
+
+  const colours = input.colours ?? {};
+  const totalColours = (Object.values(colours) as number[]).reduce((s, n) => s + (n ?? 0), 0);
+  if (totalColours === 0) {
+    missing.push("Colours and plate type — one plate per colour.");
+  } else {
+    // Each category separately: the metallic and UV rates REPLACE the normal
+    // rate for those colours, they are not a surcharge on top of it.
+    for (const type of ["Normal", "Metallic", "UV"] as PlateType[]) {
+      const n = colours[type] ?? 0;
+      if (n <= 0) continue;
+      const r = rate(PLATE_RATE[type]);
+      if (r !== null) add(`Plates (${type})`, `${n} × ₹${r}`, n * r);
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Surface — varnish XOR lamination                                        */
+  /* ---------------------------------------------------------------------- */
+  const wantsLamination = Boolean(input.lamination && input.lamination !== "None");
+
+  if (wantsLamination && input.varnish) {
+    conflicts.push(
+      "Varnish and lamination are both ticked. A job has one or the other — say which, and neither is costed until you do.",
+    );
+  } else if (wantsLamination) {
+    const finish = input.lamination as Exclude<SurfaceFinish, "None">;
+    const divisor = rate(LAMINATION_DIVISOR[finish]);
+    if (divisor !== null) {
+      const perSheet = sheetArea / divisor;
+      add(
+        `Lamination (${finish})`,
+        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        perSheet * Q,
+      );
+    }
+  } else if (input.varnish) {
+    const divisor = rate("varnishDivisor");
+    if (divisor !== null) {
+      const perSheet = sheetArea / divisor;
+      add(
+        "Varnish",
+        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        perSheet * Q,
+      );
+    }
+  }
+
+  /* Hybrid UV follows SILVER's divisor, not Full UV's. */
+  if (input.hybridUv) {
+    const divisor = rate("hybridUvDivisor");
+    if (divisor !== null) {
+      const perSheet = sheetArea / divisor;
+      add(
+        "Hybrid UV",
+        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        perSheet * Q,
+      );
+    }
+  }
+
+  if (input.fullUv) {
+    const divisor = rate("fullUvDivisor");
+    if (divisor !== null) {
+      const perSheet = sheetArea / divisor;
+      add(
+        "Full UV",
+        `${input.sheetLengthIn}″ × ${input.sheetWidthIn}″ ÷ ${divisor} = ₹${inr(money(perSheet))} per sheet × ${Q.toLocaleString("en-IN")}`,
+        perSheet * Q,
+      );
+    }
+  }
+
+  if (input.spotUv) {
+    const perSheet = rate("spotUvPerSheet");
+    if (perSheet !== null) {
+      add(
+        "Spot UV",
+        `₹${perSheet} × ${Q.toLocaleString("en-IN")} sheets`,
+        perSheet * Q,
+      );
+    }
+    if (input.spotUvFrame === undefined) {
+      // The frame is TWO questions, not one: whether it applies, and what it
+      // costs. Asked in that order, so a job with no frame never asks the rate.
+      unresolved.push("Spot UV frame — confirm whether a frame applies to this job.");
+    } else if (input.spotUvFrame) {
+      const frame = rate("spotUvFrame");
+      if (frame !== null) {
+        add("Spot UV frame", `₹${frame}, confirmed as applicable`, frame);
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Foiling — three components, shown separately                            */
+  /* ---------------------------------------------------------------------- */
+  if (input.foiling) {
+    if (input.foilAreaLengthIn === undefined || input.foilAreaWidthIn === undefined) {
+      missing.push(
+        "Foiling area dimensions — the area actually foiled, which is not assumed to be the whole sheet.",
+      );
+    } else {
+      const factor = rate("foilingAreaFactor");
+      if (factor !== null) {
+        const foilArea = area(input.foilAreaLengthIn, input.foilAreaWidthIn);
+        add(
+          "Foiling (area)",
+          `${input.foilAreaLengthIn}″ × ${input.foilAreaWidthIn}″ × ${factor}`,
+          foilArea * factor,
+        );
+      }
+    }
+
+    const running = rate("foilingRunningPerSheet");
+    if (running !== null) {
+      const foiled = input.foiledSheets ?? Q;
+      add(
+        "Foiling (running)",
+        `₹${running} × ${foiled.toLocaleString("en-IN")} foiled sheets`,
+        running * foiled,
+      );
+    }
+
+    if (input.foilBlockCharge === undefined) {
+      unresolved.push("Foiling block charge — typically ₹1,500–₹2,500, and that is a range, not a rate.");
+    } else {
+      add("Foiling (block)", `₹${inr(input.foilBlockCharge)}, confirmed`, input.foilBlockCharge);
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Die, die cutting, embossing                                             */
+  /* ---------------------------------------------------------------------- */
+  if (input.dieCharge === undefined) {
+    unresolved.push(
+      "Die charge — confirm it. An existing die is ₹0; a new one is whatever was agreed, not the middle of a range.",
+    );
+  } else {
+    add("Die", input.dieCharge === 0 ? "Existing die, ₹0 confirmed" : `₹${inr(input.dieCharge)}, confirmed`, input.dieCharge);
+  }
+
+  if (input.dieCutting) {
+    const r = rate("dieCuttingPer1000");
+    if (r !== null) {
+      add(
+        "Die cutting",
+        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
+        (r * Q) / 1000,
+      );
+    }
+  }
+
+  if (input.embossing) {
+    const r = rate("embossingPer1000");
+    if (r !== null) {
+      add(
+        "Embossing",
+        `₹${r} per 1,000 × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
+        (r * Q) / 1000,
+      );
+    }
+    const polymers = input.embossingPolymers ?? 0;
+    if (polymers > 0) {
+      const polymerRate = rate("embossingPolymer");
+      if (polymerRate !== null) {
+        add("Embossing polymer", `${polymers} × ₹${polymerRate}`, polymers * polymerRate);
+      }
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Folding and pasting — the sheets/pieces distinction                     */
+  /* ---------------------------------------------------------------------- */
+  if (input.pasting === "Side") {
+    const r = rate("sidePastingPer1000Sheets");
+    if (r !== null) {
+      add(
+        "Side pasting",
+        `₹${r} per 1,000 SHEETS × ${Q.toLocaleString("en-IN")} ÷ 1,000`,
+        (r * Q) / 1000,
+      );
+    }
+  } else if (input.pasting === "Lock") {
+    if (pieces === null) {
+      // Refused, not approximated. Costing lock pasting per sheet understates
+      // it by a factor of UPS, and UPS is four to twelve.
+      missing.push(
+        "UPS — lock pasting is charged per 1,000 FINISHED PIECES, so it cannot be costed from a sheet count.",
+      );
+    } else {
+      const r = rate("lockPastingPer1000Pieces");
+      if (r !== null) {
+        add(
+          "Lock pasting",
+          `₹${r} per 1,000 PIECES × ${pieces.toLocaleString("en-IN")} pieces (${Q.toLocaleString("en-IN")} sheets × ${input.ups} ups) ÷ 1,000`,
+          (r * pieces) / 1000,
+        );
+      }
+    }
+  } else if (input.pasting === "Manual") {
+    if (input.manualPastingCharge === undefined) {
+      unresolved.push("Manual pasting — no rate exists. Confirm the job's labour or charge.");
+    } else {
+      add("Manual pasting", `₹${inr(input.manualPastingCharge)}, confirmed`, input.manualPastingCharge);
+    }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Job-level charges. Undefined is a question; zero is an answer.           */
+  /* ---------------------------------------------------------------------- */
+  if (input.labour === undefined) {
+    unresolved.push("Labour — job-specific. Confirm the amount, or confirm there is none.");
+  } else {
+    add("Labour", input.labour === 0 ? "Confirmed as nil" : `₹${inr(input.labour)}, confirmed`, input.labour);
+  }
+
+  if (input.freight === undefined) {
+    unresolved.push(
+      "Freight and forwarding — confirm the amount. Packing is inside it, so nothing is added for packing.",
+    );
+  } else {
+    add(
+      "Freight and forwarding",
+      input.freight === 0 ? "Confirmed as nil" : `₹${inr(input.freight)}, confirmed (packing included)`,
+      input.freight,
+    );
+  }
+
+  /*
+   * PVC IS THE ONE JOB CHARGE THAT IS NOT ASKED ABOUT, and the asymmetry is
+   * deliberate. Every job has labour and freight, so silence about either is a
+   * question worth putting in `unresolved`. A PVC window applies to a minority
+   * of cartons, so asking "confirm the PVC charge, or confirm there is none" on
+   * every costing would be noise — and noise in that list is what makes people
+   * stop reading it. Left out, there is no PVC on this job.
+   */
+  if (input.pvc !== undefined) {
+    add(
+      "PVC",
+      input.pvc === 0 ? "Confirmed as nil" : `₹${inr(input.pvc)}, confirmed`,
+      input.pvc,
+    );
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Totals. The total is the sum of the lines and nothing else.             */
+  /* ---------------------------------------------------------------------- */
+  const total = money(lines.reduce((sum, l) => sum + l.amount, 0));
+
+  if (input.ups === undefined) {
+    missing.push("UPS — pieces per sheet. Without it there are no finished pieces to cost against.");
+  }
+  if (input.goodFinishedQty === undefined) {
+    unresolved.push(
+      "Good finished quantity — cost per piece divides by what came out good, not by sheets × ups.",
+    );
+  }
+
+  return {
+    costingSheets: Q,
+    costingPieces: pieces,
+    lines,
+    total,
+    costPerSheet: Q > 0 ? money(total / Q) : null,
+    costPerPiece:
+      input.goodFinishedQty && input.goodFinishedQty > 0 ? money(total / input.goodFinishedQty) : null,
+    missing: [...new Set(missing)],
+    unresolved: [...new Set(unresolved)],
+    conflicts,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Price — the layer above cost (DD6)                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Two formulas, and the rulebook is right that they are not interchangeable.
+ *
+ *   markup        selling = cost + cost × pct        "add 20% to cost"
+ *   gross margin  selling = cost ÷ (1 − pct)         "earn 20% ON THE SALE"
+ *
+ * At 20% on a ₹100 cost those are ₹120 and ₹125. Asking which is meant is not
+ * pedantry — it is the difference between the margin somebody thinks they are
+ * making and the one they are. A costing stores which mode it used.
+ */
+export type MarginMode = "markup" | "gross_margin";
+
+export function sellingPrice(
+  totalCost: number,
+  marginPct: number,
+  mode: MarginMode,
+): { sellingPrice: number; profit: number; basis: string } {
+  if (mode === "gross_margin") {
+    if (marginPct >= 100) {
+      // 100% gross margin divides by zero; above it, the price goes negative.
+      // Neither is a quotation, so it is refused rather than printed.
+      throw new Error("A gross margin of 100% or more has no selling price.");
+    }
+    const price = money(totalCost / (1 - marginPct / 100));
+    return {
+      sellingPrice: price,
+      profit: money(price - totalCost),
+      basis: `cost ÷ (1 − ${marginPct}%) — ${marginPct}% of the SELLING price`,
+    };
+  }
+  const price = money(totalCost * (1 + marginPct / 100));
+  return {
+    sellingPrice: price,
+    profit: money(price - totalCost),
+    basis: `cost + ${marginPct}% of cost`,
+  };
+}

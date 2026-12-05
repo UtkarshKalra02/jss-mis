@@ -786,3 +786,54 @@ Two consequences of CC worth re-reading before changing anything near them:
   that holds only while petty cash stays out of Busy. If it is ever switched on there, the
   right move is a Busy voucher reference per entry — the `invoice.busy_synced` pattern — not
   two books.
+
+## Costing — what section DD did not build
+
+Built on 5 Dec 2026 from the rulebook Utkarsh pasted: the engine, the sheet, the rate
+snapshot, approval, and the printed quotation. Four things it does not do, and one thing to
+read before touching it.
+
+- **Switching the rate master back on.** This is the one Utkarsh has already asked for, in
+  advance: *"rates should be entered manually for now, we can change it afterwards"* (DD10).
+  Every rate is typed on each costing today, and the `costing_*` settings only supply the
+  hint under each box. Turning it round is **one change in `createCostingAction`** — take the
+  snapshot from `loadSuggestedRates()` and fall back to the typed box — and nothing already
+  quoted moves, because every sheet carries its own rates. **What has to happen first is not
+  code**: the twenty-one figures have to be confirmed against real jobs. A screen for editing
+  them is worth less, until then, than a record of which have never been checked.
+
+- **Copying an old costing.** The convenience that DD10 made necessary rather than merely
+  nice: most jobs are a repeat with a different quantity, and retyping the rupee rates every
+  time is the friction he accepted with "for now". (The seven divisors arrive prefilled, so
+  they are not part of the friction.) It needs one decision, and it is not a small one — the
+  copy **must** bring the rupee rates and **must not** bring the **paper rate** (DD4: typed
+  every time), nor the die charge or the freight, since both are per-job confirmations rather
+  than properties of the product. A copy that carried those forward would quietly turn a
+  confirmed figure from March into a confirmed figure for December.
+
+- **A link from a costing to the order it became, and from a job back to its costing.**
+  `costing_sheet` has no `po_item_id` and `po_item` has no costing reference. That link is
+  what would eventually answer *"did we make money on this job"* — and it needs more than a
+  foreign key, because the answer wants actual consumption against the estimate, which R1
+  noted this system can only do by quantity. Worth building the link before the analysis:
+  even without actuals, "this item was quoted at QT-2026-0012" is useful on the item page.
+
+- **Paper costed against the store, not against a typed rate.** The paper line is computed
+  from sheet size, GSM and the rate somebody types; it never looks at `material` or at what
+  a sheet of that size and GSM actually last cost. Joining the two is how the typed rate
+  would eventually be cross-checked — and it is also the only route to a costing that is
+  wrong *loudly* rather than quietly, because the store knows what paper cost last week.
+
+Two things to read before changing anything near this module:
+
+- **B2 now has an EDITABLE whole-table exception** (DD2). Petty cash was a whole table but
+  has no update path at all; `costing_sheet` does, so an OWNER can genuinely change a number
+  on an existing row. It is bounded by the actions layer refusing any edit of an *approved*
+  sheet — not by the wrapper. **Removing that refusal, or adding another write path to
+  `costing_sheet` that skips it, widens the OWNER's write far beyond what DD2 argues for.**
+  `tests/costing-roles.test.ts` is written to go red if the wrapper's exception is widened to
+  other tables, but it cannot see a new action that forgets the status check.
+
+- **The quotation shows a rate per piece that Utkarsh did not ask for** (DD7). It is one line
+  in `src/app/(print)/costing/[id]/quotation/page.tsx` and should come out if he does not
+  want it on a customer document.

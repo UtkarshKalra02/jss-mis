@@ -30,6 +30,14 @@
  *     Pradeep's typo would make the book useless. It is still narrower than it
  *     reads, because there is no edit path to grant: an entry is added or
  *     voided, never changed.
+ *   - `costing` is "write" (DD2), the sixth exception and the second-widest.
+ *     Utkarsh asked for it in those words: "owner, accounts and admin and all
+ *     can write as well." A price is the owner's decision in this factory —
+ *     the margin especially — so an owner who could read a costing but not set
+ *     the margin on it would be locked out of the only number on the sheet
+ *     that is his to choose. It is narrower than it reads for the same reason
+ *     petty cash is: a costing is a pre-order estimate, not a posting, and R1
+ *     still keeps him out of every ledger.
  * A grant is what lets him REACH a screen; what he may actually write is
  * decided by the audit wrapper and is narrower than the grant.
  *
@@ -97,6 +105,17 @@ export const RESOURCES = [
    * a role without the key gets no sidebar entry and /forbidden on the URL.
    */
   "petty_cash",
+  /**
+   * Costing and quotations (section DD). Utkarsh, 5 Dec 2026: "only visible to
+   * owner, accounts and admin and all can write as well."
+   *
+   * The narrowest resource in the file after `petty_cash`, and narrower in one
+   * way the matrix cannot show: what a costing produces is a PRICE, so the
+   * three roles that get it are the three who may put a number in front of a
+   * customer. The five that do not get no sidebar entry and /forbidden on the
+   * URL, because NAV renders from this matrix.
+   */
+  "costing",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -153,6 +172,14 @@ export const ACCESS: Matrix = {
      * Not unprecedented: `delegation_scorecard` is already read for this role.
      */
     petty_cash: "read",
+
+    /**
+     * WRITE, unlike petty cash directly above it, and the contrast is the
+     * point: the tin is money that has already moved and belongs to accounts,
+     * while a costing is an operations question — what this job takes to make —
+     * that happens to end in a price. Utkarsh named admin among the three.
+     */
+    costing: "write",
   },
 
   ORDER_DESK: {
@@ -302,6 +329,13 @@ export const ACCESS: Matrix = {
     petty_cash: "write",
 
     /**
+     * Costing and quotations (DD). Pradeep prices jobs — the rulebook is the
+     * one he works from — and the quotation that comes out of it is the
+     * document he sends.
+     */
+    costing: "write",
+
+    /**
      * Pradeep may record an order and its items, at Utkarsh's direction (U1).
      *
      * "create", the same level P5 gave the PLANNER and for the same reason: he
@@ -443,6 +477,15 @@ export const ACCESS: Matrix = {
      * is written to match exactly that, and no wider.
      */
     petty_cash: "write",
+
+    /**
+     * DD2, the sixth B2 exception. The margin is his call, and a costing he
+     * could read but not price would make the one decision that is actually
+     * his into somebody else's. The audit wrapper's sixth exception is written
+     * to this table and no wider.
+     */
+    costing: "write",
+
     delegation_scorecard: "read",
 
     material: "read",

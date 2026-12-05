@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 
 import { requireAccess } from "@/auth/guard";
+import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { ReportFilters } from "@/components/items/report-filters";
 import { formatCommittedDate, formatDaysToCommitted, formatDate, formatQty } from "@/lib/format";
 import { todayIST } from "@/lib/dates";
@@ -144,15 +144,9 @@ export default async function ItemsPrintPage({
 
       <div className="print-sheet">
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
-          <div className="flex items-start gap-3">
-            <Image src="/jss-logo.png" alt="" width={44} height={44} priority />
-            <div>
-              <h1 className="text-[15pt] leading-tight font-bold tracking-tight">
-                JSS THE PRINT ZONE
-              </h1>
-              <p className="print-label mt-0.5">Internal — not for issue to a customer</p>
-            </div>
-          </div>
+          {/* "internal", not the address: a working list of what is owed
+              must never read as a document for a customer. */}
+          <PrintLetterhead variant="internal" />
 
           <div className="text-right">
             <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Pending Work</p>

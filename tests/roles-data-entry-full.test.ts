@@ -42,6 +42,17 @@ describe("DATA_ENTRY_FULL", () => {
          * carved out of the sweep is how a set stops being exact.
          */
         "petty_cash",
+        /**
+         * Costing (DD). The second resource withheld for a reason unrelated to
+         * S4, and the same reason as petty cash directly above: Utkarsh named
+         * the three roles that may have it — owner, accounts, admin — and a
+         * typist who enters everything the factory does is not one of them.
+         *
+         * The distinction is worth saying out loud, because this role CAN
+         * enter orders, items, job cards and dispatches. What it cannot do is
+         * put a price in front of a customer.
+         */
+        "costing",
       ].sort(),
     );
   });

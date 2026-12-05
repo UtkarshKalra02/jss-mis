@@ -5886,3 +5886,332 @@ Two choices inside that:
 
 The totals are summed from the rows shown beside them, the same property `daySheet` keeps:
 what the screen lists is what the screen adds up.
+
+## DD1 — why costing is in this system at all, and what keeps it inside R1
+
+*5 Dec 2026 — Utkarsh pasted the factory's own "JSS Costing Sheet — Complete Plugin
+Documentation" and asked: "Can we add this to costing. (only visible to owner, accounts and
+admin and all can write as well)".*
+
+R1 is the rule that keeps this system out of money: Busy is the book of record, and no
+invoices, GST, e-way bills, receipts or AR ledgers get built here. Costing looks like it
+cuts against that and does not, for the same reason petty cash did not (CC1):
+
+**A costing happens BEFORE anything exists for Busy to record.** There is no order, no job,
+no delivery and no invoice. It is an estimate of what a job will take to make, and a price
+offered on the strength of it. Busy records what was billed; this records what was quoted.
+Those are different documents with different readers, and the factory already keeps the
+second one — on a sheet, by hand, with the rulebook Utkarsh pasted as the method.
+
+What keeps the boundary visible, rather than merely argued:
+
+- **No GST anywhere.** Utkarsh, in the same breath: *"no GST right now it willl go in the
+  bill."* The quotation says prices are exclusive of GST and shows no tax figure. There is
+  no tax column, no HSN, no tax rate stored and none computed.
+- **No posting, no ledger, no AR.** A costing has no effect on anything downstream — not an
+  order, not an item, not a stage, not a dispatch. It produces a document.
+- **No payment, no receipt.** What happens after a customer says yes is Busy's.
+
+## DD2 — the SIXTH exception to B2, and the widest one yet
+
+B2 is "OWNER is read-only everywhere", enforced at the audit wrapper rather than in the
+screens. The exceptions, in the order they were cut:
+
+| | what | how wide |
+|---|---|---|
+| G2/J26 | `delegation_task` | field lists, and he may not be delegated to |
+| K15 | `enquiry.owner_user_id` | one column |
+| K20 | insert into `enquiry` and `client` | insert only, no update |
+| X | the three manual-close columns on `po_item` | three columns, `closed_by` must be him |
+| CC2 | `petty_cash` | a whole table — but one with **no update path at all** |
+| **DD2** | **`costing_sheet`** | **a whole table, update included** |
+
+This is the first exception that lets an OWNER change a number on a row that already exists,
+and it should be read as the real weakening it is rather than as one more row in a table.
+Utkarsh asked for it in those words — *"owner, accounts and admin and all can write as
+well"* — and the argument for it is not deference:
+
+**B2 exists to protect history.** An owner who edits operational records destroys the trail
+the records are for: a stage event moved, an order re-dated, a confirmation reattributed.
+A costing is not a record of what happened. It is a proposal about what to charge, made
+before anything happens, and **the margin on it is the one number in this system that is his
+to choose and nobody else's**. Refusing him a write here would protect no history at all;
+it would mean the owner of the business cannot price a job without asking an employee to
+type it for him.
+
+Three things bound it, none of them in the wrapper:
+
+1. **An approved sheet is immutable to everybody**, him included.
+   `updateCostingAction` refuses any sheet whose status is `Approved`, and
+   `costing_sheet_quotation_paired` will not let a quotation number exist on a row that is
+   not approved. So the wide write is a write over **drafts**.
+2. **Nothing downstream moves.** See DD1.
+3. **R1 is untouched.** No amount from a costing reaches a ledger.
+
+`tests/costing-roles.test.ts` pins all of it, including the test that exists to stop the
+others passing for the wrong reason: an OWNER insert into `job_card` must still throw.
+
+## DD3 — nothing computed is stored, and the rates are stored anyway
+
+The two halves of this look contradictory and are the same rule applied honestly.
+
+**No computed amount is stored.** Not a line, not a subtotal, not the total, not the cost per
+piece, not the selling price. `costing_sheet` holds inputs; `computeCosting()` derives
+everything from them on every read. This is non-negotiable 2 applied to money — the same
+argument that keeps `pending_qty` off `po_item`. A stored total is a second definition of
+the arithmetic, and the first time it disagrees with the engine nobody can say which one is
+the costing.
+
+**The rates ARE stored, as a `jsonb` snapshot on each sheet.** A rate is not derived from
+anything; it is a fact about what was agreed on the day, like `confirmed_at` or a petty cash
+amount. Freezing it is what makes the sheet re-derivable *forever*: correct the paper rate
+tomorrow and every costing already taken still computes exactly the figure the customer was
+quoted. Without the snapshot, a quotation would silently re-price itself six months later,
+which is worse than having no quotation.
+
+**Amended by DD10.** `ratesOf()` used to spread the rulebook's figures underneath the
+snapshot so the engine always had a complete set. It no longer does: a rate nobody typed stays
+absent and the engine asks for it. The `₹NaN` risk that the spread was guarding against is now
+handled where it should have been in the first place — `readRate()` refuses an absent, non-finite
+or non-positive rate and the head is not costed.
+
+## DD4 — paper has no rate master, by instruction
+
+*Asked who should maintain the rate master, Utkarsh: "Paper rates are custom (Should be put
+in everytime while taking out costing)."*
+
+**Extended to every rate by DD10 later the same day.** What follows was written when paper was
+the only typed rate; the reasoning is unchanged and now applies to all twenty-two.
+
+So there is **no default paper rate anywhere** — not in `DEFAULT_RATES`, not in
+`app_setting`, not as a placeholder on the form. The box is empty every time, including when
+an old costing is being copied. The engine refuses to cost paper without one and reports it
+as missing rather than reaching for a number.
+
+The rulebook's worked example uses ₹85/kg for SBS. That figure is recorded **here**, as what
+the rulebook said, and is deliberately not a rate this system will ever apply.
+
+The other twenty-one rates were the B3 settings pattern: `RULEBOOK_RATES` in
+`src/modules/costing/rates.ts` as the code default, with the `costing_*` rows in `app_setting`
+as the override, so a figure could be corrected without a deploy while what the default *is*
+stayed in a file with a diff attached. **DD10 kept that machinery and stopped it feeding the
+calculation** — it now feeds the hint under each box. They are still parsed in TypeScript
+rather than through `app_setting_int()` because three of them are not integers: spot UV is
+₹1.25 a sheet, the foiling running charge ₹1.50, the foiling area factor 2.5.
+
+**Every one of those twenty-one figures is UNVERIFIED.** They are what the rulebook states.
+None has been checked against a supplier bill or a completed job, and the rulebook itself
+says to confirm a rate against the job in front of you. The `app_setting` descriptions say
+so, row by row.
+
+## DD5 — a blank box is a question, not a zero
+
+The distinction the whole module turns on: `undefined` means **nobody has said** and `0`
+means **somebody has said there is nothing to charge**. A job with no die charge and a job
+whose die nobody has priced are not the same job, and a system that priced them the same
+would be producing confident wrong numbers — the only kind of costing error that reaches a
+customer.
+
+So, in four places:
+
+- **The form** pre-fills nothing and defaults nothing. No `z.coerce.number()` appears in
+  `validation.ts`, because `Number("")` is 0.
+- **The columns** are nullable wherever the rulebook's safeguard table says "ask", and are
+  *not* `default(0)`.
+- **The conversion** (`toInput()`) maps null to `undefined`. A single `?? 0` in that function
+  would undo the whole chain, which is why `tests/costing-roles.test.ts` asserts it directly.
+- **The engine** reports what it lacks in `missing` and `unresolved`, and the sheet prints
+  that list as the rulebook's third status.
+
+The one deliberate exception is the **spot UV frame**, which is a `select` with a blank
+option rather than a checkbox. A checkbox has two states and that question has three; an
+unticked box would answer it with a silent "no" and drop ₹1,000 off a quotation.
+
+## DD6 — three statuses, two of them stored
+
+The rulebook has DRAFT, NOT FINAL — INPUTS REQUIRED, and APPROVED. `costing_status` has two
+values.
+
+"Not final" is not a decision anybody takes — it is the engine observing that an input is
+still outstanding. Storing it would create a row that can claim to be complete while the
+engine says it is not, which is the same mistake as storing a total. The screen computes it:
+`missing`, `unresolved` or `conflicts` non-empty means not final, and that is also exactly
+what `approveCostingAction` refuses on.
+
+**There is no un-approve.** Approval allocates the `QT` number, and a quotation number must
+always refer to the same figures — two quotations printed as QT-2026-0004 with different
+prices is a mistake discovered by a customer. A wrong approval is **voided** (the sheet
+stays, with its numbers, marked voided) and a corrected costing is taken fresh. This is the
+one place in the system where "no way back" is accepted on purpose, and the way back is a new
+document rather than an edit.
+
+`CST` is a new series and `QT` is the one that has existed since Phase 2 with nothing issuing
+it. They are separate because most costings never become a quotation — a job is priced and
+the customer does not go ahead — and one series for both would make the quotation numbers
+gappy in a way nobody could explain.
+
+## DD7 — what the quotation carries, and what it must not
+
+*Utkarsh: "Cost, price and a quotation document, but that doc shouldn't have everything, just
+final cost after margin (no GST right now it willl go in the bill) and the specifications of
+that job and should have JSS letterhead(in the doc). Take reference of any quotation document
+online."*
+
+On it: the letterhead, the quotation number and date, who it is for, the job and its
+specification, the quantity, the total price, and the rate that works out at per piece.
+
+Off it, each for its own reason:
+
+- **The component breakdown.** Not left off for tidiness — the breakdown *is* the factory's
+  cost structure. Paper, plates, lamination and labour line by line tells a customer what the
+  margin is and what to argue about.
+- **The cost, the margin and the profit.** The same reason, more so.
+- **GST.** DD1.
+- **A GSTIN, a phone number, an email and the ISO line.** The system holds no GSTIN, and the
+  contact details on the reference stationery belong to a *different company* — printing them
+  would send a JSS customer to somebody else. Ruled lines or nothing, never invented.
+- **Validity, payment and delivery terms as stated facts.** Nobody has said what JSS's are. A
+  quotation that commits the factory to terms it never agreed is worse than one with a line
+  to write them on, so they are ruled lines.
+
+**ONE THING WAS ADDED THAT HE DID NOT ASK FOR, and it is one line to remove**: the rate per
+piece, shown above the total when the good finished quantity is known. A quotation for 15,200
+cartons as a single lump sum is not something a customer can compare, and the figure is
+derived from the *price* rather than the cost — the same number they would get dividing it
+themselves. It divides by the **good finished quantity**, never by sheets × ups, so it is a
+rate for pieces that will actually exist. Printed to four decimals, because a carton rate is
+₹2.5673 and rounding it to the paisa moves the total by rupees over fifteen thousand pieces.
+
+A draft or a voided costing printed from this route says **"not a quotation"** in a band
+across the top, the same reasoning as the challan's draft band: paper outlives the screen it
+came from, and a price the factory has not agreed must not be able to leave the building
+looking like one it has.
+
+## DD8 — the letterhead is one component now
+
+The quotation would have been the **sixth** copy of the mark, the company name and the Okhla
+address: the job card, the challan, the press run, the floor plan and the pending-work list
+each carried their own. Six copies of an address is six chances for one of them to be the old
+one, and the two comments that matter most were already drifting — the ones explaining what
+must *not* be printed (the other company's phone and ISO line; a GSTIN nobody holds).
+
+`src/components/brand/print-letterhead.tsx` holds the left block of every print header and
+nothing else. Each document keeps its own title, number and dates on the right, because those
+differ in shape sheet to sheet and a component with seven slots would be harder to read than
+the markup it replaced. What is shared is what must never differ.
+
+`variant="internal"` is the floor plan and the pending-work list: those say "internal — not
+for issue to a customer" **instead of** the address, because printing the company's postal
+address on an internal working list invites it being handed over as a document.
+
+## DD9 — what is in the rulebook and is not built
+
+Recorded here rather than built, and in `docs/BACKLOG.md`:
+
+- **A screen for the rate master.** The twenty-one rates are `app_setting` rows and changing
+  one needs a hand-written row today. Deliberate for now: these figures are unverified, and
+  a screen that makes them easy to change is worth less than knowing which of them has never
+  been checked.
+- **Copying an old costing as the start of a new one.** The obvious next convenience, and it
+  needs one decision first: the paper rate must *not* copy (DD4), and probably the die charge
+  and freight should not either.
+- **A link from a costing to the order it became.** The costing has no `po_item_id` and the
+  order has no costing reference. That link is what would eventually answer "did we make
+  money on this job", which needs actual consumption against the estimate — the thing R1
+  notes this system can only do by quantity.
+- **Paper in kg, and the paper the store actually holds.** The paper line is computed from
+  sheet size, GSM and a typed rate; it does not look at `material` or at what a sheet of that
+  size and GSM last cost. Joining the two is how the typed rate would eventually get
+  cross-checked.
+
+## DD10 — every rate is typed on the costing, for now
+
+*5 Dec 2026, after seeing the first worked sheet — Utkarsh: "Okay listen, it should just
+calculate and give the rates above. But for final calculation rates should be entered manually
+for now, we can change it afterwards."*
+
+Asked which figure he meant, he chose **each component rate**. So the engine keeps every
+formula in the rulebook and stops supplying the numbers: printing, plates, spot UV and its
+frame, die cutting, embossing and its polymer, both foiling rates and both pasting rates are
+now typed on the costing that uses them — exactly as the paper rate already was under DD4.
+
+**Then, minutes later: "No, the fixed divisors should be pre entered unless changed."** He was
+right and the correction is recorded in full below, under *the split he drew*. The seven
+divisors arrive in the box already filled in; every rupee rate still arrives blank.
+
+**Why he is right, which is worth writing down because it undoes a design I had just
+finished.** I told him in the same breath that all twenty-one seeded figures are *unverified*:
+they came out of his rulebook, and I had checked none of them against a supplier bill or a
+finished job. A system that applies unverified rates produces confident prices nobody has
+grounds for, and it produces them *silently* — the sheet would have looked exactly as
+authoritative on the day a figure was wrong as on the day it was right. Typing the rate is the
+act of confirming it. The engine's whole discipline was already "never invent a number, say
+what you want instead" (DD5); this applies that discipline to the one class of number that was
+exempt from it.
+
+**What changed, mechanically:**
+
+- `computeCosting()` takes `CostingRateEntries` — a **partial** set — instead of a complete
+  `CostingRates`. Every rate read goes through `readRate()`, which returns either a value or
+  the sentence to put in `missing`. A head whose rate is absent is **not costed** and is named.
+- `ratesOf()` no longer fills anything in from the rulebook (see the amendment in DD3).
+- The snapshot holds **only what was typed**. `{}` is a legitimate value.
+- The rate box sits **beside the thing it prices** — the printing rates in the printing block,
+  the divisors in the surface block — not in a wall of twenty-one at the bottom. That is what
+  makes "a job with no foiling is never asked for a foiling rate" fall out of the layout rather
+  than needing logic, and the engine already only asks about heads that apply.
+- `DEFAULT_RATES` is renamed **`RULEBOOK_RATES`**, because a constant called "default" that is
+  never applied to anything is a trap for the next reader.
+
+**A rate of zero is refused; a charge of zero is accepted.** These look like the same rule and
+are opposites. An existing die genuinely costs ₹0 and the sheet prints "Existing die, ₹0
+confirmed". A plate rate of ₹0 is a box somebody half-filled, and costing four plates at
+nothing because of it is precisely the silent wrong number this change is about. `readRate()`
+treats absent, non-numeric, non-finite and `<= 0` as the same answer: there is no rate.
+
+**The master is kept, and demoted to a suggestion — for prices.** The twenty-one `costing_*`
+settings still exist and `loadSuggestedRates()` still reads them. For a rupee rate the form
+prints the figure **under** the box — "the rulebook says 250 — unverified" — rather than inside
+it, and the distinction is the point: a hint has to be read and typed, while a prefilled value
+gets accepted without being looked at. For a divisor the same figure goes **into** the box. So
+the master still drives both, and correcting either is a settings change rather than a deploy.
+
+Keeping the rows also means **"we can change it afterwards" is one change** in
+`createCostingAction`, and nothing already quoted moves when it happens, because every sheet
+carries its own snapshot.
+
+### The split he drew
+
+*"No, the fixed divisors should be pre entered unless changed."*
+
+I had treated all twenty-one figures as one kind of thing. They are two, and the line between
+them is not about trust — it is about what sort of number each one is:
+
+| | what it is | on the form |
+|---|---|---|
+| the 7 **divisors** — matte, gloss, silver, thermal, hybrid UV, varnish, full UV | how the process converts a sheet's AREA into money: `25″ × 36″ ÷ 175`. It comes from the machine and the material, and a supplier changing a price does not move it | **prefilled**, and typed over when a job differs |
+| the 14 **rupee rates** — printing ×2, plates ×3, die cutting, spot UV ×2, foiling ×2, embossing ×2, pasting ×2 | what the factory charges or pays THIS MONTH. Exactly the figures that drift, and the ones never checked against a bill | **blank**; typing one is how it gets confirmed |
+
+Asking somebody to retype `175` on every costing is asking them to re-derive a constant, and
+the predictable result is a typo in a figure nobody was thinking about — which is a worse
+failure than the one DD10 set out to prevent, because at least an unconfirmed price is reported
+as unconfirmed.
+
+**`foilingAreaFactor` is NOT prefilled**, and it is the one a reader will expect to find in the
+set: `foiled L × W × 2.5` is dimensionally a divisor's twin. It is out because the rulebook says
+its basis is confirmed per job. One line to move if that reads wrong.
+
+**Prefilled is not fixed.** The box is an ordinary editable box, what is in it at submit lands in
+that sheet's own snapshot like any other rate, and a typed value always wins over the master when
+the sheet is reopened — otherwise a divisor somebody had deliberately changed would quietly
+revert to standard on the next edit.
+
+**The rates are now saved on edit, which reverses what I wrote three hours earlier.** When they
+came from the master, refreshing them on edit would have silently re-priced a job at today's
+figures, so the snapshot was deliberately left alone. Now they are boxes the person is looking
+at, and leaving them alone would mean a rate they just corrected had no effect. The property
+that matters is unchanged: a correction affects **that sheet and no other**.
+
+**The cost.** A repeat job means retyping six or seven rates. That is the friction he accepted
+with "for now", and the right fix is the copy-an-old-costing feature already in `BACKLOG.md` —
+which must copy the rates and **must not** copy the paper rate, the die charge or the freight.

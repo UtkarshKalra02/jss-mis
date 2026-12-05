@@ -23,7 +23,7 @@ import { auditLog } from "./schema";
  *
  *   B2. OWNER is read-only.     Checked here, at the choke point, rather than
  *      per screen — so a future page that forgets its guard still cannot let
- *      an OWNER write anything. There are exactly FIVE documented exceptions
+ *      an OWNER write anything. There are exactly SIX documented exceptions
  *      — delegation (G2/J26), saying who chases an enquiry (K15), adding an
  *      enquiry or a client (K20), closing a job by hand (section X), and the
  *      petty cash tin (section CC) — and all five are declared below rather
@@ -381,6 +381,57 @@ function isOwnerPettyCash(table: PgTable): boolean {
   return getTableName(table) === OWNER_PETTY_CASH_TABLE;
 }
 
+/* -------------------------------------------------------------------------- */
+/* The SIXTH exception to B2 — costing and quotations (section DD)             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * AN OWNER MAY WRITE A COSTING SHEET. THE WHOLE TABLE, INCLUDING UPDATE.
+ *
+ * Utkarsh, 5 Dec 2026: *"only visible to owner, accounts and admin and all can
+ * write as well"*. He was asked who should see it and answered with who should
+ * write it, unprompted, which is as explicit as this gets.
+ *
+ * WHY THE MARGIN MAKES THIS DIFFERENT FROM EVERY OTHER SCREEN. B2 exists
+ * because an owner who edits operational records destroys the trail the records
+ * are for — a stage event he moved, an order he re-dated. A costing is not a
+ * record of what happened; it is a proposal about what to charge, made before
+ * anything happens, and the margin on it is the single number in this system
+ * that is HIS to choose and nobody else's. Refusing him a write here would not
+ * protect any history; it would just mean the owner of the business cannot
+ * price a job without asking an employee to type it.
+ *
+ * THIS IS THE WIDEST EXCEPTION IN THE FILE, and wider than CC2 in the way that
+ * actually counts. Petty cash is one whole table but has NO update path at all,
+ * so "write" there cannot mean changing a figure after the fact. Costing does
+ * have one — a draft is edited, that is what a draft is — so this exception
+ * genuinely lets an OWNER change numbers on an existing row. Said plainly: B2
+ * is now "OWNER never writes, except these narrow field lists, one whole
+ * append-and-void table, and one whole editable table."
+ *
+ * WHAT STILL BOUNDS IT, in three places that are not this one:
+ *
+ *   1. An APPROVED sheet is immutable to everybody, not only to him. That is
+ *      enforced in src/modules/costing/actions.ts, which refuses an update
+ *      whose current status is 'Approved', and at the database, where
+ *      `costing_sheet_quotation_paired` will not let a quotation exist on a
+ *      row that is not Approved. So the wide write is a write over DRAFTS.
+ *   2. Nothing downstream moves. A costing has no effect on an order, an item,
+ *      a stage or a dispatch; it produces a document. There is no history here
+ *      for a bad write to rewrite, which is the whole premise above.
+ *   3. R1 is untouched. This is a pre-order estimate, not a posting, and no
+ *      amount from it reaches a ledger.
+ *
+ * tests/costing-roles.test.ts pins it: the insert, the update, the void and the
+ * un-void all work for an OWNER; the same four refuse for every role the matrix
+ * leaves out; and an update of an approved sheet refuses for an OWNER too.
+ */
+const OWNER_COSTING_TABLE = "costing_sheet";
+
+function isOwnerCosting(table: PgTable): boolean {
+  return getTableName(table) === OWNER_COSTING_TABLE;
+}
+
 export class RecordNotFoundError extends Error {
   constructor(table: string, id: string) {
     super(`No ${table} with id ${id}.`);
@@ -491,14 +542,16 @@ export async function auditedInsert<T extends AuditableTable>(
   tx?: Runner,
 ): Promise<InferSelectModel<T>> {
   // An OWNER may raise a delegated task for somebody else (J26), add an
-  // enquiry or a client (K20), or put an entry in the petty cash book (CC2),
-  // and nothing else. Every other insert by an OWNER is still refused here.
+  // enquiry or a client (K20), put an entry in the petty cash book (CC2), or
+  // take a costing (DD2), and nothing else. Every other insert by an OWNER is
+  // still refused here.
   if (
     actor.role !== "OWNER" ||
     !(
       isOwnerDelegationInsert(actor, table, values as Record<string, unknown>) ||
       isOwnerCreate(table) ||
-      isOwnerPettyCash(table)
+      isOwnerPettyCash(table) ||
+      isOwnerCosting(table)
     )
   ) {
     assertCanWrite(actor);
@@ -588,7 +641,7 @@ export async function auditedUpdate<T extends AuditableTable>(
     if (!before) throw new RecordNotFoundError(getTableName(table), id);
 
     /*
-     * An OWNER gets exactly THREE things on update, and this is the whole list.
+     * An OWNER gets exactly FOUR things on update, and this is the whole list.
      *
      *   1. Their own delegation task's status, completion date and blocker
      *      note, or — as the delegator — the task, date, level and cancel
@@ -602,13 +655,20 @@ export async function auditedUpdate<T extends AuditableTable>(
      *      columns on `po_item` and nothing beside them (section X). Closing
      *      requires `closedBy` to be the actor himself.
      *
+     *   4. A costing sheet, any column of it (DD2) — the one place an OWNER may
+     *      change a number on a row that already exists. Read the exception
+     *      above before widening or copying it; the argument turns entirely on
+     *      a costing being a proposal rather than a record, and on approved
+     *      sheets being immutable to everybody in the actions layer.
+     *
      * Everything else, on every table, still throws.
      */
     if (
       actor.role === "OWNER" &&
       !isOwnerDelegationUpdate(actor, table, values, before) &&
       !isOwnerEnquiryAssignment(table, values) &&
-      !isOwnerManualClose(actor, table, values)
+      !isOwnerManualClose(actor, table, values) &&
+      !isOwnerCosting(table)
     ) {
       throw new ReadOnlyRoleError(actor.role);
     }
@@ -644,10 +704,10 @@ export async function auditedSoftDelete<T extends AuditableTable>(
   id: string,
   tx?: Runner,
 ): Promise<InferSelectModel<T>> {
-  // An OWNER may void a petty cash entry (CC2) and remove nothing else. A
-  // delegated task he owns is cancelled by status, not deleted, so G2 needs
-  // nothing here and never did.
-  if (!isOwnerPettyCash(table)) assertCanWrite(actor);
+  // An OWNER may void a petty cash entry (CC2) or a costing sheet (DD2), and
+  // remove nothing else. A delegated task he owns is cancelled by status, not
+  // deleted, so G2 needs nothing here and never did.
+  if (!isOwnerPettyCash(table) && !isOwnerCosting(table)) assertCanWrite(actor);
 
   return inTransaction(tx, async (r) => {
     const [before] = await generic(r).select().from(table).where(eq(table.id, id));
@@ -680,9 +740,9 @@ export async function auditedRestore<T extends AuditableTable>(
   id: string,
   tx?: Runner,
 ): Promise<InferSelectModel<T>> {
-  // The other half of CC2: a mis-void with no way back is a worse trap than
-  // the mis-void itself.
-  if (!isOwnerPettyCash(table)) assertCanWrite(actor);
+  // The other half of CC2 and of DD2: a mis-void with no way back is a worse
+  // trap than the mis-void itself.
+  if (!isOwnerPettyCash(table) && !isOwnerCosting(table)) assertCanWrite(actor);
 
   return inTransaction(tx, async (r) => {
     const [before] = await generic(r).select().from(table).where(eq(table.id, id));

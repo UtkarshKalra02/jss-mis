@@ -290,6 +290,24 @@ const SCHEMA_EXPECTATIONS: {
   // Newest first from here down.
   // ---------------------------------------------------------------------
   {
+    /*
+     * THE RATE ROWS RATHER THAN THE TABLE, and since DD10 the failure they
+     * catch is milder than it was but still worth catching. The rates are
+     * typed on each costing, so a database with no `costing_*` settings still
+     * costs correctly — what it loses is the "the rulebook says 250" hint
+     * under every rate box, which is the only thing stopping somebody going to
+     * find the sheet of paper. Silent degradation, not a broken screen, which
+     * is exactly the kind this list exists for.
+     *
+     * The table itself would fail loudly on the first page load; it needs no
+     * check here.
+     */
+    what: "the costing rate hints (21 costing_* settings)",
+    since: "0053_costing",
+    sql: sql`select 1 from app_setting
+             where key = 'costing_lock_pasting_per_1000_pieces'`,
+  },
+  {
     // The FUNCTION rather than the tables: petty_cash without
     // petty_cash_balance_on() is the dangerous half-state, because every
     // balance on the screen reads it and the tables alone would render a sheet

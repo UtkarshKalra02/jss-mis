@@ -51,7 +51,20 @@ import { numberSeries } from "@/db/schema";
  */
 export const SERIES = {
   ENQ: { padding: 4, yearScoped: true, label: "Enquiry" },
+  /**
+   * The quotation, which until section DD was a prefix with nothing issuing
+   * it. A quotation number is allocated when a costing is APPROVED, not when
+   * one is raised, so the series counts prices that were actually sent.
+   */
   QT: { padding: 4, yearScoped: true, label: "Quotation" },
+
+  /**
+   * The costing sheet (section DD). Separate from QT on purpose: most costings
+   * never become a quotation — a job is priced, the customer does not go ahead,
+   * and that sheet is still worth keeping and referring to. One series for both
+   * would make the quotation numbers gappy and the gaps unexplainable.
+   */
+  CST: { padding: 4, yearScoped: true, label: "Costing" },
   PO: { padding: 4, yearScoped: true, label: "Purchase order" },
   ITM: { padding: 5, yearScoped: true, label: "PO item" },
   JC: { padding: 4, yearScoped: true, label: "Job card" },

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 
 import { requireAccess } from "@/auth/guard";
+import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { FloorPlanBar } from "@/components/planning/floor-plan-bar";
 import { addDaysISO, todayIST } from "@/lib/dates";
 import { formatDate, formatQty } from "@/lib/format";
@@ -62,15 +62,7 @@ export default async function FloorPlanPrintPage({
 
       <div className="print-sheet" lang={lang}>
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
-          <div className="flex items-start gap-3">
-            <Image src="/jss-logo.png" alt="" width={44} height={44} priority />
-            <div>
-              <h1 className="text-[15pt] leading-tight font-bold tracking-tight">
-                JSS THE PRINT ZONE
-              </h1>
-              <p className="print-label mt-0.5">{t("internal", lang)}</p>
-            </div>
-          </div>
+          <PrintLetterhead variant="internal" internalLabel={t("internal", lang)} />
 
           <div className="text-right">
             <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">{t("title", lang)}</p>

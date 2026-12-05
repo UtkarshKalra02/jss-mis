@@ -2,6 +2,7 @@ import {
   BarChart3,
   Banknote,
   Building2,
+  Calculator,
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
@@ -76,6 +77,21 @@ export const NAV: NavGroup[] = [
         href: "/enquiries",
         icon: MessageSquareQuote,
         phase: 3,
+      },
+      /**
+       * Costing (section DD), and it sits where Quotations used to be read
+       * from: a price in this factory starts as a costing sheet, and the
+       * quotation is a document that sheet prints once it is approved. The
+       * dimmed Quotations entry below stays as it was — it is the v1 spec's
+       * standalone quotation module, which nothing has built and which DD
+       * does not replace.
+       */
+      {
+        resource: "costing",
+        label: "Costing",
+        href: "/costing",
+        icon: Calculator,
+        phase: 1,
       },
       {
         resource: "quotation",
@@ -267,4 +283,5 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "job_planning",
   "material",
   "petty_cash",
+  "costing",
 ]);

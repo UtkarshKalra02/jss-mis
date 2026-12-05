@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
+import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { PrintBar } from "@/components/job-cards/print-button";
 import { PO_AWAITED_TEXT } from "@/components/purchase-orders/po-awaited";
 import { formatDate, formatQty } from "@/lib/format";
@@ -91,29 +91,11 @@ export default async function DispatchPrintPage({
         {/* Letterhead and document title                                     */}
         {/* ---------------------------------------------------------------- */}
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
-          <div className="flex items-start gap-3">
-            <Image src="/jss-logo.png" alt="" width={44} height={44} priority />
-            <div>
-              <h1 className="text-[15pt] leading-tight font-bold tracking-tight">
-                JSS THE PRINT ZONE
-              </h1>
-              {/* The same address the job card carries, for the same reason:
-                  the phone, email and ISO line on the reference stationery
-                  belong to another company and are not reproduced. */}
-              <p className="text-[8pt] leading-snug">
-                Plot No. 39, DSIDC, Scheme-1, Okhla Industrial Area, Phase-II,
-                <br />
-                New Delhi-110020 (India)
-              </p>
-              <p className="print-label mt-1">
-                {/* NOT INVENTED. A challan should carry the consignor's GSTIN
-                    and the system does not hold one — writing a plausible
-                    number on an outgoing document would be worse than leaving
-                    somebody to fill it in. */}
-                GSTIN <span className="print-rule" style={{ minWidth: "9rem" }} />
-              </p>
-            </div>
-          </div>
+          {/* The address, and the ruled GSTIN line because the system holds
+              no GSTIN and must not invent one on an outgoing document. Both
+              rules, and the reason the reference stationery's phone and ISO
+              line are absent, live in the component. */}
+          <PrintLetterhead withGstin />
 
           <div className="text-right">
             <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Delivery Challan</p>

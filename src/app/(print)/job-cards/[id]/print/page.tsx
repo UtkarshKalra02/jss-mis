@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
+import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { PrintBar } from "@/components/job-cards/print-button";
 import { PO_AWAITED_TEXT } from "@/components/purchase-orders/po-awaited";
 import { formatCommittedDate, formatDate, formatQty } from "@/lib/format";
@@ -106,27 +106,7 @@ export default async function JobCardPrintPage({
         {/* Header — letterhead, title, number, check list                    */}
         {/* ---------------------------------------------------------------- */}
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
-          <div className="flex items-start gap-3">
-            {/* The real mark. Colour adjustment is forced in print.css, or the
-                browser drops it to save ink. */}
-            <Image src="/jss-logo.png" alt="" width={44} height={44} priority />
-            <div>
-              <h1 className="text-[15pt] leading-tight font-bold tracking-tight">
-                JSS THE PRINT ZONE
-              </h1>
-              {/*
-                Plot 39, with the rest of the estate address as given. The
-                phone, email, website and ISO line on the reference card belong
-                to another company and are deliberately NOT reproduced — that
-                would put somebody else's contact details on JSS's document.
-              */}
-              <p className="text-[8pt] leading-snug">
-                Plot No. 39, DSIDC, Scheme-1, Okhla Industrial Area, Phase-II,
-                <br />
-                New Delhi-110020 (India)
-              </p>
-            </div>
-          </div>
+          <PrintLetterhead />
 
           <div className="text-right">
             <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Job Card</p>
