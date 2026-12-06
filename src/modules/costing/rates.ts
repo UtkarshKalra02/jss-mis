@@ -354,6 +354,72 @@ export const PREFILLED_RATES: ReadonlySet<keyof CostingRates> = new Set([
  * not be confused: an existing die really can cost ₹0, while a plate rate of ₹0
  * is a box somebody half-filled.
  */
+/**
+ * How far a typed rate may sit from the master figure before the sheet says so.
+ *
+ * WHY THIS EXISTS. The first costing anybody looked at had printing typed at
+ * ₹2,000 per 1,000 and die cutting at ₹600, against master figures of ₹1,000
+ * and ₹300 — both exactly double. The box had said "The rulebook says 1,000"
+ * right underneath, the engine used the ₹2,000 faithfully, and the costing came
+ * out ₹3,300 heavy with nothing anywhere on the screen pointing at it. Typing a
+ * rate IS the act of confirming it (DD10) and that does not change; what was
+ * missing is that a confirmed figure and a slipped finger look identical
+ * afterwards.
+ *
+ * A QUARTER, as the threshold. A job genuinely priced a little differently —
+ * ₹1,200 where the standard is ₹1,000 — must not nag, and the mistakes worth
+ * catching are not small: a doubling, a halving, a dropped or extra zero. 25%
+ * sits clear of the first and catches all of the second. IT IS A JUDGEMENT, not
+ * a measured figure: nobody has counted how far real JSS rates spread from the
+ * standard, and when somebody has, this is the one number to change.
+ *
+ * IT WARNS AND NEVER BLOCKS, at Utkarsh's instruction (5 Dec 2026). A rate that
+ * really is double for this job has to be typeable without asking anybody's
+ * permission, so this returns a list to show and has no bearing on whether a
+ * costing is final or can be approved.
+ */
+export const RATE_DEVIATION = 0.25;
+
+export type RateDeviation = {
+  field: keyof CostingRates;
+  label: string;
+  typed: number;
+  master: number;
+  /** +1.0 means typed at double the master figure. */
+  ratio: number;
+};
+
+/**
+ * Typed rates that sit well away from the master figures.
+ *
+ * Derived, never stored — like every other number on a costing sheet. The
+ * master figures move when the settings move, so this is the answer AS OF NOW,
+ * and an old costing whose rate was standard when it was taken will start
+ * showing a deviation if the standard changes underneath it. That is correct:
+ * the question it answers is "is this figure the one we use?", and that is a
+ * question about today.
+ */
+export function rateDeviations(
+  entries: CostingRateEntries,
+  master: Readonly<Partial<CostingRates>>,
+): RateDeviation[] {
+  const out: RateDeviation[] = [];
+
+  for (const field of Object.keys(RATE_LABELS) as (keyof CostingRates)[]) {
+    const typed = entries[field];
+    const standard = master[field];
+    if (typeof typed !== "number" || !Number.isFinite(typed) || typed <= 0) continue;
+    if (typeof standard !== "number" || !Number.isFinite(standard) || standard <= 0) continue;
+
+    const ratio = typed / standard - 1;
+    if (Math.abs(ratio) <= RATE_DEVIATION) continue;
+
+    out.push({ field, label: RATE_LABELS[field], typed, master: standard, ratio });
+  }
+
+  return out;
+}
+
 export function readRate(
   rates: CostingRateEntries,
   key: keyof CostingRates,

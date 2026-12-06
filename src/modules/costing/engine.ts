@@ -150,7 +150,12 @@ export type CostingInput = {
   /** The area actually foiled, in inches. NOT assumed to be the full sheet. */
   foilAreaLengthIn?: number;
   foilAreaWidthIn?: number;
-  /** Sheets that go through foiling, if not all of them. */
+  /**
+   * PARTS that go through foiling, if not all of them — counted in press
+   * sheets, like every other running figure since DD14. The column keeps its
+   * old name; the form's label does not, because a box called "foiled sheets"
+   * on a job cut four ways invites the full-sheet count and charges a quarter.
+   */
   foiledSheets?: number;
   /** Confirmed block charge. The rulebook's ₹1,500–₹2,500 is a range, not a rate. */
   foilBlockCharge?: number;
@@ -225,6 +230,16 @@ function inr(n: number): string {
   return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/**
+ * A RATE inside a basis string: grouped, but with decimals only where the rate
+ * has them. ₹2,000 and ₹1.25 are both rates; forcing the paisa onto the first
+ * gives "4 × ₹250.00" and leaving the grouping off the second gave "₹2000 per
+ * 1,000", which on the line that mattered read like a typo for ₹200.
+ */
+function inrRate(n: number): string {
+  return n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
 export function computeCosting(
   input: CostingInput,
   rates: CostingRateEntries,
@@ -275,6 +290,21 @@ export function computeCosting(
   const perPart = parts === Q
     ? `${Q.toLocaleString("en-IN")} sheets`
     : `${Q.toLocaleString("en-IN")} sheets × ${partsPerSheet} parts = ${parts.toLocaleString("en-IN")}`;
+
+  /*
+   * The same, down to finished pieces — the WHOLE chain, every link of it.
+   *
+   * Lock pasting used to print its own working as `(1,100 sheets × 1 ups)` next
+   * to 2,200 pieces, which is not arithmetic anybody can follow: the × 2 parts
+   * in the middle was missing, so the only line on the sheet that showed its
+   * own derivation showed one that did not produce its own number. The first
+   * person to audit a real costing read it as the engine mixing up its units.
+   * It was not — but a breakdown nobody can check by hand is not a breakdown.
+   */
+  const perPiece = (ups: number) =>
+    partsPerSheet === 1
+      ? `${Q.toLocaleString("en-IN")} sheets × ${ups} ups`
+      : `${Q.toLocaleString("en-IN")} sheets × ${partsPerSheet} parts × ${ups} ups`;
 
   /*
    * The PART's area — the piece the sheet is cut into, which is what actually
@@ -342,7 +372,7 @@ export function computeCosting(
       // goes through the press four times.
       add(
         `Printing (${input.printingType})`,
-        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        `₹${inrRate(r)} per 1,000 × ${perPart} ÷ 1,000`,
         (r * parts) / 1000,
       );
     }
@@ -359,7 +389,7 @@ export function computeCosting(
       const n = colours[type] ?? 0;
       if (n <= 0) continue;
       const r = rate(PLATE_RATE[type]);
-      if (r !== null) add(`Plates (${type})`, `${n} × ₹${r}`, n * r);
+      if (r !== null) add(`Plates (${type})`, `${n} × ₹${inrRate(r)}`, n * r);
     }
   }
 
@@ -436,7 +466,7 @@ export function computeCosting(
     if (perPartRate !== null) {
       add(
         "Spot UV",
-        `₹${perPartRate} × ${perPart} parts`,
+        `₹${inrRate(perPartRate)} × ${perPart} parts`,
         perPartRate * parts,
       );
     }
@@ -447,7 +477,7 @@ export function computeCosting(
     } else if (input.spotUvFrame) {
       const frame = rate("spotUvFrame");
       if (frame !== null) {
-        add("Spot UV frame", `₹${frame}, confirmed as applicable`, frame);
+        add("Spot UV frame", `₹${inrRate(frame)}, confirmed as applicable`, frame);
       }
     }
   }
@@ -479,7 +509,7 @@ export function computeCosting(
       const foiled = input.foiledSheets ?? parts;
       add(
         "Foiling (running)",
-        `₹${running} × ${foiled.toLocaleString("en-IN")} foiled parts`,
+        `₹${inrRate(running)} × ${foiled.toLocaleString("en-IN")} foiled parts`,
         running * foiled,
       );
     }
@@ -508,7 +538,7 @@ export function computeCosting(
       // The die cuts a PART, not the uncut sheet.
       add(
         "Die cutting",
-        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        `₹${inrRate(r)} per 1,000 × ${perPart} ÷ 1,000`,
         (r * parts) / 1000,
       );
     }
@@ -520,7 +550,7 @@ export function computeCosting(
       // Embossed on the part, like every other press and finishing pass.
       add(
         "Embossing",
-        `₹${r} per 1,000 × ${perPart} ÷ 1,000`,
+        `₹${inrRate(r)} per 1,000 × ${perPart} ÷ 1,000`,
         (r * parts) / 1000,
       );
     }
@@ -528,7 +558,7 @@ export function computeCosting(
     if (polymers > 0) {
       const polymerRate = rate("embossingPolymer");
       if (polymerRate !== null) {
-        add("Embossing polymer", `${polymers} × ₹${polymerRate}`, polymers * polymerRate);
+        add("Embossing polymer", `${polymers} × ₹${inrRate(polymerRate)}`, polymers * polymerRate);
       }
     }
   }
@@ -542,7 +572,7 @@ export function computeCosting(
       // "Per 1,000 sheets" means per 1,000 PARTS — the thing that is handled.
       add(
         "Side pasting",
-        `₹${r} per 1,000 PARTS × ${perPart} ÷ 1,000`,
+        `₹${inrRate(r)} per 1,000 PARTS × ${perPart} ÷ 1,000`,
         (r * parts) / 1000,
       );
     }
@@ -558,7 +588,7 @@ export function computeCosting(
       if (r !== null) {
         add(
           "Lock pasting",
-          `₹${r} per 1,000 PIECES × ${pieces.toLocaleString("en-IN")} pieces (${Q.toLocaleString("en-IN")} sheets × ${input.ups} ups) ÷ 1,000`,
+          `₹${inrRate(r)} per 1,000 PIECES × ${perPiece(input.ups!)} = ${pieces.toLocaleString("en-IN")} pieces ÷ 1,000`,
           (r * pieces) / 1000,
         );
       }
@@ -614,7 +644,9 @@ export function computeCosting(
   const total = money(lines.reduce((sum, l) => sum + l.amount, 0));
 
   if (input.ups === undefined) {
-    missing.push("UPS — pieces per sheet. Without it there are no finished pieces to cost against.");
+    missing.push(
+      "UPS — pieces per PART, not per sheet. Without it there are no finished pieces to cost against.",
+    );
   }
   if (input.goodFinishedQty === undefined) {
     unresolved.push(

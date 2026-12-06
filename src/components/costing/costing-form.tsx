@@ -16,6 +16,7 @@ import {
 import type { CostingSheetRow } from "@/modules/costing/queries";
 import {
   PREFILLED_RATES,
+  RATE_DEVIATION,
   RATE_LABELS,
   type CostingRateEntries,
   type CostingRates,
@@ -135,20 +136,47 @@ function Rate({
   field,
   suggestion,
   entered,
+  editing,
 }: {
   field: keyof CostingRates;
   suggestion: number | undefined;
   entered: number | undefined;
+  /** Reopening a saved costing, rather than starting a new one. */
+  editing: boolean;
 }) {
   const name = `rate_${field}`;
   const prefill = PREFILLED_RATES.has(field);
 
   /*
-   * What was typed on this sheet wins over the master, always — otherwise
-   * reopening a costing whose divisor somebody had deliberately changed would
-   * quietly put the standard figure back.
+   * A NEW costing gets the standard divisors filled in; a SAVED one gets back
+   * exactly what it holds, blanks included.
+   *
+   * The `editing` half is not a nicety. A blank box posts nothing, so "never
+   * typed" and "deliberately cleared" arrive here identically — and clearing a
+   * divisor is the only way to say "nobody has priced this yet" and make the
+   * engine ask. Without the guard, a costing left not-final waiting on the
+   * laminator's figure would show the standard number again the next time it
+   * was opened, and the next save would write it in: the sheet would read final
+   * at an unverified rate, with no screen anywhere saying what had happened.
    */
-  const value = entered ?? (prefill ? suggestion : undefined);
+  const value = entered ?? (prefill && !editing ? suggestion : undefined);
+
+  /*
+   * What is in the box NOW, tracked only to say when it is far from standard.
+   * The input stays uncontrolled — this never sets its value, so nothing here
+   * can fight what somebody is typing.
+   */
+  const [typed, setTyped] = useState<string>(value === undefined ? "" : String(value));
+
+  const n = Number(typed.trim());
+  const off =
+    typed.trim() !== "" &&
+    Number.isFinite(n) &&
+    n > 0 &&
+    suggestion !== undefined &&
+    suggestion > 0 &&
+    Math.abs(n / suggestion - 1) > RATE_DEVIATION;
+  const pct = off ? Math.round((n / suggestion! - 1) * 100) : 0;
 
   return (
     <div className="space-y-1.5">
@@ -159,7 +187,15 @@ function Rate({
         inputMode="decimal"
         autoComplete="off"
         defaultValue={value === undefined ? "" : String(value)}
+        onChange={(e) => setTyped(e.target.value)}
       />
+      {off ? (
+        <p className="text-xs font-medium text-amber-600 dark:text-amber-500">
+          {pct > 0 ? "+" : ""}
+          {pct}% against the standard {suggestion!.toLocaleString("en-IN")}. Fine if this job is
+          genuinely different — worth a second look if it is not.
+        </p>
+      ) : null}
       <p className="text-muted-foreground text-xs">
         {prefill
           ? "Standard for this process. Change it only if this job is different."
@@ -242,7 +278,13 @@ export function CostingForm({
   const editing = sheet !== undefined;
   const entered: CostingRateEntries = sheet?.rates ?? {};
   const rate = (field: keyof CostingRates) => (
-    <Rate key={field} field={field} suggestion={suggested[field]} entered={entered[field]} />
+    <Rate
+      key={field}
+      field={field}
+      suggestion={suggested[field]}
+      entered={entered[field]}
+      editing={editing}
+    />
   );
   const [state, formAction] = useActionState(
     editing ? updateCostingAction : createCostingAction,
@@ -668,10 +710,10 @@ export function CostingForm({
           />
           <Field
             name="foiledSheets"
-            label="Foiled sheets"
+            label="Foiled parts (press sheets)"
             inputMode="numeric"
             defaultValue={sheet?.foiledSheets ? String(sheet.foiledSheets) : ""}
-            hint="Blank means all of them."
+            hint="Blank means every part. Count parts, not full sheets — the foil runs on parts."
           />
           <Field
             name="foilBlockCharge"

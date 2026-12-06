@@ -855,3 +855,34 @@ Two things to read before changing anything near this module:
 - **The quotation shows a rate per piece that Utkarsh did not ask for** (DD7). It is one line
   in `src/app/(print)/costing/[id]/quotation/page.tsx` and should come out if he does not
   want it on a customer document.
+
+### Raised by the first real audit of a costing sheet — 5 Dec 2026
+
+**Approval demands a figure that does not exist yet, under a label that says it is measured.**
+`goodFinishedQty` is documented and worded as *what actually came out good*, and a missing one goes
+into `unresolved`, which bars approval. But approval is what ISSUES the quotation — before a sheet
+is printed. So every quotation forces somebody to type a number for good output that cannot be
+known, and whatever they type becomes the divisor for the quoted rate per piece. On the audited
+costing it was 2,000 against 2,200 gross, which reads like a measured 9% spoilage and was a guess.
+
+Two ways out, and it is Utkarsh's call which:
+
+1. **It is the quantity being quoted.** Relabel it (*"Quantity being quoted"*), keep it required,
+   and let cost per piece divide by it — that is what the quotation already does. A later actual
+   figure would then be a second, separate column.
+2. **It is the actual good output.** Then it must not block approval: cost per piece and the
+   quotation's rate per piece are simply absent until the job has run, and the quotation quotes a
+   lump sum or divides by gross pieces.
+
+Nothing here is a bug in the arithmetic — both readings cost the same. It is about what the word on
+the form means, and the two give different per-piece figures to a customer.
+
+**A consistency warning across the three sizes and parts-per-sheet.** Still not built (carried from
+DD14). `floor(sheet L ÷ part L) × floor(sheet W ÷ part W)` against the typed parts-per-sheet, as a
+NON-BLOCKING note. It must never override a typed figure — grain and gripper margin make the
+calculation confidently wrong on exactly the jobs where the answer is not obvious. The audited
+costing would have passed it (25 × 30 into 25 × 15 is exactly 2).
+
+**`RATE_DEVIATION` is 25% on judgement, not measurement.** Nobody has counted how far real JSS
+rates sit from the standard. When somebody has, that constant is the one place to change — and the
+threshold is the only thing standing between a doubled rate and a quotation.

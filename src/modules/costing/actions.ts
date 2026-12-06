@@ -1,5 +1,6 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 
@@ -334,28 +335,66 @@ export async function approveCostingAction(
 
     const now = new Date();
 
-    const quotationNo = await db.transaction(async (tx) => {
-      const number = await allocateNumber(tx, "QT");
+    /*
+     * THE STATUS IS CHECKED AGAIN IN HERE, UNDER A ROW LOCK, and the check
+     * above is only a cheap early exit.
+     *
+     * Approving is the one action that spends something that cannot be unspent:
+     * `allocateNumber` moves the QT counter, and a transaction that allocates
+     * and then decides not to use the number still leaves the counter moved.
+     * The read above happens outside this transaction, so two approvals of the
+     * same costing — a double click, or two people on it at once — both saw
+     * "Draft", both allocated, and the second overwrote the first's
+     * quotation_no. The first number then belonged to nothing: a permanent gap
+     * in the series, and a quotation that may already have been printed.
+     *
+     * `FOR UPDATE` is what closes it. The second transaction blocks on the row
+     * until the first commits, then reads status = 'Approved' and leaves
+     * WITHOUT touching the counter. Nothing is written on that path, so the
+     * transaction commits empty and the caller gets told which number the
+     * costing already carries.
+     */
+    const outcome = await db.transaction(
+      async (tx): Promise<{ already: string | null } | { number: string }> => {
+        const [locked] = await tx
+          .select({ status: costingSheet.status, quotationNo: costingSheet.quotationNo })
+          .from(costingSheet)
+          .where(eq(costingSheet.id, id.data.id))
+          .for("update");
 
-      await auditedUpdate(
-        actor,
-        costingSheet,
-        id.data.id,
-        {
-          status: "Approved",
-          approvedAt: now,
-          approvedBy: actor.id,
-          quotationNo: number,
-          quotedAt: now,
-        },
-        tx,
+        if (!locked) return { already: null };
+        if (locked.status === "Approved") return { already: locked.quotationNo };
+
+        const number = await allocateNumber(tx, "QT");
+
+        await auditedUpdate(
+          actor,
+          costingSheet,
+          id.data.id,
+          {
+            status: "Approved",
+            approvedAt: now,
+            approvedBy: actor.id,
+            quotationNo: number,
+            quotedAt: now,
+          },
+          tx,
+        );
+
+        return { number };
+      },
+    );
+
+    if ("already" in outcome) {
+      return fail(
+        outcome.already === null
+          ? `${existing.costingNo} is no longer there.`
+          : `${existing.costingNo} is already approved as ${outcome.already}.`,
       );
-
-      return number;
-    });
+    }
 
     revalidate(id.data.id);
-    return ok(`Approved. Quotation ${quotationNo} is ready to print.`);
+    return ok(`Approved. Quotation ${outcome.number} is ready to print.`);
   } catch (error) {
     unstable_rethrow(error);
     return fail(actionError(error, "Could not approve that costing."));

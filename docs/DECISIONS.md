@@ -6528,3 +6528,105 @@ column — would have been caught by one person taking one costing and looking a
 written "nobody has looked at this" at the end of every message that day and then kept building on
 top of it anyway. A green suite is evidence about the code I wrote, not about the model being
 right, and 953 tests said nothing about either failure.
+
+---
+
+## DD15 — Somebody looked at a costing, and the engine was right about the thing it was accused of
+
+**5 Dec 2026.** The first costing anybody read on screen was audited line by line against the
+rulebook and came back with four findings, under the heading *"the application is mixing up sheets,
+parts, ups and finished pieces… this is not just a display issue; it is affecting the actual
+costing."* The job: a 25″ × 30″ sheet at 380 gsm, cut into two 25″ × 15″ parts, one carton to a
+part, 1,100 sheets, four normal plates, gloss lamination, lock pasting.
+
+Every line on that screen reconstructs exactly from the stored row. Here is what each finding
+turned out to be.
+
+### Printing at ₹4,400 and die cutting at ₹1,320 — real, and not the engine
+
+Both were right by a factor of two, and the factor came from the **rates typed on that costing**:
+₹2,000 per 1,000 for printing and ₹600 for die cutting, against master figures of ₹1,000 and ₹300.
+`RULEBOOK_RATES` already held 1000 and 300, migration 0053 already seeded `'1000'` and `'300'`, and
+the box on the form already said *"The rulebook says 1,000 — unverified. Type what applies."* The
+engine used what it was given, faithfully, and the costing came out ₹2,860 heavy.
+
+So nothing in the arithmetic needed changing — but the audit is right that this must not be
+invisible. **Typing a rate is still the act of confirming it (DD10); what was missing is that
+afterwards a confirmed figure and a slipped finger looked identical.** Now `rateDeviations()`
+compares a sheet's frozen rates against the master figures as of now, and anything more than 25%
+away is named on the sheet and warned about live under the box on the form.
+
+It **warns and never blocks**, at Utkarsh's instruction. A job genuinely priced at double has to be
+typeable without asking anybody's permission, so a deviation has no bearing on whether a costing is
+final or can be approved. The 25% is a judgement, not a measured figure: it clears a job priced a
+little differently (₹1,200 against ₹1,000) and catches the mistakes that cost money — a doubling, a
+halving, a dropped or extra zero. **When somebody has measured how far real JSS rates spread from
+the standard, `RATE_DEVIATION` is the one number to change.**
+
+### "1 UP vs 2 UP" — the display, not the calculation
+
+The specification read **"1 up · 2,200 from the costing quantity"** on a job of 1,100 sheets, and
+1 × 1,100 is not 2,200, so the audit read it as the engine contradicting itself. It was not: pieces
+are parts × ups and 1,100 × 2 × 1 = 2,200. **The × 2 parts was missing from the string.** Lock
+pasting was worse — it printed its own working as `(1,100 sheets × 1 ups)` beside 2,200 pieces, so
+the one line on the sheet that shows its own derivation showed one that does not produce its own
+number.
+
+Both now spell out the whole chain: `1,100 sheets × 2 parts × 1 ups = 2,200 pieces`. The rates
+inside a basis string are grouped too (`₹2,000 per 1,000`, which used to read `₹2000`).
+
+**This is the finding that matters most, and it is not a cosmetic one.** The basis column is the
+entire reason this screen exists — a costing is an argument about money that somebody disputes six
+months later with a calculator — and a breakdown whose arithmetic does not close is worth less than
+no breakdown, because it spends the reader's trust before they get to the total.
+
+### "Keep gross and good pieces separate" — already built, and the screen hid it
+
+`costingPieces` (2,200, what ran) and `goodFinishedQty` (2,000, what came out) are separate
+columns; lock pasting bills the gross and cost per piece divides by the good and says *"over 2,000
+good pieces"*. Nothing to change. The audit could not tell from the screen, for the same reason as
+above.
+
+### Printing and die cutting on parts, not sheets — asked, and DD14 stands
+
+The audit's own prescription was *"never multiply printing charges by parts or ups"* — printing and
+die cutting on the 1,100 costing sheets, not the 2,200 parts. That reverses DD14, which was
+Utkarsh's own correction that morning, so it was put back to him rather than acted on: **does the
+press run the whole sheet once, or each part separately?** His answer, 5 Dec 2026: *"Parts — the
+press runs parts."* On this job the two models differ by ₹1,430.
+
+Worth recording that **lamination cannot settle this and looked like it could.** 25 × 15 × 2 parts
+and 25 × 30 × 1 sheet are the same area by construction, so an area-based head gives the identical
+figure either way. Only the per-1,000 heads — printing, die cutting, embossing, side pasting —
+distinguish the two models at all.
+
+### Two things fixed that the audit's last point was pointing at
+
+*"Incomplete or unconfirmed inputs should never produce an apparently approved costing"*:
+
+- **A cleared rate came back.** `entered ?? (prefill ? suggestion : undefined)` could not tell
+  "never typed" from "deliberately cleared", and clearing a divisor is the only way to say nobody
+  has priced this yet. So a costing left not-final waiting on the laminator's figure showed the
+  standard number again on reopen, and the next save wrote it in. A new costing prefills; a saved
+  one now shows exactly what it holds.
+- **Approving could spend two quotation numbers.** The status check sat outside the transaction that
+  allocates QT, and the update inside was unconditional, so a double click allocated twice and the
+  second overwrote the first — a permanent gap in the series, possibly against a quotation already
+  printed. The row is now locked `FOR UPDATE` and the status re-read inside, before the counter
+  moves.
+
+Nothing had been approved and no quotation existed, so none of this reached a customer.
+
+### What this says about how the module was verified
+
+Three wrong things shipped on 4–5 December under a green suite, and **every one of them was found
+by a person reading a costing sheet, not by a test.** 965 tests passed on the lock-pasting line
+that claimed 1,100 × 1 = 2,200, because no test had ever asserted a basis string. The regression
+block in `tests/costing-engine.test.ts` is now built on this exact job — the first real one — and
+asserts the working as well as the amount.
+
+`tests/costing-guards.test.ts` is new and reads source text rather than behaviour, which is weaker
+on purpose and says so: a cross-transaction race cannot be observed from inside the single
+rolled-back transaction every other test runs in, and the form's prefill rule lives in a React
+component with no renderer wired up. Both bugs were ordering mistakes with no type error and no
+failing test, so a brittle guard that fails loudly beats nothing.

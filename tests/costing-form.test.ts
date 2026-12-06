@@ -3,8 +3,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyRateOverrides,
   PREFILLED_RATES,
-  RULEBOOK_RATES,
+  RATE_DEVIATION,
+  RATE_LABELS,
   RATE_SETTING_KEYS,
+  rateDeviations,
+  RULEBOOK_RATES,
 } from "@/modules/costing/rates";
 import {
   parseCostingRates,
@@ -480,5 +483,78 @@ describe("the prefilled set", () => {
       expect(RULEBOOK_RATES[key], key).toBeGreaterThan(0);
       expect(RATE_SETTING_KEYS[key], key).toBeTruthy();
     }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Rates typed away from the standard                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * THE GUARD THAT WOULD HAVE CAUGHT THE FIRST REAL COSTING.
+ *
+ * On 5 Dec 2026 the first costing anybody looked at had printing typed at
+ * ₹2,000 per 1,000 against a master figure of ₹1,000, and die cutting at ₹600
+ * against ₹300. Both exactly double, both used faithfully, ₹3,300 of a ₹30,000
+ * costing turning on them — and the box had said "The rulebook says 1,000"
+ * directly underneath. Typing a rate is still the act of confirming it (DD10);
+ * what was missing is that afterwards a confirmed figure and a slipped finger
+ * looked identical on every screen.
+ *
+ * IT WARNS AND NEVER BLOCKS, at Utkarsh's instruction. There is no test here
+ * that a deviation makes a costing not final, because it must not: a job really
+ * can be priced at double, and the person pricing it does not need permission.
+ */
+describe("rates typed away from the standard", () => {
+  it("names a rate typed at double, with its own label", () => {
+    const found = rateDeviations(
+      { printingNormalPer1000: 2000, dieCuttingPer1000: 600 },
+      RULEBOOK_RATES,
+    );
+    expect(found.map((d) => d.field).sort()).toEqual(["dieCuttingPer1000", "printingNormalPer1000"]);
+    expect(found.find((d) => d.field === "printingNormalPer1000")).toMatchObject({
+      typed: 2000,
+      master: 1000,
+      ratio: 1,
+      label: RATE_LABELS.printingNormalPer1000,
+    });
+  });
+
+  it("catches a halving and a dropped zero, in both directions", () => {
+    expect(rateDeviations({ platingNormal: 125 }, RULEBOOK_RATES)[0]?.ratio).toBe(-0.5);
+    expect(rateDeviations({ platingNormal: 25 }, RULEBOOK_RATES)).toHaveLength(1);
+    expect(rateDeviations({ platingNormal: 2500 }, RULEBOOK_RATES)).toHaveLength(1);
+  });
+
+  it("says nothing about a job that is merely priced a little differently", () => {
+    // ₹1,200 where the standard is ₹1,000 is a real job, not a typo.
+    expect(rateDeviations({ printingNormalPer1000: 1200 }, RULEBOOK_RATES)).toEqual([]);
+    // And the threshold itself is not a deviation.
+    const edge = RULEBOOK_RATES.printingNormalPer1000 * (1 + RATE_DEVIATION);
+    expect(rateDeviations({ printingNormalPer1000: edge }, RULEBOOK_RATES)).toEqual([]);
+  });
+
+  it("says nothing about a rate nobody typed, which is a different complaint", () => {
+    // An absent rate is already reported by the engine as wanted. Calling it a
+    // deviation as well would put the same problem on the screen twice.
+    expect(rateDeviations({}, RULEBOOK_RATES)).toEqual([]);
+    expect(rateDeviations({ printingNormalPer1000: 0 }, RULEBOOK_RATES)).toEqual([]);
+  });
+
+  it("compares against the master AS IT IS, not against the rulebook", () => {
+    // The whole point: the standard moves when the settings move, and the
+    // question is "is this the figure we use now".
+    const master = { ...RULEBOOK_RATES, printingNormalPer1000: 2000 };
+    expect(rateDeviations({ printingNormalPer1000: 2000 }, master)).toEqual([]);
+    expect(rateDeviations({ printingNormalPer1000: 1000 }, master)).toHaveLength(1);
+  });
+
+  it("covers every rate there is, so a new one is guarded the day it is added", () => {
+    const doubled = Object.fromEntries(
+      Object.entries(RULEBOOK_RATES).map(([k, v]) => [k, v * 2]),
+    ) as typeof RULEBOOK_RATES;
+    expect(rateDeviations(doubled, RULEBOOK_RATES)).toHaveLength(
+      Object.keys(RULEBOOK_RATES).length,
+    );
   });
 });

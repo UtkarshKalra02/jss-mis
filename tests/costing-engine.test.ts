@@ -5,6 +5,7 @@ import {
   RULEBOOK_RATES,
   costingPieces,
   costingQuantity,
+  money,
   type CostingRateEntries,
 } from "@/modules/costing/rates";
 
@@ -470,6 +471,98 @@ describe("foiling, in its three separate components", () => {
 /* -------------------------------------------------------------------------- */
 /* 3. The pasting rule — per sheet versus per finished piece                   */
 /* -------------------------------------------------------------------------- */
+
+/* -------------------------------------------------------------------------- */
+/* The working shown must produce the amount shown                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * THE FIRST COSTING ANYBODY ACTUALLY LOOKED AT, 5 Dec 2026.
+ *
+ * A 25″ × 30″ sheet at 380 gsm, cut into two 25″ × 15″ parts, one carton to a
+ * part, 1,100 sheets. It was audited by eye against the rulebook and reported
+ * as the engine "mixing up sheets, parts, ups and finished pieces" — three of
+ * the four findings traced back to this screen.
+ *
+ * TWO OF THEM WERE NOT THE ENGINE. Printing came out at ₹4,400 and die cutting
+ * at ₹1,320 because the rates TYPED on that costing were ₹2,000 and ₹600
+ * against master figures of ₹1,000 and ₹300 — both exactly double, both
+ * faithfully used. That is what the deviation warning is for, and it is tested
+ * in costing-form.
+ *
+ * THE THIRD ONE WAS REAL, and it is what this block pins: lock pasting printed
+ * its own working as `(1,100 sheets × 1 ups)` beside 2,200 pieces. The × 2
+ * parts was missing, so the only line on the sheet that showed its derivation
+ * showed one that did not produce its own number — and a breakdown nobody can
+ * check by hand is the one thing this screen exists to provide.
+ */
+const AUDITED = {
+  sheetLengthIn: 25,
+  sheetWidthIn: 30,
+  gsm: 380,
+  paperRate: 90,
+  partLengthIn: 25,
+  partWidthIn: 15,
+  partsPerSheet: 2,
+  actualSheets: 1100,
+  ups: 1,
+  goodFinishedQty: 2000,
+  printingType: "Normal",
+  colours: { Normal: 4, "Metallic/UV": 0 },
+  lamination: "Gloss",
+  dieCutting: true,
+  dieCharge: 1500,
+  pasting: "Lock",
+  labour: 0,
+  freight: 1000,
+} satisfies Partial<CostingInput>;
+
+function audited() {
+  return computeCosting(AUDITED as CostingInput, RULEBOOK_RATES);
+}
+
+describe("the working shown beside an amount", () => {
+  it("spells out every link from sheets to pieces, not sheets × ups", () => {
+    const basis = audited().lines.find((l) => l.component === "Lock pasting")!.basis;
+
+    // The chain in full: 1,100 × 2 × 1 = 2,200. Somebody with a calculator
+    // must be able to get from the left of this string to the right of it.
+    expect(basis).toContain("1,100 sheets × 2 parts × 1 ups");
+    expect(basis).toContain("2,200 pieces");
+    // The old string, which claimed 1,100 × 1 beside 2,200.
+    expect(basis).not.toContain("(1,100 sheets × 1 ups)");
+  });
+
+  it("gets the amount right as well, so the string is not the only fix", () => {
+    const r = audited();
+    expect(r.costingPieces).toBe(2200);
+    // ₹250 per 1,000 finished pieces × 2,200.
+    expect(line(r, "Lock pasting")).toBe(550);
+    // Cost per piece divides by GOOD pieces — 2,000, not the 2,200 that ran.
+    expect(r.costPerPiece).toBe(money(r.total / 2000));
+    expect(r.costPerPiece).not.toBe(money(r.total / 2200));
+  });
+
+  it("holds at the rulebook rates the audit said were right", () => {
+    const r = audited();
+    // The two the audit flagged. ₹1,000 and ₹300 per 1,000 PARTS — 2,200 of
+    // them, not 1,100: DD14, confirmed again on 5 Dec 2026.
+    expect(line(r, "Printing (Normal)")).toBe(2200);
+    expect(line(r, "Die cutting")).toBe(660);
+    // And the ones it confirmed, which must not have moved.
+    expect(line(r, "Paper")).toBeCloseTo(18203.23, 2);
+    expect(line(r, "Plates (Normal)")).toBe(1000);
+    expect(line(r, "Lamination (Gloss)")).toBe(2750);
+  });
+
+  it("asks for ups in the unit ups is actually in", () => {
+    const r = computeCosting({ ...AUDITED, ups: undefined } as CostingInput, RULEBOOK_RATES);
+    // "pieces per sheet" was the wording DD14 made wrong, and wrong by a
+    // factor of partsPerSheet in the one place a person reads the unit.
+    expect(r.missing.join(" ")).toContain("per PART");
+    expect(r.missing.join(" ")).not.toContain("UPS — pieces per sheet");
+  });
+});
 
 describe("folding and pasting", () => {
   it("side pasting is ₹100 per 1,000 SHEETS — ₹400 at 4,000", () => {

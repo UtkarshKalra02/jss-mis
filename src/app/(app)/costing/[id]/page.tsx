@@ -11,7 +11,9 @@ import {
 } from "@/components/costing/costing-actions";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, formatINRPrecise, formatQty } from "@/lib/format";
-import { derive, getCosting } from "@/modules/costing/queries";
+import { derive, getCosting, ratesOf } from "@/modules/costing/queries";
+import { loadSuggestedRates } from "@/modules/costing/rate-settings";
+import { rateDeviations } from "@/modules/costing/rates";
 
 export const metadata: Metadata = { title: "Costing sheet · JSS MIS" };
 
@@ -54,6 +56,13 @@ export default async function CostingSheetPage({
   const found = await getCosting(id, { includeVoided: true });
   if (!found) notFound();
 
+  /*
+   * The master rates AS OF NOW, only to compare against. Nothing on this page
+   * is costed with them — the sheet's own frozen snapshot does that, and must,
+   * or an old costing would stop re-deriving to the figure that was quoted.
+   */
+  const master = await loadSuggestedRates();
+
   const { sheet, clientLabel, raisedBy, approvedByName } = found;
   const { result, price, incomplete } = derive(sheet);
 
@@ -62,6 +71,13 @@ export default async function CostingSheetPage({
   const approved = sheet.status === "Approved";
 
   const quantityWasRounded = result.costingSheets !== sheet.actualSheets;
+
+  /*
+   * Rates typed well away from the standard. A warning and never a bar: the
+   * first real costing had printing at double the master figure with nothing
+   * on the screen saying so, and ₹3,300 of a ₹30,000 costing turned on it.
+   */
+  const deviations = rateDeviations(ratesOf(sheet), master.rates);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -167,6 +183,34 @@ export default async function CostingSheetPage({
       </div>
 
       {/* ------------------------------------------------------------------ */}
+      {/* Rates typed away from the standard — said out loud, never blocking  */}
+      {/* ------------------------------------------------------------------ */}
+      {deviations.length > 0 ? (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm">
+          <p className="font-semibold">
+            {deviations.length === 1
+              ? "One rate on this costing is not the standard figure"
+              : `${deviations.length} rates on this costing are not the standard figures`}
+          </p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+            {deviations.map((d) => (
+              <li key={d.field}>
+                {d.label} — typed{" "}
+                <span className="font-semibold">{formatINRPrecise(d.typed)}</span>, standard{" "}
+                {formatINRPrecise(d.master)} ({d.ratio > 0 ? "+" : ""}
+                {Math.round(d.ratio * 100)}%)
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground mt-1.5 text-xs">
+            A job can genuinely be priced differently, so this is a note and not a bar — the
+            figures above are the ones this costing was taken with. Check them against the bill
+            before the quotation goes out.
+          </p>
+        </div>
+      ) : null}
+
+      {/* ------------------------------------------------------------------ */}
       {/* The specification                                                   */}
       {/* ------------------------------------------------------------------ */}
       <section className="space-y-2">
@@ -206,11 +250,21 @@ export default async function CostingSheetPage({
                 : `${formatQty(sheet.actualSheets)}`
             }
           />
+          {/*
+            * THE WHOLE CHAIN, spelled out. This row used to read "1 up · 2,200
+            * from the costing quantity" on a job of 1,100 sheets cut two ways,
+            * and 1 × 1,100 is not 2,200: the × 2 parts was left out, so the row
+            * looked like the engine contradicting itself. It was not — pieces
+            * are parts × ups and always were — but a reader has no way to know
+            * that from a figure whose working is missing a term.
+            */}
           <Row
             label="Pieces"
             value={
               sheet.ups
-                ? `${sheet.ups} up${result.costingPieces === null ? "" : ` · ${formatQty(result.costingPieces)} from the costing quantity`}`
+                ? result.costingPieces === null
+                  ? `${sheet.ups} up per part`
+                  : `${formatQty(result.costingSheets)} sheets × ${sheet.partsPerSheet} part${sheet.partsPerSheet === 1 ? "" : "s"} × ${sheet.ups} up = ${formatQty(result.costingPieces)} pieces`
                 : "ups not given"
             }
           />
