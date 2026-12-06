@@ -879,3 +879,44 @@ costing would have passed it (25 × 30 into 25 × 15 is exactly 2).
 **`RATE_DEVIATION` is 25% on judgement, not measurement.** Nobody has counted how far real JSS
 rates sit from the standard. When somebody has, that constant is the one place to change — and the
 threshold is the only thing standing between a doubled rate and a quotation.
+
+## The health endpoint's schema check reads an empty table as a missing column
+
+Noticed 6 Dec 2026, while confirming migration 0056 had reached production.
+
+`checkSchema()` in `src/app/api/health/route.ts` decides an expectation is met by
+`result.rows.length > 0`. For a `select "some_column" from some_table limit 1` that conflates
+two different answers: *the column is not there* (the query throws, which is the case the list
+exists to catch) and *the table has no rows yet* (the query succeeds and returns nothing, which
+says nothing at all about the schema).
+
+So every expectation written as a bare `select … limit 1` against a table that could be empty
+will report `upToDate: false`, with a `hint` telling whoever is reading it to run
+`npm run db:migrate` — against a database that is already fully migrated. That is the same
+class of fault as the one the comment at the top of `SCHEMA_EXPECTATIONS` was written about,
+only inverted: not a confident all-clear on a database that is behind, but a confident alarm on
+a database that is fine. The second is less dangerous and more annoying, and it will happen on
+the day somebody clears test data.
+
+Most of the list is already immune, because it asks `information_schema.columns` or `pg_proc`
+rather than the data. Exactly three expectations have the vulnerable shape, and all three are
+costing's, all three against `costing_sheet`:
+
+- the job size and the merged metallic/UV colour count (`0054_costing_job_size`)
+- the part size and parts per sheet (`0055_costing_parts`)
+- the quoted quantity, renamed from good_finished_qty (`0056_costing_quoted_qty`)
+
+It is not firing today because `costing_sheet` has the audited draft on it, which is the only
+reason those three answer truthfully. On the dev branch, which has no costing rows, all three
+report missing — and that is the state anybody setting up a fresh database would see first.
+
+The fix is to stop asking the data and ask the catalogue — `information_schema.columns`, or
+`select "col" from "tbl" where false`, which still throws on a missing column but returns zero
+rows on a present one without needing any data to exist. The second is a smaller change: it
+keeps every expectation's SQL in the same shape and only changes what counts as success, from
+`rows.length > 0` to *did not throw*. Expectations that genuinely mean "there is at least one
+row of this" — the costing rate rows are written that way on purpose — would then need saying
+differently, which is the part that makes this more than a one-line change.
+
+Worth doing before the next time somebody looks at `/api/health` to answer "did the migration
+land?", because that is exactly when a false alarm costs the most.
