@@ -209,8 +209,8 @@ export const costingSheetSchema = z
     /* The finished carton. Recorded and printed; costed on by nothing. */
     jobLengthIn: optionalInches("Enter the finished carton length in inches, like 10 or 9.5."),
     jobWidthIn: optionalInches("Enter the finished carton width in inches, like 8."),
-    ups: countField("Pieces per sheet is a whole number.", 10_000),
-    goodFinishedQty: countField("Good finished quantity is a whole number.", 100_000_000),
+    ups: countField("Pieces per part is a whole number.", 10_000),
+    quotedQty: countField("The quantity being quoted is a whole number.", 100_000_000),
 
     /* printing */
     printingType: z.preprocess(blankToUndefined, z.enum(printingTypes).optional()),
@@ -454,7 +454,7 @@ export function parseCostingSheet(formData: FormData) {
     jobLengthIn: f("jobLengthIn"),
     jobWidthIn: f("jobWidthIn"),
     ups: f("ups"),
-    goodFinishedQty: f("goodFinishedQty"),
+    quotedQty: f("quotedQty"),
 
     printingType: f("printingType"),
     coloursNormal: f("coloursNormal"),

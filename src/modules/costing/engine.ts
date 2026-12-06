@@ -105,9 +105,15 @@ export type CostingInput = {
   actualSheets: number;
   /** Pieces per PART (DD14). Needed by lock pasting and by cost per piece. */
   ups?: number;
-  /** What actually came out good. Cost per piece divides by THIS, never by
-   *  the theoretical costing pieces. */
-  goodFinishedQty?: number;
+  /**
+   * THE QUANTITY BEING QUOTED (DD16) — what the customer is buying, and what
+   * cost per piece divides by, never the theoretical costing pieces.
+   *
+   * Not the same as `pieces`, and the gap is the point: 2,200 may run to quote
+   * 2,000. Not the actual good output either, which nobody knows when a
+   * quotation is priced — that is the field this used to claim to be.
+   */
+  quotedQty?: number;
 
   /* -- the part, which is what the press runs ----------------------------- */
   /**
@@ -195,7 +201,7 @@ export type CostingResult = {
   /** The sum of the lines above, which is all it is. */
   total: number;
   costPerSheet: number | null;
-  /** Divided by the good finished quantity, or null when nobody has said. */
+  /** Divided by the quantity being quoted, or null when nobody has said. */
   costPerPiece: number | null;
   /** Inputs the rulebook says to ask for. A costing with any of these is NOT FINAL. */
   missing: string[];
@@ -648,9 +654,17 @@ export function computeCosting(
       "UPS — pieces per PART, not per sheet. Without it there are no finished pieces to cost against.",
     );
   }
-  if (input.goodFinishedQty === undefined) {
-    unresolved.push(
-      "Good finished quantity — cost per piece divides by what came out good, not by sheets × ups.",
+  if (input.quotedQty === undefined) {
+    /*
+     * `missing`, not `unresolved`, since DD16. The two lists mean different
+     * things: `missing` is an INPUT the rulebook says to ask for, `unresolved`
+     * is a head that applies to this job but has no confirmed amount. A
+     * quantity to quote is an input, and the person taking the enquiry has it
+     * on the day — it only sat in the other list while this field claimed to
+     * be a measurement of something that had not happened yet.
+     */
+    missing.push(
+      "Quantity being quoted — what the customer is buying. Cost per piece divides by this, not by sheets × ups.",
     );
   }
 
@@ -667,7 +681,7 @@ export function computeCosting(
      */
     costPerSheet: Q > 0 ? money(total / Q) : null,
     costPerPiece:
-      input.goodFinishedQty && input.goodFinishedQty > 0 ? money(total / input.goodFinishedQty) : null,
+      input.quotedQty && input.quotedQty > 0 ? money(total / input.quotedQty) : null,
     missing: [...new Set(missing)],
     unresolved: [...new Set(unresolved)],
     conflicts,

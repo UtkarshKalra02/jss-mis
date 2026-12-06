@@ -506,7 +506,7 @@ const AUDITED = {
   partsPerSheet: 2,
   actualSheets: 1100,
   ups: 1,
-  goodFinishedQty: 2000,
+  quotedQty: 2000,
   printingType: "Normal",
   colours: { Normal: 4, "Metallic/UV": 0 },
   lamination: "Gloss",
@@ -620,11 +620,27 @@ describe("what it asks for rather than inventing", () => {
     expect(line(cost({ pvc: 2400 }), "PVC")).toBe(2400);
   });
 
-  it("asks for ups and for the good finished quantity", () => {
+  it("asks for ups and for the quantity being quoted", () => {
     const r = cost({});
     expect(r.missing.join(" ")).toContain("UPS");
-    expect(r.unresolved.join(" ")).toContain("Good finished quantity");
+    /*
+     * `missing`, not `unresolved`, since DD16 — the quantity being quoted is
+     * an INPUT somebody has on the day, not a head with no confirmed amount.
+     * It sat in the other list only while the field claimed to be a
+     * measurement of output that had not happened yet, which is the thing a
+     * quotation cannot wait for.
+     */
+    expect(r.missing.join(" ")).toContain("Quantity being quoted");
+    expect(r.unresolved.join(" ")).not.toContain("Quantity being quoted");
     expect(r.costPerPiece).toBeNull();
+  });
+
+  it("will not approve, but will not call it a measurement either", () => {
+    // The trap DD16 closed: approval issues the quotation, so it cannot wait
+    // on what came out good. It CAN wait on what is being sold.
+    const r = cost({});
+    expect(r.missing.join(" ")).not.toContain("came out good");
+    expect(r.missing.join(" ")).toContain("what the customer is buying");
   });
 });
 
@@ -660,10 +676,11 @@ describe("the total, and what it divides by", () => {
     expect(r.costPerSheet).toBeCloseTo(r.total / 4000, 2);
   });
 
-  it("divides cost per piece by the GOOD finished quantity, not sheets × ups", () => {
-    const r = cost({ paperRate: 90, ups: 4, goodFinishedQty: 15_200 });
-    expect(r.costingPieces).toBe(16_000); // theoretical
-    expect(r.costPerPiece).toBeCloseTo(r.total / 15_200, 2); // actual
+  it("divides cost per piece by THE QUANTITY QUOTED, not sheets × ups", () => {
+    const r = cost({ paperRate: 90, ups: 4, quotedQty: 15_200 });
+    // 16,000 run; 15,200 are being sold, and the customer pays per those.
+    expect(r.costingPieces).toBe(16_000);
+    expect(r.costPerPiece).toBeCloseTo(r.total / 15_200, 2);
     expect(r.costPerPiece).not.toBeCloseTo(r.total / 16_000, 4);
   });
 });
@@ -745,7 +762,7 @@ describe("a rate that was not typed", () => {
         embossingPolymers: 1,
         pasting: "Lock",
         ups: 4,
-        goodFinishedQty: 15_000,
+        quotedQty: 15_000,
         pvc: 0,
       },
     );

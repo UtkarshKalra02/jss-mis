@@ -159,10 +159,16 @@ export const costingSheet = pgTable(
     ups: integer(),
 
     /**
-     * What came out good. Cost per piece divides by THIS, never by
-     * sheets × ups — the rulebook's own example gives 15,200, not 16,000.
+     * THE QUANTITY BEING QUOTED — what the customer is buying (DD16).
+     *
+     * Cost per piece divides by THIS, never by sheets × ups: the rulebook's own
+     * example quotes 15,200, not the 16,000 that theoretically run. It was
+     * called `good_finished_qty` until 0056 and described as what actually came
+     * out good, which cannot be known when a quotation is priced — and
+     * approval, which issues the quotation, requires it. Utkarsh, 6 Dec 2026:
+     * "it's the quantity being quoted."
      */
-    goodFinishedQty: integer(),
+    quotedQty: integer(),
 
     /* -- printing --------------------------------------------------------- */
 
@@ -279,7 +285,7 @@ export const costingSheet = pgTable(
     check(
       "costing_sheet_counts_positive",
       sql`(${t.ups} is null or ${t.ups} > 0)
-          and (${t.goodFinishedQty} is null or ${t.goodFinishedQty} > 0)
+          and (${t.quotedQty} is null or ${t.quotedQty} > 0)
           and (${t.foiledSheets} is null or ${t.foiledSheets} > 0)`,
     ),
 

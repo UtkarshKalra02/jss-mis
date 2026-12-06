@@ -525,12 +525,12 @@ export function CostingForm({
             hint="Per PART, not per sheet. Needed for lock pasting and for cost per piece."
           />
           <Field
-            name="goodFinishedQty"
-            label="Good finished pieces"
+            name="quotedQty"
+            label="Quantity being quoted"
             inputMode="numeric"
-            defaultValue={sheet?.goodFinishedQty ? String(sheet.goodFinishedQty) : ""}
+            defaultValue={sheet?.quotedQty ? String(sheet.quotedQty) : ""}
             placeholder="15200"
-            hint="What actually comes out good. Cost per piece divides by this, not by sheets × ups."
+            hint="What the customer is buying. Cost per piece and the quotation’s rate divide by this — not by sheets × ups, which is what runs."
           />
         </div>
       </Section>

@@ -86,7 +86,7 @@ export function toInput(row: CostingSheetRow): CostingInput {
 
     actualSheets: row.actualSheets,
     ups: row.ups ?? undefined,
-    goodFinishedQty: row.goodFinishedQty ?? undefined,
+    quotedQty: row.quotedQty ?? undefined,
 
     printingType: row.printingType ?? undefined,
     colours: {

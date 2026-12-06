@@ -858,24 +858,17 @@ Two things to read before changing anything near this module:
 
 ### Raised by the first real audit of a costing sheet — 5 Dec 2026
 
-**Approval demands a figure that does not exist yet, under a label that says it is measured.**
-`goodFinishedQty` is documented and worded as *what actually came out good*, and a missing one goes
-into `unresolved`, which bars approval. But approval is what ISSUES the quotation — before a sheet
-is printed. So every quotation forces somebody to type a number for good output that cannot be
-known, and whatever they type becomes the divisor for the quoted rate per piece. On the audited
-costing it was 2,000 against 2,200 gross, which reads like a measured 9% spoilage and was a guess.
+**~~Approval demands a figure that does not exist yet~~ — ANSWERED 6 Dec 2026, built as DD16.**
+Utkarsh: *"it's the quantity being quoted."* `good_finished_qty` is now `quoted_qty` (migration
+0056), it is asked for as *"Quantity being quoted"*, and it moved from `unresolved` to `missing`
+because it is an input somebody has on the day rather than a head with no confirmed amount.
 
-Two ways out, and it is Utkarsh's call which:
-
-1. **It is the quantity being quoted.** Relabel it (*"Quantity being quoted"*), keep it required,
-   and let cost per piece divide by it — that is what the quotation already does. A later actual
-   figure would then be a second, separate column.
-2. **It is the actual good output.** Then it must not block approval: cost per piece and the
-   quotation's rate per piece are simply absent until the job has run, and the quotation quotes a
-   lump sum or divides by gross pieces.
-
-Nothing here is a bug in the arithmetic — both readings cost the same. It is about what the word on
-the form means, and the two give different per-piece figures to a customer.
+What this leaves open, and it is a real gap rather than a loose end: **there is now no column for
+what actually came out good.** Spoilage against the quoted quantity is not recorded anywhere, so
+"we quoted 15,200 and shipped 14,900" is not a question the system can answer, and cost per piece
+is a cost per piece QUOTED, not per piece delivered. The name `good_finished_qty` was deliberately
+freed up for that column to use when it arrives. It belongs with the job-card and dispatch work,
+not with costing — a costing is taken before the job exists.
 
 **A consistency warning across the three sizes and parts-per-sheet.** Still not built (carried from
 DD14). `floor(sheet L ÷ part L) × floor(sheet W ÷ part W)` against the typed parts-per-sheet, as a

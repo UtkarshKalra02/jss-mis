@@ -116,7 +116,7 @@ function toColumns(v: CostingSheetInput) {
     jobWidthIn: dim(v.jobWidthIn),
 
     ups: v.ups ?? null,
-    goodFinishedQty: v.goodFinishedQty ?? null,
+    quotedQty: v.quotedQty ?? null,
 
     printingType: v.printingType ?? null,
     coloursNormal: v.coloursNormal,

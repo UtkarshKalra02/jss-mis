@@ -60,18 +60,18 @@ export default async function QuotationPrintPage({
   const voided = sheet.deletedAt !== null;
 
   /*
-   * The rate per piece, when the finished quantity is known.
+   * The rate per piece, when a quantity has been quoted.
    *
    * Derived from the PRICE, not from the cost — it is the same figure the
    * customer would get dividing the total themselves, and a quotation for
    * 15,200 cartons as a single lump sum is not a quotation anybody can
-   * compare. Divided by the GOOD finished quantity, which is the quantity
-   * being sold; dividing by sheets × ups would quote a rate for pieces that do
-   * not exist.
+   * compare. Divided by THE QUANTITY BEING QUOTED, which is what the customer
+   * is buying (DD16); dividing by sheets × ups would quote a rate against the
+   * 16,000 that run rather than the 15,200 being sold.
    */
   const ratePerPiece =
-    price !== null && sheet.goodFinishedQty
-      ? price.sellingPrice / sheet.goodFinishedQty
+    price !== null && sheet.quotedQty
+      ? price.sellingPrice / sheet.quotedQty
       : null;
 
   const specs: { label: string; value: string }[] = [
@@ -137,8 +137,8 @@ export default async function QuotationPrintPage({
     },
   ];
 
-  const quantityLabel = sheet.goodFinishedQty
-    ? `${formatQty(sheet.goodFinishedQty)} pieces`
+  const quantityLabel = sheet.quotedQty
+    ? `${formatQty(sheet.quotedQty)} pieces`
     : `${formatQty(result.costingSheets)} sheets`;
 
   return (
@@ -228,7 +228,7 @@ export default async function QuotationPrintPage({
                     <td className="border border-black px-2 py-1.5">
                       Rate per piece
                       <span className="print-hint block">
-                        for {formatQty(sheet.goodFinishedQty)} pieces
+                        for {formatQty(sheet.quotedQty)} pieces
                       </span>
                     </td>
                     <td className="w-40 border border-black px-2 py-1.5 text-right tabular-nums">

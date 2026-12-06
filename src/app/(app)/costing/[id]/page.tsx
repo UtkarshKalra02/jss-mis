@@ -269,8 +269,8 @@ export default async function CostingSheetPage({
             }
           />
           <Row
-            label="Good finished"
-            value={sheet.goodFinishedQty ? formatQty(sheet.goodFinishedQty) : "not given"}
+            label="Quantity quoted"
+            value={sheet.quotedQty ? `${formatQty(sheet.quotedQty)} pieces` : "not given"}
           />
           <Row
             label="Printing"
@@ -384,8 +384,8 @@ export default async function CostingSheetPage({
               label="Per piece"
               value={
                 result.costPerPiece === null
-                  ? "needs the good finished quantity"
-                  : `${formatINRPrecise(result.costPerPiece)} · over ${formatQty(sheet.goodFinishedQty)} good pieces`
+                  ? "needs the quantity being quoted"
+                  : `${formatINRPrecise(result.costPerPiece)} · over ${formatQty(sheet.quotedQty)} pieces quoted`
               }
             />
           </dl>

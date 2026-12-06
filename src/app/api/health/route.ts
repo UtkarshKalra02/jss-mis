@@ -334,6 +334,18 @@ const SCHEMA_EXPECTATIONS: {
                from costing_sheet limit 1`,
   },
   {
+    /*
+     * A RENAME, which is the one shape of migration that breaks in both
+     * directions: new code selecting "quoted_qty" against an un-migrated
+     * database, and old code selecting "good_finished_qty" against a migrated
+     * one. Either way every costing screen 500s, so this says which side the
+     * database is on in one line of JSON.
+     */
+    what: "the quoted quantity, renamed from good_finished_qty",
+    since: "0056_costing_quoted_qty",
+    sql: sql`select "quoted_qty" from costing_sheet limit 1`,
+  },
+  {
     // The FUNCTION rather than the tables: petty_cash without
     // petty_cash_balance_on() is the dangerous half-state, because every
     // balance on the screen reads it and the tables alone would render a sheet

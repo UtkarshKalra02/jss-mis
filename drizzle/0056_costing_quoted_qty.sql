@@ -1,0 +1,36 @@
+-- ===========================================================================
+-- 0056 — COSTING: THE QUANTITY BEING QUOTED (DD16)
+--
+-- Utkarsh, 6 Dec 2026: "it's the quantity being quoted."
+--
+-- WHAT THIS COLUMN WAS ASKED TO BE AND COULD NOT BE. 0053 called it
+-- `good_finished_qty` and the whole module described it as what ACTUALLY CAME
+-- OUT GOOD — the engine divided by it rather than by sheets x ups precisely so
+-- that spoilage landed on the cost per piece. Then approval was made to require
+-- it, because cost per piece and the quotation's rate per piece both depend on
+-- it, and approval is the act that ISSUES the quotation.
+--
+-- Those two cannot both hold. A quotation is priced BEFORE a sheet is printed,
+-- so "what came out good" does not exist yet, and every quotation forced
+-- somebody to type a number under a label saying it was measured. On the first
+-- costing anybody read on screen it was 2,000 against 2,200 gross — which looks
+-- like a measured 9% spoilage and was a guess.
+--
+-- IT IS THE QUANTITY BEING QUOTED, and it always was: it is what the customer
+-- is buying, what the per-piece rate on the quotation divides by, and a figure
+-- the person taking the enquiry knows on the day. So the column says that now.
+--
+-- NO DATA MOVES AND NOTHING IS LOST. A rename carries the rows, and Postgres
+-- rewrites the CHECK expression in `costing_sheet_counts_positive` to follow
+-- the new name by itself — the constraint keeps its name, which was never
+-- column-specific, and keeps its meaning: a quantity is null or positive.
+--
+-- WHY RENAME RATHER THAN REDESCRIBE. A column called `good_finished_qty` that
+-- means the quoted quantity is the same class of fault as DD12's job size and
+-- DD14's ups-per-sheet: a name that quietly disagrees with the arithmetic,
+-- found by a person reading a screen and not by any test. The actual good
+-- output is a worthwhile second column one day, and it has to be able to have
+-- this name when it arrives.
+-- ===========================================================================
+
+ALTER TABLE "costing_sheet" RENAME COLUMN "good_finished_qty" TO "quoted_qty";

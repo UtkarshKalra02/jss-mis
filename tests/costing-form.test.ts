@@ -62,7 +62,7 @@ describe("a blank box is a question, not a zero", () => {
     expect(v.freight).toBeUndefined();
     expect(v.pvc).toBeUndefined();
     expect(v.ups).toBeUndefined();
-    expect(v.goodFinishedQty).toBeUndefined();
+    expect(v.quotedQty).toBeUndefined();
     expect(v.marginPct).toBeUndefined();
   });
 

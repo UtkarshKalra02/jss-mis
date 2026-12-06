@@ -6630,3 +6630,68 @@ on purpose and says so: a cross-transaction race cannot be observed from inside 
 rolled-back transaction every other test runs in, and the form's prefill rule lives in a React
 component with no renderer wired up. Both bugs were ordering mistakes with no type error and no
 failing test, so a brittle guard that fails loudly beats nothing.
+
+---
+
+## DD16 — It is the quantity being quoted
+
+**6 Dec 2026.** *"it's the quantity being quoted."*
+
+The field was called `good_finished_qty` and the whole module described it as **what actually came
+out good** — the engine divided by it rather than by sheets × ups precisely so that spoilage landed
+on the cost per piece, and the rulebook's own example quotes 15,200 against 16,000 theoretical.
+Then approval was made to require it, because cost per piece and the quotation's rate per piece
+both depend on it.
+
+**Those two cannot both be true.** Approval is the act that issues the quotation, and a quotation
+is priced before a sheet is printed. So every quotation forced somebody to type a number for good
+output that did not exist yet — and on the first costing anybody read, that number was 2,000
+against 2,200 gross, which reads like a measured 9% spoilage and was a guess. The arithmetic was
+never wrong; the word on the form was, and a guess under a label saying "measured" is worse than a
+blank.
+
+Asked which it was, Utkarsh answered that it is the quantity being quoted — which it had been all
+along: it is what the customer is buying, it is what the per-piece rate divides by, and it is a
+figure the person taking the enquiry knows on the day.
+
+### What changed
+
+- **Migration 0056 renames the column** `good_finished_qty` → `quoted_qty`. Postgres rewrote the
+  CHECK expression in `costing_sheet_counts_positive` to follow it; verified on dev, and the
+  constraint keeps its name because it was never column-specific.
+- **It moved from `unresolved` to `missing`.** The two lists mean different things — `missing` is
+  an input the rulebook says to ask for, `unresolved` is a head that applies but has no confirmed
+  amount. A quantity to quote is an input. It only sat in the other list while the field claimed to
+  be a measurement.
+- **Every label says it**: *"Quantity being quoted"* on the form, *"Quantity quoted"* on the sheet,
+  cost per piece now reads *"over 2,000 pieces quoted"* rather than *"good pieces"*.
+- **A health expectation of its own**, because a rename is the one shape of migration that breaks
+  in BOTH directions and so has no safe deploy order (below).
+
+### Why rename the column rather than redescribe it
+
+A column called `good_finished_qty` that means the quoted quantity is the same class of fault as
+DD12's dead job-size column and DD14's ups-per-sheet: **a name that quietly disagrees with the
+arithmetic, found by a person reading a screen and not by any test.** Both of those cost real
+money. A rename is also the most reversible migration there is — no data moves, and the down file
+is exact rather than a reconstruction, which is rare in this project.
+
+And the name is wanted: **the actual good output is a column worth having**, and it has to be able
+to be called this when it arrives. It is not a costing field — a costing is taken before the job
+exists — so it belongs with the job card and dispatch. Written up in BACKLOG.
+
+### A rename has no safe deploy order, and that is worth stating plainly
+
+Every other migration here has been safe to apply before the code that needs it: an added column
+is ignored by old code. A rename is not. Migrate first and the live site's old code selects
+`good_finished_qty`, which is gone. Push first and the new code selects `quoted_qty`, which does
+not exist yet. **Either way the costing screens 500 for the length of the gap.**
+
+For this change the gap is the minute or two between the migration and Vercel finishing a deploy,
+and it falls on screens only Utkarsh has used — nothing is approved and no quotation exists. That
+is proportionate, and it is his call rather than mine, so neither half was done here. The
+alternative, if a window is ever unacceptable: add the new column and backfill, deploy code that
+reads the new one, then drop the old one in a third step. Three deploys to avoid two minutes.
+
+The health route now names which side the database is on, so if the window goes wrong the answer
+is one line of JSON rather than a digest in a Vercel log.

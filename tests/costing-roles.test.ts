@@ -533,7 +533,7 @@ describe("a stored sheet read back", () => {
       expect(input.freight).toBeUndefined();
       expect(input.pvc).toBeUndefined();
       expect(input.ups).toBeUndefined();
-      expect(input.goodFinishedQty).toBeUndefined();
+      expect(input.quotedQty).toBeUndefined();
       expect(input.spotUvFrame).toBeUndefined();
 
       // And the engine says so rather than pricing it anyway.

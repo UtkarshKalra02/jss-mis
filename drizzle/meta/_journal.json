@@ -393,6 +393,13 @@
       "when": 1796468436413,
       "tag": "0055_costing_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796533544120,
+      "tag": "0056_costing_quoted_qty",
+      "breakpoints": true
     }
   ]
 }
