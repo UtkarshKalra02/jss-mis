@@ -8,12 +8,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { todayIST } from "@/lib/dates";
 import { createGrnAction, type FormState } from "@/modules/materials/actions";
+import { isPaperish } from "@/modules/materials/paper";
 import type { MaterialOption } from "@/modules/materials/queries";
 
 import { MaterialPicker } from "./material-picker";
 import { Feedback, Submit, inputClass, useRedirectOnSuccess } from "./form-bits";
 
 const initialState: FormState = { ok: false, error: null };
+
+/**
+ * The picker opens on paper and keeps the rest of the store a word away.
+ *
+ * Module-level because the picker memoises its row list against this object;
+ * built inline it would be a new object every render and the memo would never
+ * hold. Paper is roughly half the store by count and the thing most receipts
+ * are, but ink, chemical, adhesive and lamination are the other half of what
+ * arrives — so this narrows what is LISTED, and typing still finds everything.
+ */
+const PAPER_SCOPE = { label: "Paper", match: isPaperish };
+
+/** The line grid, shared by the headings and every row, so they cannot drift. */
+const COLS =
+  "md:grid-cols-[2rem_minmax(0,2.2fr)_9.5rem_7.5rem_minmax(0,1.1fr)_minmax(0,1.3fr)_2.5rem]";
 
 type Line = {
   key: string;
@@ -114,129 +130,159 @@ export function GrnForm({
             page.
           </span>
         </div>
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="data-grid w-full">
-            <thead>
-              <tr>
-                <th className="w-8 px-2"></th>
-                <th className="min-w-72 px-2">Material</th>
-                <th className="w-40 px-2 text-center">Bundles × sheets</th>
-                <th className="w-32 px-2 text-right">Qty</th>
-                <th className="min-w-40 px-2">For job</th>
-                <th className="min-w-40 px-2">Remarks</th>
-                <th className="w-10 px-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map((line, i) => {
-                const chosen = materials.find((m) => m.id === line.materialId);
-                return (
-                  <tr key={line.key}>
-                    <td className="text-muted-foreground px-2 text-center tabular-nums">{i + 1}</td>
-                    <td className="px-2 py-1">
-                      <MaterialPicker
-                        name="materialId"
-                        materials={materials}
-                        value={line.materialId}
-                        onChange={(v) => patch(line.key, "materialId", v)}
-                        label={`Material, line ${i + 1}`}
-                      />
-                    </td>
-                    {/*
-                      "5 bundles of 460 came" (V1). Typing both fills the
-                      quantity, because the ledger stores sheets and the two
-                      must not be able to disagree — the check constraint
-                      refuses it if they ever do. Leave them blank for loose
-                      stock and type the quantity as before.
-                    */}
-                    <td className="px-2 py-1">
-                      <div className="flex items-center gap-1">
-                        <input
-                          name="bundles"
-                          type="number"
-                          min={1}
-                          step="1"
-                          inputMode="numeric"
-                          value={line.bundles}
-                          onChange={(e) => patchBundles(line.key, "bundles", e.target.value)}
-                          className={`${inputClass} text-right tabular-nums`}
-                          placeholder="5"
-                          aria-label={`Bundles, line ${i + 1}`}
-                        />
-                        <span className="text-muted-foreground text-[11px]">×</span>
-                        <input
-                          name="sheetsPerBundle"
-                          type="number"
-                          min={1}
-                          step="1"
-                          inputMode="numeric"
-                          value={line.sheetsPerBundle}
-                          onChange={(e) => patchBundles(line.key, "sheetsPerBundle", e.target.value)}
-                          className={`${inputClass} text-right tabular-nums`}
-                          placeholder="460"
-                          aria-label={`Sheets per bundle, line ${i + 1}`}
-                        />
-                      </div>
-                    </td>
+        {/*
+          A GRID, NOT A TABLE, AND NOT A SIDEWAYS SCROLL.
 
-                    <td className="px-2 py-1">
-                      <div className="flex items-center gap-1">
-                        <input
-                          name="qty"
-                          type="number"
-                          min={0.01}
-                          step="0.01"
-                          required
-                          readOnly={line.bundles !== "" && line.sheetsPerBundle !== ""}
-                          value={line.qty}
-                          onChange={(e) => patch(line.key, "qty", e.target.value)}
-                          className={`${inputClass} text-right tabular-nums ${
-                            line.bundles !== "" && line.sheetsPerBundle !== ""
-                              ? "bg-muted/50"
-                              : ""
-                          }`}
-                          aria-label={`Quantity, line ${i + 1}`}
-                        />
-                        <span className="text-muted-foreground w-10 text-[11px]">{chosen?.unit ?? ""}</span>
-                      </div>
-                    </td>
-                    {/* Paper bought for a particular job (P3). Issues for
-                        that job are offered this batch first. */}
-                    <td className="px-2 py-1">
+          This was a table whose Material column was 18rem at its narrowest,
+          with two more 10rem minimums after it. A paper's name runs to 48
+          characters here ("Pvc Silver Metallised 20X30 120Gsm Release paper"),
+          so the row was always wider than the page and `overflow-x-auto` put
+          Bundles × sheets and Qty off the right-hand edge — the store was
+          typing into boxes it could not see, on the one screen it uses most.
+
+          So the material cell is allowed to truncate instead of forcing the
+          row wide, and below `md` the line stops being a row at all: each
+          field gets its label and its own line. The store works on a phone,
+          where no amount of column fiddling makes seven fields fit across.
+        */}
+        <div className="rounded-lg border">
+          <div
+            className={`text-muted-foreground hidden gap-2 border-b px-2 py-2 text-[11px] md:grid ${COLS} md:items-center`}
+          >
+            <span />
+            <span>Material</span>
+            <span className="text-center">Bundles × sheets</span>
+            <span className="text-right">Qty</span>
+            <span>For job</span>
+            <span>Remarks</span>
+            <span />
+          </div>
+          <div className="divide-y">
+            {lines.map((line, i) => {
+              const chosen = materials.find((m) => m.id === line.materialId);
+              const fromBundles = line.bundles !== "" && line.sheetsPerBundle !== "";
+              return (
+                <div
+                  key={line.key}
+                  className={`grid gap-3 p-3 md:items-center md:gap-2 md:p-2 ${COLS}`}
+                >
+                  <span className="text-muted-foreground text-[12px] md:text-center md:tabular-nums">
+                    <span className="font-medium md:hidden">Line {i + 1}</span>
+                    <span className="hidden md:inline">{i + 1}</span>
+                  </span>
+
+                  <div className="min-w-0">
+                    <Label className="mb-1 block text-[11px] md:hidden">Material</Label>
+                    <MaterialPicker
+                      name="materialId"
+                      materials={materials}
+                      value={line.materialId}
+                      onChange={(v) => patch(line.key, "materialId", v)}
+                      label={`Material, line ${i + 1}`}
+                      scope={PAPER_SCOPE}
+                    />
+                  </div>
+
+                  {/*
+                    "5 bundles of 460 came" (V1). Typing both fills the
+                    quantity, because the ledger stores sheets and the two
+                    must not be able to disagree — the check constraint
+                    refuses it if they ever do. Leave them blank for loose
+                    stock and type the quantity as before.
+                  */}
+                  <div className="min-w-0">
+                    <Label className="mb-1 block text-[11px] md:hidden">Bundles × sheets</Label>
+                    <div className="flex items-center gap-1">
                       <input
-                        name="lineJobRef"
-                        value={line.jobRef}
-                        onChange={(e) => patch(line.key, "jobRef", e.target.value)}
-                        className={inputClass}
-                        placeholder="Nicobar"
-                        aria-label={`Job, line ${i + 1}`}
+                        name="bundles"
+                        type="number"
+                        min={1}
+                        step="1"
+                        inputMode="numeric"
+                        value={line.bundles}
+                        onChange={(e) => patchBundles(line.key, "bundles", e.target.value)}
+                        className={`${inputClass} min-w-0 text-right tabular-nums`}
+                        placeholder="5"
+                        aria-label={`Bundles, line ${i + 1}`}
                       />
-                    </td>
-                    <td className="px-2 py-1">
+                      <span className="text-muted-foreground shrink-0 text-[11px]">×</span>
                       <input
-                        name="lineRemarks"
-                        value={line.remarks}
-                        onChange={(e) => patch(line.key, "remarks", e.target.value)}
-                        className={inputClass}
-                        aria-label={`Remarks, line ${i + 1}`}
+                        name="sheetsPerBundle"
+                        type="number"
+                        min={1}
+                        step="1"
+                        inputMode="numeric"
+                        value={line.sheetsPerBundle}
+                        onChange={(e) => patchBundles(line.key, "sheetsPerBundle", e.target.value)}
+                        className={`${inputClass} min-w-0 text-right tabular-nums`}
+                        placeholder="460"
+                        aria-label={`Sheets per bundle, line ${i + 1}`}
                       />
-                    </td>
-                    <td className="px-2 py-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setLines((rows) => rows.filter((r) => r.key !== line.key))}
-                        disabled={lines.length === 1}
-                        className="text-muted-foreground hover:text-overdue disabled:opacity-30"
-                        aria-label={`Remove line ${i + 1}`}
-                      >
-                        <X className="size-4" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    </div>
+                  </div>
+
+                  <div className="min-w-0">
+                    <Label className="mb-1 block text-[11px] md:hidden">Qty</Label>
+                    <div className="flex items-center gap-1">
+                      <input
+                        name="qty"
+                        type="number"
+                        min={0.01}
+                        step="0.01"
+                        required
+                        readOnly={fromBundles}
+                        value={line.qty}
+                        onChange={(e) => patch(line.key, "qty", e.target.value)}
+                        className={`${inputClass} min-w-0 text-right tabular-nums ${
+                          fromBundles ? "bg-muted/50" : ""
+                        }`}
+                        aria-label={`Quantity, line ${i + 1}`}
+                      />
+                      <span className="text-muted-foreground w-10 shrink-0 text-[11px]">
+                        {chosen?.unit ?? ""}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Paper bought for a particular job (P3). Issues for
+                      that job are offered this batch first. */}
+                  <div className="min-w-0">
+                    <Label className="mb-1 block text-[11px] md:hidden">For job</Label>
+                    <input
+                      name="lineJobRef"
+                      value={line.jobRef}
+                      onChange={(e) => patch(line.key, "jobRef", e.target.value)}
+                      className={inputClass}
+                      placeholder="Nicobar"
+                      aria-label={`Job, line ${i + 1}`}
+                    />
+                  </div>
+
+                  <div className="min-w-0">
+                    <Label className="mb-1 block text-[11px] md:hidden">Remarks</Label>
+                    <input
+                      name="lineRemarks"
+                      value={line.remarks}
+                      onChange={(e) => patch(line.key, "remarks", e.target.value)}
+                      className={inputClass}
+                      aria-label={`Remarks, line ${i + 1}`}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setLines((rows) => rows.filter((r) => r.key !== line.key))}
+                    disabled={lines.length === 1}
+                    className="text-muted-foreground hover:text-overdue flex items-center gap-1.5 justify-self-start text-[12px] disabled:opacity-30 md:justify-self-center md:text-[13px]"
+                    aria-label={`Remove line ${i + 1}`}
+                  >
+                    <X className="size-4" />
+                    <span className="md:hidden">Remove line</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={() => setLines((r) => [...r, blank()])}>
           <Plus className="size-4" /> Add line

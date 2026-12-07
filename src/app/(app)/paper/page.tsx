@@ -4,13 +4,19 @@ import { Suspense } from "react";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { AvailabilityTabs } from "@/components/materials/availability-tabs";
 import { MaterialSearch } from "@/components/materials/material-search";
 import { StockList } from "@/components/materials/stock-list";
 import { TypeTabs } from "@/components/materials/type-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { paperColumns } from "@/modules/materials/columns";
-import { countByType, listStock, paperCategoryId } from "@/modules/materials/queries";
+import {
+  countAvailability,
+  countByType,
+  listStock,
+  paperCategoryId,
+} from "@/modules/materials/queries";
 
 export const metadata: Metadata = { title: "Paper · JSS MIS" };
 
@@ -34,12 +40,15 @@ export const metadata: Metadata = { title: "Paper · JSS MIS" };
 export default async function PaperPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; q?: string }>;
+  searchParams: Promise<{ type?: string; q?: string; stock?: string }>;
 }) {
   const user = await requireAccess("material");
   const canWrite = can(user.role, "material", "write");
 
-  const { type = "", q = "" } = await searchParams;
+  const { type = "", q = "", stock = "" } = await searchParams;
+  /* In stock unless asked otherwise — see AvailabilityTabs for why that is
+     the default and why the other half is still reachable. */
+  const availability = stock === "out" ? "out" : "available";
 
   const paperId = await paperCategoryId();
   if (!paperId) {
@@ -57,13 +66,13 @@ export default async function PaperPage({
     );
   }
 
-  const [rows, types] = await Promise.all([
-    listStock({ categoryId: paperId, query: q }),
-    countByType({ categoryId: paperId, query: q }),
+  const [rows, types, split] = await Promise.all([
+    listStock({ categoryId: paperId, query: q, availability }),
+    countByType({ categoryId: paperId, query: q, availability }),
+    countAvailability({ categoryId: paperId, query: q }),
   ]);
 
   const byType = type ? rows.filter((r) => r.typeId === type) : rows;
-  const reorder = byType.filter((r) => r.needsReorder).length;
   const total = types.reduce((n, t) => n + t.n, 0);
 
   return (
@@ -82,16 +91,21 @@ export default async function PaperPage({
         ) : null}
       </div>
       <p className="text-muted-foreground mt-1 text-[13px]">
-        Every board and sheet in the store, by type, size and GSM. Stock is received less
-        issued, batch by batch — nothing here is typed in as a total.
-        {reorder > 0
-          ? ` ${reorder} below reorder level.`
-          : ""}
+        {availability === "out"
+          ? "Paper the store has run out of, by type, size and GSM. These are the racks to buy for."
+          : "Board and sheet the store actually has, by type, size and GSM. Stock is received less issued, batch by batch — nothing here is typed in as a total."}
+        {split.reorder > 0 ? ` ${split.reorder} below reorder level.` : ""}
       </p>
 
       <div className="mt-6">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-lg" />}>
           <MaterialSearch initialQuery={q} />
+        </Suspense>
+      </div>
+
+      <div className="mt-3">
+        <Suspense fallback={<Skeleton className="h-9 w-24" />}>
+          <AvailabilityTabs value={stock} available={split.available} out={split.out} />
         </Suspense>
       </div>
 
@@ -108,7 +122,9 @@ export default async function PaperPage({
           emptyMessage={
             q
               ? `No paper matches "${q}".`
-              : "No paper in the store yet."
+              : availability === "out"
+                ? "Nothing is out of stock — every paper on file has sheets against it."
+                : "No paper in stock. Anything the store has run out of is under Out of stock."
           }
         />
       </div>

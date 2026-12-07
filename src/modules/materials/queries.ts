@@ -104,6 +104,23 @@ function stockMatches(query?: string) {
 }
 
 /**
+ * Which side of empty a screen is asking about (P9).
+ *
+ * "available" is what the godown means by what it has: stock above zero.
+ * "out" is the other half, which is NOT the same as useless — a paper at zero
+ * is the one to reorder, which is why the paper screen keeps it one tap away
+ * rather than dropping it.
+ */
+export type StockAvailability = "available" | "out" | "all";
+
+function hasStock(availability: StockAvailability = "all") {
+  if (availability === "all") return undefined;
+  return availability === "available"
+    ? gt(vMaterialStock.closingStock, "0")
+    : lte(vMaterialStock.closingStock, "0");
+}
+
+/**
  * The stock grid: every live material with closing stock and reorder flags,
  * from the view. Inactive materials are included and marked, not hidden — a
  * discontinued board with 200 sheets left is still 200 sheets.
@@ -111,9 +128,17 @@ function stockMatches(query?: string) {
  * `excludeCategoryId` is how the store's screen drops paper since P9: paper
  * has its own screen, and one row appearing on both would make two totals
  * that have to be reconciled by whoever reads them.
+ *
+ * `availability` defaults to everything, so every caller that does not ask
+ * keeps the behaviour it had.
  */
 export async function listStock(
-  opts: { categoryId?: string; excludeCategoryId?: string; query?: string } = {},
+  opts: {
+    categoryId?: string;
+    excludeCategoryId?: string;
+    query?: string;
+    availability?: StockAvailability;
+  } = {},
 ): Promise<StockRow[]> {
   const matches = stockMatches(opts.query);
   return db
@@ -125,6 +150,7 @@ export async function listStock(
         opts.excludeCategoryId
           ? ne(vMaterialStock.categoryId, opts.excludeCategoryId)
           : undefined,
+        hasStock(opts.availability),
         matches,
       ),
     )
@@ -200,7 +226,7 @@ export type TypeCount = {
  * a typed word's matches are.
  */
 export async function countByType(
-  opts: { categoryId: string; query?: string },
+  opts: { categoryId: string; query?: string; availability?: StockAvailability },
 ): Promise<TypeCount[]> {
   return db
     .select({
@@ -209,9 +235,41 @@ export async function countByType(
       n: sql<number>`count(*)::int`,
     })
     .from(vMaterialStock)
-    .where(and(eq(vMaterialStock.categoryId, opts.categoryId), stockMatches(opts.query)))
+    .where(
+      and(
+        eq(vMaterialStock.categoryId, opts.categoryId),
+        hasStock(opts.availability),
+        stockMatches(opts.query),
+      ),
+    )
     .groupBy(vMaterialStock.typeId, vMaterialStock.typeName)
     .orderBy(asc(vMaterialStock.typeName));
+}
+
+/**
+ * How a category splits across empty, in one query (P9).
+ *
+ * Three numbers rather than three queries, and all three obey the search box
+ * so the chips agree with the grid. `reorder` deliberately counts BOTH sides:
+ * it is a statement about the store, not about whichever half is on screen,
+ * and a paper at zero is the likeliest thing to be below its level. Counting
+ * it only within the visible half is how "4 below reorder level" would appear
+ * over a screen that is hiding the other eleven.
+ */
+export async function countAvailability(opts: {
+  categoryId: string;
+  query?: string;
+}): Promise<{ available: number; out: number; reorder: number }> {
+  const [row] = await db
+    .select({
+      available: sql<number>`count(*) filter (where ${vMaterialStock.closingStock} > 0)::int`,
+      out: sql<number>`count(*) filter (where ${vMaterialStock.closingStock} <= 0)::int`,
+      reorder: sql<number>`count(*) filter (where ${vMaterialStock.needsReorder})::int`,
+    })
+    .from(vMaterialStock)
+    .where(and(eq(vMaterialStock.categoryId, opts.categoryId), stockMatches(opts.query)));
+
+  return row ?? { available: 0, out: 0, reorder: 0 };
 }
 
 /**

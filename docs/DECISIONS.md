@@ -6695,3 +6695,67 @@ reads the new one, then drop the old one in a third step. Three deploys to avoid
 
 The health route now names which side the database is on, so if the window goes wrong the answer
 is one line of JSON rather than a digest in a Vercel log.
+
+## P10 — a narrower list is not a narrower store
+
+Utkarsh, on the Receive material screen: the item name is so long that the Bundles × sheets
+boxes get hidden, and the picker should show only the papers. Then, on the Paper screen: the
+dashboard should show only the paper that is actually available.
+
+Three decisions came out of it, and one of them is a refusal.
+
+**The line stopped being a table.** The Lines grid asked for 18rem of Material, then 10rem of
+For job and 10rem of Remarks, inside an `overflow-x-auto`. The longest paper name in the store
+runs to 48 characters — `Pvc Silver Metallised 20X30 120Gsm Release paper` — so the row was
+always wider than the page and the two numeric columns sat off the right-hand edge. The store
+was typing bundle counts into boxes it could not see, on the screen it uses most.
+
+The material cell now truncates rather than forcing the row wide, and below `md` the line is not
+a row at all: every field gets its label and its own line. A seven-field row cannot be read on a
+phone by any arrangement of column widths, and the store works on a phone. Every input kept its
+`name`, so the action and the validation did not change.
+
+**The picker scopes what is LISTED and nothing else.** Asked for papers only, the honest answer
+was no, with the store's own history as the argument: of the 1,295 batches ever received,
+**656 are not paper** — ink 196, chemical 155, miscellaneous 93, adhesive 78, lamination 57,
+coating 55, powder and ceta 22. There is one GRN form in the system. A picker that genuinely
+removed those rows would make more than half of all receiving impossible, to tidy a list.
+
+So `MaterialPicker` takes an optional `scope`: it OPENS on paper (218 rows rather than 409), with
+a Paper / All materials toggle carrying both counts, and **typing searches the whole store
+regardless**. Matches outside the scope appear below the others under a heading that says they
+are outside it, each carrying its category. Typing "nova nol" on the paper-scoped picker finds
+the chemical, not an empty list. Utkarsh asked for exactly this when he said it should "show
+suggestions as well while typing".
+
+The invariant worth naming: the scope is applied to `matches`, AFTER the search, never before it.
+Filtering first is the version of this change that quietly breaks ink receiving, and
+`tests/materials-availability.test.ts` fails if the order is swapped.
+
+**The paper screen defaults to what is there, and keeps what is not one tap away.** 218 active
+papers, 113 with stock, 105 at zero — so almost half the grid was empty racks. `/paper` now opens
+on in-stock, with an Out of stock chip showing its count, composing with the type tabs and the
+search box.
+
+What was NOT done is hide the zero rows outright. `/paper` is the only screen in the system that
+says a paper needs ordering: the grid sorts `needs_reorder` first and the line above it counts
+them, and there is no material-purchasing screen anywhere else — `/purchase-orders` is the
+customer PO module. A paper at zero is precisely the one somebody has to buy. Hidden behind a
+filter nobody knows is on, the screen would be at its least useful exactly when it mattered.
+
+For the same reason **"N below reorder level" counts both halves.** Counted off the visible half
+it would have read "4 below reorder level" above a screen hiding eleven more, and the hidden ones
+are the likeliest to be below their level, being the ones at zero. `countAvailability` therefore
+takes no availability filter, by design.
+
+**Zero is a number, not an absence.** The question behind all of this was whether a paper at zero
+was being filtered out somewhere. It was not: nothing in this path has ever filtered on stock, and
+`v_material_stock` LEFT JOINs the batch figures and coalesces them, so a paper nobody has ever
+received is a row saying 0. That is now a test rather than a reading of the SQL — including the
+case where stock reached zero by being issued away, which must not be treated differently from
+never having arrived, because the store does not treat them differently. If that view ever became
+an inner join, every never-received paper would disappear from the receive picker: the one screen
+where it is needed, because receiving is how it stops being zero.
+
+`listStock` defaults to every row, so `/materials` and every other caller behave as before. The
+issue, adjust and design pickers pass no scope and are unchanged.
