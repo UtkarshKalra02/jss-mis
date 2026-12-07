@@ -41,3 +41,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 scripts/.scratch/
+
+# Throwaway diagnostics. One-off scripts that answer a question once — did a
+# migration land, what does the live book say — and are not worth keeping.
+# Two months of them accumulated in `git status` before this line existed.
+#
+# `scripts/tmp/*` rather than `scripts/tmp/`: git cannot re-include a file
+# whose parent DIRECTORY is excluded, so the directory form would make the
+# exception below impossible to write.
+scripts/tmp/*
+!scripts/tmp/probe.mts
