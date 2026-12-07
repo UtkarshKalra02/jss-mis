@@ -38,6 +38,15 @@ export function SidebarNav({
             </p>
           ) : null}
 
+          {/*
+            KEYED BY href, NOT BY resource. Two entries have shared
+            `resource: "material"` since P9 split paper onto its own screen —
+            Paper and Materials — and React was warning about duplicate keys on
+            every page load, with omitted or duplicated children as the
+            documented consequence. The href is what is actually unique about a
+            nav entry; the resource is a permission, and nothing says two
+            screens cannot sit behind one.
+          */}
           <ul className="space-y-0.5">
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -54,7 +63,7 @@ export function SidebarNav({
               // hovers it wondering where Costing went.
               if (!built) {
                 return (
-                  <li key={item.resource}>
+                  <li key={item.href}>
                     <span
                       aria-disabled="true"
                       title={
@@ -73,7 +82,7 @@ export function SidebarNav({
               }
 
               return (
-                <li key={item.resource}>
+                <li key={item.href}>
                   <Link
                     href={item.href}
                     onClick={onNavigate}

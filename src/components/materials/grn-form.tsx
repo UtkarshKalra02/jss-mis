@@ -27,9 +27,18 @@ const initialState: FormState = { ok: false, error: null };
  */
 const PAPER_SCOPE = { label: "Paper", match: isPaperish };
 
-/** The line grid, shared by the headings and every row, so they cannot drift. */
+/**
+ * The line grid, shared by the headings and every row, so they cannot drift.
+ *
+ * MATERIAL GETS THE LION'S SHARE of what is left after the two numeric
+ * columns. It is the only cell whose content is unbounded — names here run to
+ * 48 characters — and it is the one you have to read to know what you are
+ * receiving, while For job takes a word and Remarks usually takes none. An
+ * earlier 2.2 / 1.1 / 1.3 split truncated a paper to "Pvc Silver M…", which
+ * is not enough of a name to check a delivery against.
+ */
 const COLS =
-  "md:grid-cols-[2rem_minmax(0,2.2fr)_9.5rem_7.5rem_minmax(0,1.1fr)_minmax(0,1.3fr)_2.5rem]";
+  "md:grid-cols-[2rem_minmax(0,3fr)_9.5rem_7.5rem_minmax(0,1fr)_minmax(0,1.1fr)_2.5rem]";
 
 type Line = {
   key: string;
@@ -123,9 +132,12 @@ export function GrnForm({
       </section>
 
       <section className="space-y-3">
-        <div className="flex items-baseline justify-between">
+        {/* Wraps rather than collides: at phone width the hint is longer than
+            the row, and `justify-between` alone butted it against the heading
+            with no gap at all ("LinesEach line becomes a batch…"). */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="text-sm font-medium">Lines</h2>
-          <span className="text-muted-foreground text-xs">
+          <span className="text-muted-foreground max-w-prose text-xs">
             Each line becomes a batch. If the material was marked in transit, clear that on its
             page.
           </span>

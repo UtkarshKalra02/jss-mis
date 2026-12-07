@@ -16,8 +16,14 @@ export default async function ReceivePage({
   const { material } = await searchParams;
   const materials = await listMaterialOptions();
 
+  /*
+   * 5xl, not 4xl: a line here carries seven columns, and at 4xl the two
+   * free-text ones had to be squeezed to about 100px to leave the material
+   * name readable. The Receipt card above is a two-column grid and simply
+   * breathes at the wider measure.
+   */
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-5xl">
       <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
         ← Materials
       </Link>
