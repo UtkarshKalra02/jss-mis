@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Job Kitting · JSS MIS" };
  * BACKLOG.md. This screen answers "where is the die".
  *
  * The question this screen answers, many times a day, is "where is the die for
- * X" — so location is searchable, is a column, and is the largest thing on the
+ * X" — so arrival is searchable by vendor, is a column, and is the largest thing on the
  * phone card. Everything else on the row is context for confirming you have
  * found the right tool.
  *
@@ -51,7 +51,7 @@ export default async function ToolingPage({
         ) : null}
       </div>
       <p className="text-muted-foreground mt-1 text-[13px]">
-        Plates, foil blocks, dies and embossing blocks. Search by tool number, name, location,
+        Plates, foil blocks, dies and embossing blocks. Search by tool number, name, vendor,
         client or design.
       </p>
 

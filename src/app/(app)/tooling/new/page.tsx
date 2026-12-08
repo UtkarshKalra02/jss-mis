@@ -3,17 +3,16 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { ToolingForm } from "@/components/tooling/tooling-form";
-import { clientOptions, designOptions, replaceableTools } from "@/modules/tooling/queries";
+import { clientOptions, designOptions } from "@/modules/tooling/queries";
 
 export const metadata: Metadata = { title: "Add tooling · JSS MIS" };
 
 export default async function NewToolingPage() {
   await requireAccess("tooling", "write");
 
-  const [designs, clients, replaceable] = await Promise.all([
+  const [designs, clients] = await Promise.all([
     designOptions(),
     clientOptions(),
-    replaceableTools(null),
   ]);
 
   return (
@@ -32,7 +31,6 @@ export default async function NewToolingPage() {
           mode="create"
           designs={designs}
           clients={clients}
-          replaceable={replaceable}
         />
       </section>
     </div>

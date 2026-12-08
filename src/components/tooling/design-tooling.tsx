@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ToolingRow } from "@/modules/tooling/queries";
 import { TOOL_TYPE_LABELS } from "@/modules/tooling/validation";
-import { locationLabel } from "@/modules/tooling/location";
+import { arrivalLabel } from "@/modules/tooling/arrival";
 
 /**
  * The Job Kitting attached to one design (decisions I8, I10).
@@ -13,7 +13,7 @@ import { locationLabel } from "@/modules/tooling/location";
  * answered "does this design have a die, and what state is it in" badly — free
  * text, updated by whoever remembered — and once the register existed they were
  * a second source of truth for the same question. This shows the same answer
- * derived from the register, so there is one place to change a location and one
+ * derived from the register, so there is one place to change it and one
  * place to read it.
  *
  * LOCATION AND CONDITION ARE BOTH HERE ON PURPOSE. The point of putting tooling
@@ -49,7 +49,7 @@ export function DesignTooling({ tools, canAdd }: { tools: ToolingRow[]; canAdd: 
               </span>
               <span>{t.name}</span>
               {/* The two facts somebody opened this screen to learn. */}
-              <span className="font-medium">{locationLabel(t)}</span>
+              <span className="font-medium">{arrivalLabel(t)}</span>
               <span
                 className={cn(
                   t.condition === "Damaged" && "text-overdue",

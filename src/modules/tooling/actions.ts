@@ -1,6 +1,5 @@
 "use server";
 
-import { eq, isNull, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 
@@ -115,17 +114,13 @@ export async function createToolingAction(
           toolNo: await allocateNumber(tx, TOOL_TYPE_PREFIX[v.toolType], v.madeDate),
           toolType: v.toolType,
           name: v.name,
-          location: v.location ?? null,
+          orderedDate: v.orderedDate ?? null,
+          receivedDate: v.receivedDate ?? null,
           vendor: v.vendor ?? null,
-          size: v.size ?? null,
-          colour: v.colour ?? null,
-          ink: v.ink ?? null,
-          pantoneNo: v.pantoneNo ?? null,
           condition: v.condition,
           status: v.status,
           designId: v.designId ?? null,
           clientId: v.clientId ?? null,
-          replacesToolId: v.replacesToolId ?? null,
           remarks: v.remarks ?? null,
         },
         tx,
@@ -167,11 +162,6 @@ export async function updateToolingAction(
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
-    // The database CHECK refuses this too; the message here is a sentence.
-    if (v.replacesToolId === id) {
-      return fail("A tool cannot replace itself.");
-    }
-
     /*
      * Provenance — made date, cost, impressions, last used — is deliberately
      * NOT in this payload (I10). The form stopped offering those fields, so
@@ -179,25 +169,22 @@ export async function updateToolingAction(
      * section was removed, on every subsequent edit. The columns keep whatever
      * they hold; nothing writes them.
      *
-     * VENDOR IS THE EXCEPTION and is written, because the Ordered status needs
-     * it: a tool on order from nobody in particular is half a record (I11).
+     * VENDOR IS THE EXCEPTION and is written, because the order needs it: a
+     * tool on order from nobody in particular is half a record (I11), and
+     * after 0058 the vendor is what the search box looks through.
      */
     await auditedUpdate(actor, tooling, id, {
       toolType: v.toolType,
       name: v.name,
-      location: v.location ?? null,
+      orderedDate: v.orderedDate ?? null,
+      receivedDate: v.receivedDate ?? null,
       // Vendor only. The other four provenance columns are still not written
       // by this action — see the note above (I10, I11).
       vendor: v.vendor ?? null,
-      size: v.size ?? null,
-      colour: v.colour ?? null,
-      ink: v.ink ?? null,
-      pantoneNo: v.pantoneNo ?? null,
       condition: v.condition,
       status: v.status,
       designId: v.designId ?? null,
       clientId: v.clientId ?? null,
-      replacesToolId: v.replacesToolId ?? null,
       remarks: v.remarks ?? null,
     });
 
@@ -220,9 +207,9 @@ export async function updateToolingAction(
  * `Scrapped` or `Lost` instead — those are facts about the metal and belong in
  * the record, where removal says the ROW should never have been typed.
  *
- * Refused while another tool names this one as its predecessor: removing it
- * would leave that chain pointing at a row nothing displays, which is the same
- * orphan shape the press run and import undo both avoid.
+ * The predecessor check that used to guard this went with `replaces_tool_id`
+ * in 0058 (P15). Nothing now points at a tool from another tool, so there is
+ * no chain left to orphan.
  */
 export async function removeToolingAction(
   _prev: FormState,
@@ -234,18 +221,6 @@ export async function removeToolingAction(
 
     const existing = await getToolingRecord(id);
     if (!existing) return fail("That tool is no longer in the register.");
-
-    const successors = await db
-      .select({ toolNo: tooling.toolNo })
-      .from(tooling)
-      .where(and(eq(tooling.replacesToolId, id), isNull(tooling.deletedAt)));
-
-    const live = successors;
-    if (live.length > 0) {
-      return fail(
-        `${live.map((s) => s.toolNo).join(", ")} record${live.length === 1 ? "s" : ""} this tool as what ${live.length === 1 ? "it" : "they"} replaced. Clear that first, or mark this one Scrapped instead of removing it.`,
-      );
-    }
 
     await auditedSoftDelete(actor, tooling, id);
 

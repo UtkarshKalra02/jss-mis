@@ -31,7 +31,7 @@ import { getPressRun } from "@/modules/press-runs/queries";
 import { PaperSheetFigures } from "@/components/job-cards/paper-sheet-figures";
 import { resolvedSheet } from "@/modules/press-runs/sheet";
 import { toolingForDesign } from "@/modules/tooling/queries";
-import { locationLabel } from "@/modules/tooling/location";
+import { arrivalLabel } from "@/modules/tooling/arrival";
 
 export const metadata: Metadata = { title: "Job card · JSS MIS" };
 
@@ -379,8 +379,9 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
                     {t.toolNo}
                   </Link>
                   <span>{t.name}</span>
-                  {/* Where it is kept — the reason anybody opens the register. */}
-                  <span className="font-medium">{locationLabel(t)}</span>
+                  {/* Whether it is here yet. Location went with 0058 (P15); what
+                      this line answers now is "can the job run", not "which rack". */}
+                  <span className="font-medium">{arrivalLabel(t)}</span>
                   <span
                     className={cn(
                       "text-muted-foreground",

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { ToolingRow } from "@/modules/tooling/queries";
 import { TOOL_TYPE_LABELS } from "@/modules/tooling/validation";
-import { locationLabel } from "@/modules/tooling/location";
+import { arrivalLabel } from "@/modules/tooling/arrival";
 
 /**
  * The register's results, in two layouts.
@@ -54,7 +54,7 @@ export function ToolingList({ tools }: { tools: ToolingRow[] }) {
           <thead>
             <tr>
               <th className="px-3">Tool no</th>
-              <th className="px-3">Location</th>
+              <th className="px-3">Order &amp; arrival</th>
               <th className="px-3">Name</th>
               <th className="px-3">Type</th>
               <th className="px-3">Condition</th>
@@ -71,8 +71,8 @@ export function ToolingList({ tools }: { tools: ToolingRow[] }) {
                     {t.toolNo}
                   </Link>
                 </td>
-                {/* The field the register exists for, second only to its number. */}
-                <td className="px-3 font-medium">{locationLabel(t)}</td>
+                {/* What the register is read for, second only to its number (P15). */}
+                <td className="px-3 font-medium">{arrivalLabel(t)}</td>
                 <td className="px-3">{t.name}</td>
                 <td className="text-muted-foreground px-3">
                   {TOOL_TYPE_LABELS[t.toolType as keyof typeof TOOL_TYPE_LABELS] ?? t.toolType}
@@ -95,7 +95,7 @@ export function ToolingList({ tools }: { tools: ToolingRow[] }) {
         </table>
       </div>
 
-      {/* Phone — location first and largest, because it is the answer. */}
+      {/* Phone — arrival first and largest, because it is the answer (P15). */}
       <ul className="space-y-2 md:hidden">
         {tools.map((t) => (
           <li key={t.id}>
@@ -103,7 +103,7 @@ export function ToolingList({ tools }: { tools: ToolingRow[] }) {
               href={`/tooling/${t.id}`}
               className="hover:border-primary/40 block rounded-lg border p-4 transition-colors"
             >
-              <p className="text-lg font-semibold">{locationLabel(t)}</p>
+              <p className="text-lg font-semibold">{arrivalLabel(t)}</p>
               <p className="mt-0.5 text-sm">{t.name}</p>
               <p className="text-muted-foreground mt-1 text-[12px] tabular-nums">
                 {t.toolNo} ·{" "}

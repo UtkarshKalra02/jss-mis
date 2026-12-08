@@ -18,7 +18,7 @@ import { gangInfoFor, getPressRun } from "@/modules/press-runs/queries";
 import { paperCount, paperQuantityLine, partsLine } from "@/modules/job-cards/paper";
 import { resolvedSheet } from "@/modules/press-runs/sheet";
 import { toolingForDesign } from "@/modules/tooling/queries";
-import { locationLabel } from "@/modules/tooling/location";
+import { arrivalLabel } from "@/modules/tooling/arrival";
 
 export const metadata: Metadata = { title: "Job card · print" };
 
@@ -285,9 +285,10 @@ export default async function JobCardPrintPage({
                 {tooling.map((t) => (
                   <li key={t.id}>
                     <span className="font-bold tabular-nums">{t.toolNo}</span> · {t.name} ·{" "}
-                    {/* Where it is kept: the one thing somebody sent to fetch a
-                        die actually needs off this sheet (I8). */}
-                    <span className="font-bold">{locationLabel(t)}</span>
+                    {/* Whether it is here yet. I8 wanted the rack on this sheet so
+                        somebody could fetch the die; 0058 dropped location (P15), so
+                        the sheet now says whether there is a die to fetch at all. */}
+                    <span className="font-bold">{arrivalLabel(t)}</span>
                     {t.condition !== "Good" ? ` · ${t.condition}` : ""}
                   </li>
                 ))}

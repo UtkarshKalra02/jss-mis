@@ -12,6 +12,7 @@ import {
 import { DesignForm } from "@/components/designs/design-form";
 import { DesignOrderBook } from "@/components/designs/design-order-book";
 import { DesignTooling } from "@/components/tooling/design-tooling";
+import { approvalHistory } from "@/modules/designs/approval";
 import {
   getApproverName,
   getDesign,
@@ -40,6 +41,7 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
     fabricationSelected,
     papers,
     orderBook,
+    approval,
   ] = await Promise.all([
     listClientOptions(),
     getApproverName(design.approvedBy),
@@ -48,6 +50,7 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
     designSelections(id),
     listPaperOptions(),
     orderBookForDesign(id),
+    approvalHistory(id),
   ]);
 
   const canAddTooling = can(user.role, "tooling", "write");
@@ -102,13 +105,18 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
               approvalStatus={design.approvalStatus}
               approvedAt={design.approvedAt}
               approverName={approverName}
+              history={approval}
             />
             <DesignActiveToggle
               designId={design.id}
               designCode={design.designCode}
               isActive={design.isActive}
             />
-            <DesignDelete designId={design.id} designCode={design.designCode} />
+            <DesignDelete
+              designId={design.id}
+              designCode={design.designCode}
+              jobName={design.jobName}
+            />
           </div>
         </>
       ) : (

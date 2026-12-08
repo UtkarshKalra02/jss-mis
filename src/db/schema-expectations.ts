@@ -140,8 +140,13 @@ export const SCHEMA_EXPECTATIONS: {
              where table_name = 'job_card' and column_name = 'paper_supply_by'`,
   },
   {
-    what: "tooling.pantone_no",
-    since: "0018_tooling_ink_pantone",
+    // 0018 ADDED THIS COLUMN AND 0058 DROPPED IT (P15), so the expectation is
+    // inverted rather than deleted. Deleting it would leave a database that
+    // never ran 0058 reporting healthy while the code selects columns that no
+    // longer exist in the schema it was written against.
+    what: "tooling.pantone_no is gone",
+    since: "0058_job_kitting_ordered_received",
+    expect: "absent",
     sql: sql`select 1 from information_schema.columns
              where table_name = 'tooling' and column_name = 'pantone_no'`,
   },
@@ -169,13 +174,6 @@ export const SCHEMA_EXPECTATIONS: {
     sql: sql`select 1 from pg_enum e
              join pg_type t on t.oid = e.enumtypid
              where t.typname = 'tool_status' and e.enumlabel = 'Ordered'`,
-  },
-  {
-    what: "tooling.location is nullable",
-    since: "0023_tooling_location_optional_when_ordered",
-    sql: sql`select 1 from information_schema.columns
-             where table_name = 'tooling' and column_name = 'location'
-               and is_nullable = 'YES'`,
   },
   {
     what: "press_run carries the shared sheet",
@@ -403,6 +401,43 @@ export const SCHEMA_EXPECTATIONS: {
     sql: sql`select 1 from pg_enum e
              join pg_type t on t.oid = e.enumtypid
              where t.typname = 'user_role' and e.enumlabel = 'DATA_ENTRY_FULL'`,
+  },
+  {
+    what: "design_approval_event",
+    since: "0057_artwork_approval_events",
+    sql: sql`select 1 from information_schema.tables
+             where table_name = 'design_approval_event'`,
+  },
+  {
+    // The enum value, not the table. A design can be held only if Postgres
+    // knows the word, and ALTER TYPE is the half of 0057 that a partly applied
+    // migration is most likely to have skipped.
+    what: "approval_status includes 'On Hold'",
+    since: "0057_artwork_approval_events",
+    sql: sql`select 1 from pg_type t
+             join pg_enum e on e.enumtypid = t.oid
+             where t.typname = 'approval_status' and e.enumlabel = 'On Hold'`,
+  },
+  {
+    what: "tooling.ordered_date and received_date",
+    since: "0058_job_kitting_ordered_received",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'tooling' and column_name = 'received_date'`,
+  },
+  {
+    // The column the whole register used to be built around. Checked
+    // separately from pantone_no because this is the one every screen, the
+    // job card and the printed sheet used to read.
+    //
+    // This REPLACES the 0023 entry that asked whether `location` was nullable.
+    // Two entries about one column, one wanting it present and one wanting it
+    // gone, is a list that cannot be satisfied; 0023 made it optional and 0058
+    // took it away, so the later fact is the only one a database can meet.
+    what: "tooling.location is gone",
+    since: "0058_job_kitting_ordered_received",
+    expect: "absent",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'tooling' and column_name = 'location'`,
   },
   {
     // Seed data, checked for the same reason as BINDING above: a database

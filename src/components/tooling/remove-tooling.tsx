@@ -1,9 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
 
-import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { removeToolingAction, type FormState } from "@/modules/tooling/actions";
 
 const initialState: FormState = { ok: false, error: null };
@@ -31,15 +30,32 @@ export function RemoveToolingCard({ toolNo, toolId }: { toolNo: string; toolId: 
         and removing the row loses it.
       </p>
 
-      <form
-        action={formAction}
-        className="mt-3"
-        onSubmit={(e) => {
-          if (!confirm(`Remove ${toolNo} from the register?`)) e.preventDefault();
-        }}
-      >
+      {/*
+        WAS A NATIVE `confirm()` AND IS NOW A DIALOG (P16). The browser one
+        could not be styled, could not say more than a line, and — the reason
+        it had to go — is suppressible: one person ticking "don't show me
+        these again" turns off every guard in the application at once.
+      */}
+      <form action={formAction} className="mt-3">
         <input type="hidden" name="id" value={toolId} />
-        <RemoveButton />
+        <ConfirmButton
+          label="Remove"
+          title={`Remove ${toolNo} from the register?`}
+          confirmLabel="Remove it"
+          description={
+            <>
+              <p>
+                It disappears from the register, from the design it is attached to, and from
+                every job card that lists it.
+              </p>
+              <p>
+                Only do this for a record typed by mistake. If the tool is broken or missing,
+                Cancel and set its condition to Scrapped or its status to Lost — those are facts
+                worth keeping.
+              </p>
+            </>
+          }
+        />
         {state.error ? (
           <p role="alert" className="text-overdue mt-2 text-[13px]">
             {state.error}
@@ -47,14 +63,5 @@ export function RemoveToolingCard({ toolNo, toolId }: { toolNo: string; toolId: 
         ) : null}
       </form>
     </section>
-  );
-}
-
-function RemoveButton() {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" size="sm" variant="destructive" disabled={pending}>
-      {pending ? "Working…" : "Remove"}
-    </Button>
   );
 }

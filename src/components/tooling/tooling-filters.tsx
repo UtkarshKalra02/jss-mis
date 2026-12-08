@@ -51,7 +51,7 @@ export function ToolingSearch({ initialQuery }: { initialQuery: string }) {
       <Input
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder="Tool no, name, location, client or design"
+        placeholder="Tool no, name, vendor, client or design"
         aria-label="Search the tooling register"
         className={cn("pl-9", isPending && "opacity-70")}
       />

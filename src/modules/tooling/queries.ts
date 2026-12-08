@@ -20,11 +20,9 @@ export type ToolingRow = {
   toolNo: string;
   toolType: string;
   name: string;
-  size: string | null;
-  colour: string | null;
-  ink: string | null;
-  pantoneNo: string | null;
-  location: string | null;
+  orderedDate: string | null;
+  receivedDate: string | null;
+  vendor: string | null;
   condition: string;
   status: string;
   clientId: string | null;
@@ -44,11 +42,9 @@ function selectRow() {
     toolNo: tooling.toolNo,
     toolType: tooling.toolType,
     name: tooling.name,
-    size: tooling.size,
-    colour: tooling.colour,
-    ink: tooling.ink,
-    pantoneNo: tooling.pantoneNo,
-    location: tooling.location,
+    orderedDate: tooling.orderedDate,
+    receivedDate: tooling.receivedDate,
+    vendor: tooling.vendor,
     condition: tooling.condition,
     status: tooling.status,
     clientId: client.id,
@@ -75,9 +71,10 @@ export type ToolingFilters = {
  * die?" has a fragment, not a field name, and frequently does not know whether
  * the number they were given is the tool's or the design's.
  *
- * LOCATION is one of the searchable fields, which the item tracker has no
- * equivalent of. "What is in almirah 2" is a real question and the answer is a
- * list, not a lookup.
+ * LOCATION USED TO BE ONE OF THE SEARCHABLE FIELDS and was dropped with the
+ * column in 0058 (P15). "What is in almirah 2" is no longer a question this
+ * register can answer; "what did we order from Modern Dies that has not come"
+ * is, which is why vendor took its place in the box.
  *
  * Filters are separate from the query because they are a different kind of
  * question — "show me everything Damaged" is a browse, not a search, and mixing
@@ -95,21 +92,11 @@ export async function searchTooling(
     const match = or(
       sql`${tooling.toolNo} ilike ${like}`,
       sql`${tooling.name} ilike ${like}`,
-      sql`${tooling.location} ilike ${like}`,
+      sql`${tooling.vendor} ilike ${like}`,
       sql`${client.name} ilike ${like}`,
       sql`${client.code} ilike ${like}`,
       sql`${design.designCode} ilike ${like}`,
       sql`${design.jobName} ilike ${like}`,
-      /*
-       * Pantone is searchable; ink is not.
-       *
-       * A Pantone reference is an IDENTIFIER — somebody holding a job sheet
-       * that says 485 C wants the plate that carries it, which is the same
-       * kind of lookup as a tool number. Ink is a description, and folding
-       * descriptions into the box is what makes "Damaged" match a tool whose
-       * remarks merely mention the word.
-       */
-      sql`${tooling.pantoneNo} ilike ${like}`,
     );
     if (match) conditions.push(match);
   }
@@ -127,11 +114,25 @@ export async function searchTooling(
     .leftJoin(client, eq(client.id, tooling.clientId))
     .where(and(...conditions))
     /*
-     * NULLS LAST spelled out. Postgres puts nulls FIRST in ascending order, so
-     * without it every tool still on order would sit above the whole register
-     * — the same trap F23 named on the Item Tracker's committed date.
+     * STILL ON ORDER FIRST, oldest order at the top, then everything received.
+     *
+     * The register's reason to exist is now the chase list, and the thing
+     * being chased belongs where somebody opening the page will see it. The
+     * sort reads as one expression because `received_date is not null` is
+     * false for exactly the rows that are outstanding, and false sorts first.
      */
-    .orderBy(sql`${tooling.location} asc nulls last`, asc(tooling.name));
+    .orderBy(
+      /*
+       * GENUINELY OUTSTANDING FIRST — ordered and not received. Not merely
+       * "not received": a die that has sat in the rack since before the
+       * register existed has neither date, and putting it at the top of a
+       * chase list would bury the two tools somebody actually has to ring a
+       * vendor about.
+       */
+      sql`(${tooling.orderedDate} is not null and ${tooling.receivedDate} is null) desc`,
+      sql`${tooling.orderedDate} asc nulls last`,
+      asc(tooling.name),
+    );
 }
 
 export async function getTooling(id: string, runner: Runner = db): Promise<ToolingRow | null> {
@@ -160,8 +161,10 @@ export async function getToolingRecord(id: string, runner: Runner = db) {
 /**
  * Tooling attached to one design, with the two fields Punit reads (I8).
  *
- * This is the screen he will actually live on, so location and condition come
- * back with the row rather than needing the register to be opened.
+ * This is the screen he will actually live on, so the arrival dates and the
+ * condition come back with the row rather than needing the register to be
+ * opened. Until 0058 the two fields were location and condition (I8); the
+ * question the panel answers changed with the register's purpose (P15).
  */
 export async function toolingForDesign(
   designId: string,
@@ -176,94 +179,17 @@ export async function toolingForDesign(
     .orderBy(asc(tooling.toolType), asc(tooling.name));
 }
 
-export type ChainLink = { id: string; toolNo: string; name: string; condition: string };
-
-/**
- * The replacement chain, in both directions.
+/*
+ * `ChainLink`, `replacementChain()` and `replaceableTools()` USED TO LIVE HERE
+ * and went with `replaces_tool_id` in 0058 (P15).
  *
- * Walked in TypeScript with a visited set rather than as a recursive CTE, for
- * two reasons. It is far easier to read a year from now, which is the standing
- * trade in this codebase; and the visited set makes a cycle impossible to loop
- * on, where a recursive query needs its own guard. The chains are two or three
- * links long in practice, so the extra round trips cost nothing.
- *
- * `replaces` reads backwards in time — what this tool superseded, then what
- * THAT one superseded. `replacedBy` reads forwards.
+ * The chain was walked in TypeScript with a visited set rather than as a
+ * recursive CTE, and the reasoning is worth keeping even though the code is
+ * gone: a cycle cannot loop a visited set, where a recursive query needs its
+ * own guard, and the chains were two or three links long so the extra round
+ * trips cost nothing. If a replacement link comes back, that is the shape to
+ * come back to — the down file for 0058 restores the column.
  */
-export async function replacementChain(
-  id: string,
-  runner: Runner = db,
-): Promise<{ replaces: ChainLink[]; replacedBy: ChainLink[] }> {
-  const MAX_HOPS = 20;
-
-  const link = (row: {
-    id: string;
-    toolNo: string;
-    name: string;
-    condition: string;
-  }): ChainLink => ({ id: row.id, toolNo: row.toolNo, name: row.name, condition: row.condition });
-
-  const cols = {
-    id: tooling.id,
-    toolNo: tooling.toolNo,
-    name: tooling.name,
-    condition: tooling.condition,
-    replacesToolId: tooling.replacesToolId,
-  };
-
-  const seen = new Set<string>([id]);
-
-  // Backwards: follow replaces_tool_id until it runs out.
-  const replaces: ChainLink[] = [];
-  let cursor: string | null =
-    (await runner.select(cols).from(tooling).where(and(eq(tooling.id, id), LIVE)).limit(1))[0]
-      ?.replacesToolId ?? null;
-
-  while (cursor && !seen.has(cursor) && replaces.length < MAX_HOPS) {
-    seen.add(cursor);
-    const [row] = await runner
-      .select(cols)
-      .from(tooling)
-      .where(and(eq(tooling.id, cursor), LIVE))
-      .limit(1);
-    if (!row) break;
-    replaces.push(link(row));
-    cursor = row.replacesToolId;
-  }
-
-  // Forwards: who points AT this one, and who points at them.
-  const replacedBy: ChainLink[] = [];
-  let target: string | null = id;
-
-  while (target && replacedBy.length < MAX_HOPS) {
-    const [row] = await runner
-      .select(cols)
-      .from(tooling)
-      .where(and(eq(tooling.replacesToolId, target), LIVE))
-      .limit(1);
-
-    if (!row || seen.has(row.id)) break;
-    seen.add(row.id);
-    replacedBy.push(link(row));
-    target = row.id;
-  }
-
-  return { replaces, replacedBy };
-}
-
-/** Tools offerable as "this replaces…". Excludes the tool itself. */
-export async function replaceableTools(
-  excludeId: string | null,
-  runner: Runner = db,
-): Promise<{ id: string; toolNo: string; name: string }[]> {
-  const rows = await runner
-    .select({ id: tooling.id, toolNo: tooling.toolNo, name: tooling.name })
-    .from(tooling)
-    .where(LIVE)
-    .orderBy(asc(tooling.toolNo));
-
-  return excludeId ? rows.filter((r) => r.id !== excludeId) : rows;
-}
 
 /** Designs to attach tooling to. */
 export async function designOptions(runner: Runner = db) {

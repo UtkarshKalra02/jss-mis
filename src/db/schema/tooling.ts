@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   check,
   date,
   index,
@@ -39,10 +38,14 @@ import { client } from "./reference";
  * four queries, and four places to forget a filter — and the day somebody wants
  * "everything in rack 3" they would need a union of all four.
  *
- * THE FIELD THIS TABLE EXISTS FOR IS `location`. The register is consulted far
- * more often to answer "where is the die for X" than for anything else, which
- * is why it is required on everything that has arrived, why it appears in the
- * grid without opening a row, and why the whole register works on a phone.
+ * WHAT THE REGISTER IS FOR CHANGED IN 0058 (P15). It used to answer "where is
+ * the die for X" — `location` was required on everything that had arrived and
+ * shown in the grid without opening a row. Utkarsh replaced that with "did the
+ * die we ordered turn up, and when": `ordered_date` and `received_date` are
+ * the fields it is read for now, and location, size, colour, ink, Pantone and
+ * the replacement link were dropped. Paragraphs below that still argue from
+ * the old purpose are left standing where the reasoning still holds for what
+ * remains.
  *
  * NO ISSUE/RETURN WORKFLOW (I5). `status` is set by hand. A checkout system
  * would be a daily-discipline burden nobody agreed to carry, and a half-kept
@@ -86,46 +89,41 @@ export const tooling = pgTable(
     /** What it is, in Punit's words. "OLD DIE (FERTILINA TAB 60)". */
     name: text().notNull(),
 
-    size: text(),
+
+
+
+    /*
+     * `location` USED TO LIVE HERE and was dropped in 0058 (P15), along with
+     * size, colour, ink, pantone_no and replaces_tool_id.
+     *
+     * It was the field this register existed for — I10 and I11 say so — and a
+     * CHECK required it on every tool that had arrived. Utkarsh replaced that
+     * purpose: the register now answers "did the die we ordered turn up, and
+     * when", not "where is it". He was shown that hiding the fields gives an
+     * identical screen while keeping the data, and that dropping them cuts
+     * against the "nothing is deleted" rule in his own brief, and chose to
+     * drop them. The down file restores the columns and cannot restore a
+     * single value.
+     */
 
     /**
-     * Meaningful mainly for plates, and NOT constrained to them.
+     * When the tool was ordered from the vendor, and when it arrived.
      *
-     * A CHECK restricting this to PLATE was considered and rejected (I6): foil
-     * blocks have a foil colour, and a rule that is wrong on the floor gets
-     * worked around rather than reported. The form hides the field for types
-     * where it usually means nothing; the database stays permissive.
+     * Both nullable, for different reasons. `orderedDate` is null for tooling
+     * that predates the register or that nobody placed an order for — the old
+     * dies in the racks were never ordered through anything. `receivedDate` is
+     * null while a tool is still on order, which is the state this register
+     * now exists to make visible: an ordered date with no received date is the
+     * overdue list.
+     *
+     * NOTHING TIES EITHER TO `status`. The obvious CHECK — received implies
+     * not Ordered — is wrong the moment somebody fills the arrival date before
+     * changing the dropdown, which is the normal order of events when both sit
+     * on one form (I6's reasoning). The one CHECK that does exist is
+     * arithmetic: received cannot precede ordered.
      */
-    colour: text(),
-
-    /**
-     * Ink and Pantone reference.
-     *
-     * Meaningful mainly for plates, and NOT constrained to them, on exactly
-     * the reasoning already recorded for `colour` in I6: a CHECK restricting
-     * these to PLATE would be wrong the first time somebody records the ink a
-     * foil block runs with, and a rule that is wrong on the floor gets worked
-     * around rather than reported. The form offers them where they usually
-     * mean something; the database stays permissive.
-     */
-    ink: text(),
-    pantoneNo: text(),
-
-    /**
-     * Rack / almirah / shelf. The most-read field in the whole table.
-     *
-     * NULLABLE FOR EXACTLY ONE REASON (I11): a tool that has been ordered from
-     * a vendor and has not arrived has no location, and that is a fact rather
-     * than missing data. The CHECK below requires it for every other status,
-     * so the moment somebody marks a die as In House the database refuses to
-     * save without saying where it went — the receiving step enforces itself
-     * rather than relying on discipline.
-     *
-     * This is F8's shape exactly: nullable in the schema for one narrow,
-     * documented case, required at every other point, and rendered as a
-     * sentence ("On order") rather than a blank cell wherever it is null.
-     */
-    location: text(),
+    orderedDate: date(),
+    receivedDate: date(),
 
     condition: toolConditionEnum().notNull().default("Good"),
     status: toolStatusEnum().notNull().default("In House"),
@@ -143,16 +141,6 @@ export const tooling = pgTable(
 
     lastUsedDate: date(),
 
-    /**
-     * The tool this one replaced.
-     *
-     * The v1 data already carries entries like "OLD DIE (FERTILINA TAB 60)",
-     * so old and new versions of the same tooling coexist informally today.
-     * This makes that relationship explicit and directional: each row points
-     * BACK at what it superseded, so the chain reads newest-first and adding a
-     * replacement never edits the row being replaced.
-     */
-    replacesToolId: uuid().references((): AnyPgColumn => tooling.id),
 
     remarks: text(),
   },
@@ -166,12 +154,6 @@ export const tooling = pgTable(
     index("tooling_client_idx").on(t.clientId),
     index("tooling_status_idx").on(t.status),
     index("tooling_condition_idx").on(t.condition),
-    index("tooling_replaces_idx").on(t.replacesToolId),
-    // "What is in rack 3" is a real question and deserves an index.
-    index("tooling_location_idx").on(t.location),
-
-    /** A tool cannot replace itself. The cheapest half of cycle safety. */
-    check("tooling_not_self_replacing", sql`${t.replacesToolId} is null or ${t.replacesToolId} <> ${t.id}`),
 
     check(
       "tooling_impressions_non_negative",
@@ -179,28 +161,19 @@ export const tooling = pgTable(
     ),
     check("tooling_cost_non_negative", sql`${t.cost} is null or ${t.cost} >= 0`),
 
-    /**
-     * A blank location is the one thing that makes this register useless —
-     * unless the tool is not here yet (I11). Ordered rows may have none; every
-     * other status must, and it may never be whitespace.
-     */
-    /*
-     * COMPARED AS TEXT, and that is load-bearing rather than stylistic.
-     *
-     * `status = 'Ordered'` casts the literal to the enum type, which counts as
-     * USING a value that migration 0022 added — and Postgres refuses that in
-     * the same transaction that added it. It works when the two migrations are
-     * applied one at a time and fails on any database more than one migration
-     * behind, which is every database except the one they were written on.
-     * `::text` sidesteps it because no enum value is used. Same reasoning the
-     * tooling filters already use for the status query.
-     */
-    check(
-      "tooling_location_present_unless_ordered",
-      sql`(${t.status}::text = 'Ordered' and (${t.location} is null or length(trim(${t.location})) > 0))
-          or (${t.location} is not null and length(trim(${t.location})) > 0)`,
-    ),
     check("tooling_name_not_blank", sql`length(trim(${t.name})) > 0`),
+
+    /** "What have we ordered that has not come" — the list the dates exist for. */
+    index("tooling_awaiting_idx")
+      .on(t.orderedDate)
+      .where(sql`${t.receivedDate} is null and ${t.deletedAt} is null`),
+
+    /** Arithmetic, not workflow: no sequence of real events arrives early. */
+    check(
+      "tooling_received_after_ordered",
+      sql`${t.orderedDate} is null or ${t.receivedDate} is null
+          or ${t.receivedDate} >= ${t.orderedDate}`,
+    ),
   ],
 );
 

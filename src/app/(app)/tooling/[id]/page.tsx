@@ -12,10 +12,8 @@ import {
   designOptions,
   getTooling,
   getToolingRecord,
-  replaceableTools,
-  replacementChain,
 } from "@/modules/tooling/queries";
-import { isAwaited, locationLabel } from "@/modules/tooling/location";
+import { arrivalLabel, daysOnOrder, isAwaited } from "@/modules/tooling/arrival";
 import { TOOL_TYPE_LABELS } from "@/modules/tooling/validation";
 
 export const metadata: Metadata = { title: "Tool · JSS MIS" };
@@ -56,10 +54,12 @@ export default async function ToolingDetailPage({
   const tool = await getTooling(id);
   if (!tool) notFound();
 
-  const [record, chain] = await Promise.all([getToolingRecord(id), replacementChain(id)]);
-  const [designs, clients, replaceable] = canWrite
-    ? await Promise.all([designOptions(), clientOptions(), replaceableTools(id)])
-    : [[], [], []];
+  const record = await getToolingRecord(id);
+  const [designs, clients] = canWrite
+    ? await Promise.all([designOptions(), clientOptions()])
+    : [[], []];
+
+  const waiting = daysOnOrder(tool);
 
   return (
     <div className="max-w-3xl">
@@ -70,8 +70,8 @@ export default async function ToolingDetailPage({
       <h1 className="page-title mt-2 tabular-nums">{tool.toolNo}</h1>
       <p className="mt-1 text-[13px]">{tool.name}</p>
 
-      {/* Location gets its own line at size, because it is the answer. A tool
-          still on order says so, and says who from (I11) — a blank on this
+      {/* Arrival gets its own line at size, because it is the answer (P15).
+          A tool still on order says so, and says who from — a blank on this
           line would read as somebody having forgotten to type it. */}
       <p
         className={cn(
@@ -79,7 +79,7 @@ export default async function ToolingDetailPage({
           isAwaited(tool) && "text-at-risk font-normal",
         )}
       >
-        {locationLabel({ ...tool, vendor: record?.vendor })}
+        {arrivalLabel({ ...tool, vendor: record?.vendor ?? tool.vendor })}
       </p>
       <p className="text-muted-foreground mt-1 text-[13px]">
         {TOOL_TYPE_LABELS[tool.toolType as keyof typeof TOOL_TYPE_LABELS] ?? tool.toolType} ·{" "}
@@ -87,49 +87,20 @@ export default async function ToolingDetailPage({
           {tool.condition}
         </span>{" "}
         · <span className={cn(tool.status === "Lost" && "text-overdue")}>{tool.status}</span>
-        {tool.size ? ` · ${tool.size}` : ""}
-        {tool.colour ? ` · ${tool.colour}` : ""}
-        {tool.ink ? ` · ${tool.ink}` : ""}
-        {tool.pantoneNo ? ` · Pantone ${tool.pantoneNo}` : ""}
       </p>
+
+      {/* Only while it is actually outstanding. A number of days against a
+          tool that arrived would be a figure nobody asked for. */}
+      {waiting !== null ? (
+        <p className="text-at-risk mt-1 text-[13px] tabular-nums">
+          {waiting} day{waiting === 1 ? "" : "s"} on order
+        </p>
+      ) : null}
 
       {record?.remarks ? (
         <p className="bg-neutral-status-bg text-muted-foreground mt-4 rounded-md px-3 py-2 text-[13px]">
           {record.remarks}
         </p>
-      ) : null}
-
-      {chain.replaces.length > 0 || chain.replacedBy.length > 0 ? (
-        <section className="mt-8">
-          <h2 className="text-sm font-medium">Replacement chain</h2>
-          <p className="text-muted-foreground mt-1 text-[13px]">
-            Newest at the top. Each tool points back at the one it superseded.
-          </p>
-
-          <ol className="mt-3 space-y-1 text-[13px]">
-            {[...chain.replacedBy].reverse().map((t) => (
-              <li key={t.id}>
-                <Link href={`/tooling/${t.id}`} className="text-primary hover:underline">
-                  {t.toolNo}
-                </Link>{" "}
-                <span className="text-muted-foreground">{t.name} · replaced this one</span>
-              </li>
-            ))}
-
-            <li className="font-medium">
-              {tool.toolNo} <span className="text-muted-foreground">{tool.name} · this tool</span>
-            </li>
-
-            {chain.replaces.map((t) => (
-              <li key={t.id}>
-                <Link href={`/tooling/${t.id}`} className="text-primary hover:underline">
-                  {t.toolNo}
-                </Link>{" "}
-                <span className="text-muted-foreground">{t.name} · replaced by the above</span>
-              </li>
-            ))}
-          </ol>
-        </section>
       ) : null}
 
       {canWrite && record ? (
@@ -141,7 +112,6 @@ export default async function ToolingDetailPage({
               tool={{ ...tool, ...record }}
               designs={designs}
               clients={clients}
-              replaceable={replaceable}
             />
           </section>
 

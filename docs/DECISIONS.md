@@ -7000,3 +7000,176 @@ in this project at all, and adding one means an account, an API key and a recipi
 single line of report code earns its keep. The scheduling half already exists — `vercel.json` runs
 one cron — so when a provider is picked, the work is the provider and the sending, not the timing.
 In BACKLOG.
+
+---
+
+## P14 — artwork approval is a history, not a field
+
+**8 Dec 2026.** Utkarsh: "In the designs and job kitting section make it more efficient. Like for
+Artwork Approval it should automatically calculate the time from when sent to approved, it should
+have option of hold, reject as well."
+
+A turnaround cannot be calculated from the columns that existed. `design` carried
+`approval_status`, `approved_at` and `approved_by` — the end of the story and nothing of the
+beginning. There was no send date anywhere, so "time from when sent to approved" had no first
+term, and adding a `sent_at` column would have given one term that the second re-send overwrites.
+
+### Two timestamps or a log
+
+I put both to Utkarsh. Two columns are a smaller change and answer the question he asked, once.
+They cannot answer it twice: artwork at JSS goes out, comes back with a correction, goes out again,
+and the thing worth knowing after three rounds is not the last gap but all of them — how many
+rounds this client takes, and which of them are the client's time rather than ours. **He chose the
+log.** `design_approval_event`, one row per thing that happened: Sent, Approved, Rejected, On Hold,
+Reopened.
+
+### Append-only, like every other event in this system
+
+The table takes the `forbid_mutation()` trigger from 0001, the same one behind `stage_event` and
+`audit_log`. An approval history that can be edited after the fact is not a history; it is a
+field with extra steps. Corrections are made by appending — Reopened, then a fresh Send.
+
+Rejecting and holding **require a reason**, enforced by a CHECK rather than by the form, so the
+rule survives a psql session and an import (F11). Approving does not: "yes" needs no explanation,
+and a required box on the happy path gets fed a full stop.
+
+### What a round is, and why two sends do not make two
+
+`foldRounds` is pure, exported and tested without a database, because it holds the only piece of
+reasoning anybody will argue about. A round opens on a Send and closes on the next decision. **Two
+sends with no decision between them are one round**, timed from the last of them: artwork re-sent
+because the first mail bounced did not give the client two chances to answer, and timing from the
+first would bill us for our own mail server.
+
+**A decision with no send before it gets no duration at all.** The 0057 backfill produces exactly
+this — every design already approved, whose send date nobody ever recorded — and so does an
+approval somebody enters without having pressed Send. It is a real decision and it appears in the
+history; what it has no claim to is a number. The panel shows a dash, which is the honest answer,
+and never a zero.
+
+### The clock is three figures, and the screen names what it is measuring
+
+Out with the client (or the last turnaround, once closed), the total across every round, and how
+many times it has gone out. The status line says "Awaiting client" rather than "Pending" whenever
+a round is open, because those are different facts and only one of them is somebody's to chase.
+
+### The buttons depend on where it is
+
+A design nobody has sent cannot be approved by a client, so the only button offered is Send. Once
+it is out, the three answers appear. The alternative — six buttons always — is how somebody
+approves artwork that was never sent, and then the history says a client answered a mail that was
+never written.
+
+### Hold is not Reject
+
+Rejected means the artwork is wrong. On Hold means nobody has said. They were one state before
+this, which is why "the client has gone quiet" and "the batch code sits over the fold" looked
+identical on a screen. `On Hold` is a fourth value on `approval_status`; a Postgres enum value
+cannot be removed, so the down file resets held designs to Pending and leaves the value behind —
+recorded here so nobody is surprised by it later.
+
+### A client component may not import a module that imports `@/db`
+
+The panel died on "Invalid environment. DATABASE_URL: expected string, received undefined" the
+first time it imported `foldRounds` from the server module. Split into `approval-types.ts` (pure)
+and `approval.ts` (queries, re-exporting the pure half). **This is the second time this exact bug
+has been built in this project** — the first was `sidebar-cookie.ts`. What a module imports is part
+of its contract, not an implementation detail, and the rule is now written at the top of the pure
+file.
+
+### The submitter's name and value are not reliable here
+
+One form with four `<Button type="submit" name="kind" value="…">` delivered an empty `kind` and the
+action refused every decision. Whatever the cause in this React and Next version, a daily workflow
+is not the place to find out: it is now one `<form>` per decision with the kind in a hidden input
+and the reason in React state, which every browser that has ever existed sends correctly.
+
+---
+
+## P15 — job kitting stops being a whereabouts register and becomes a procurement one
+
+**8 Dec 2026.** Utkarsh: "And in job kitting it should have when ordered, when received, rest i
+think location and all should be removed. Reference from other systems."
+
+The register was built to answer "where is the die". It now answers "is the die here yet".
+
+`ordered_date` and `received_date`, both optional, with a CHECK that one cannot precede the other.
+Both optional is the point: an old die in the racks was never ordered through anything, and a tool
+on order has not arrived. Neither is missing data.
+
+Neither date is tied to `status`. The obvious rule — a received tool is not "Ordered" — is wrong
+the moment somebody fills the arrival date before changing the dropdown, which is the normal order
+of events when both sit on one form (I6). The register would start refusing the save that records
+good news.
+
+### The list leads with what somebody has to chase
+
+Sorted on `(ordered_date is not null and received_date is null) desc`, then oldest order first.
+The first version sorted on the arrival date alone, which floated every die that has sat in the
+rack since before the register existed — neither date, nothing outstanding — above the tools
+somebody has to ring a vendor about. A chase list whose top is furniture is not a chase list.
+
+### Six columns were dropped, and this is the exception to non-negotiable 7
+
+Non-negotiable 7 says nothing is deleted: modules we stop using are hidden behind feature flags or
+role permissions. **Utkarsh overrode it for these six**, and I asked twice before doing it.
+
+Dropped: `location`, `size`, `colour`, `ink`, `pantone_no`, `replaces_tool_id`.
+
+I put it to him that hiding and dropping give an identical screen, that the dev branch has no
+tooling rows but production is not readable from here, and that dropping is the one of the two
+that cannot be undone by editing a component. **His answer, in full: "Drop them for real."** The
+migration header carries both confirmations, and the promotion step carries a `\copy` of the six
+columns to a file before the drop runs — the down migration restores the structure, never the data.
+
+**The replacement chain went with `replaces_tool_id`.** `replacementChain` walked a tool's
+predecessors; there is nothing left to walk. The visited-set guard against a cycle is gone with it,
+and the comment explaining why it existed is kept where the function was, so the next person to add
+a self-reference reads it first.
+
+### Dropping a column is a change to the health probe, and the probe caught it
+
+`SCHEMA_EXPECTATIONS` (P11) held two entries about columns 0058 removes: `tooling.pantone_no` from
+0018, and `tooling.location is nullable` from 0023. Both were written as "must be present", so the
+moment the migration ran, `/api/health` would have reported a fully migrated database as two
+migrations behind — a confident false alarm, which is the exact failure P11 was built to end.
+
+The pantone entry is inverted to `expect: "absent"` rather than deleted, so a database that never
+ran 0058 still says so. The 0023 entry is deleted outright and replaced by `tooling.location is
+gone`: two entries about one column, one wanting it present and one wanting it absent, is a list
+no database can satisfy. `0057` and `0058` added four new entries between them, including the
+`On Hold` enum value, which is the half of 0057 a partly applied migration is likeliest to skip.
+
+**The rule this confirms: a migration that DROPS something has to be read back through the whole
+expectations list, not appended to.** `tests/health-schema.test.ts` runs `checkSchema()` against
+the real dev database and is what failed; without it the first sign would have been the health
+endpoint lying after promotion.
+
+### The printed job card no longer tells the floor where the die is
+
+Worth stating plainly because it is a loss, not a tidy-up. I8 put the location on the printed job
+card so somebody sent to fetch a die had the rack on the sheet in their hand. That line now reads
+whether the tool has arrived. The floor gets its racks from the people who work there, as it did
+before this system existed; the sheet answers whether the job can run.
+
+---
+
+## P16 — "are you sure" is a sentence about consequences, not a browser dialog
+
+**8 Dec 2026.** Utkarsh: "And for cancel Design or remove design, it should have a warning after
+clicking are you sure?"
+
+Removing a design had no confirmation at all. Removing a tool had `window.confirm()`, which renders
+as a grey box with the site's hostname at the top and no room to say what will actually happen.
+
+`ConfirmButton` (Radix `AlertDialog`, already in the `radix-ui` package — no new dependency) puts
+the real submit button inside the dialog and inside the form, so `useFormStatus` still reports
+pending and the button still disables itself mid-save.
+
+**Each dialog names the thing and says what changes.** Removing a design names the job, says the
+route goes with it and the approval history with that, and points at Retire as the thing most
+people actually want. A dialog that only says "Are you sure?" trains people to click yes.
+
+**Reinstate is not confirmed.** It is the undo for Retire, and asking twice to undo something is
+noise. Retire is confirmed because it changes what the PO capture screen offers, which is a change
+somebody else notices before the person who made it does.

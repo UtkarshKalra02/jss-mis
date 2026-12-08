@@ -172,10 +172,22 @@ export const dieplateStatusEnum = pgEnum("dieplate_status", [
   "NA",
 ]);
 
+/**
+ * Where a design's artwork stands with the client.
+ *
+ * "On Hold" is NOT a politer "Pending" (P14). Pending means nobody has done
+ * anything yet; On Hold means the artwork went out, came back, and is waiting
+ * on something somebody named — which is why the event that sets it requires a
+ * note and Pending does not.
+ *
+ * 'On Hold' is last because migration 0057 appended it and enum order is
+ * physical. Nothing orders by this column.
+ */
 export const approvalStatusEnum = pgEnum("approval_status", [
   "Pending",
   "Approved",
   "Rejected",
+  "On Hold",
 ]);
 
 /**

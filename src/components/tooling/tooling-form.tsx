@@ -28,7 +28,6 @@ type DesignOption = {
 };
 
 type ClientOption = { id: string; code: string; name: string };
-type ToolOption = { id: string; toolNo: string; name: string };
 
 function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
@@ -75,30 +74,33 @@ function Text({
 /**
  * Add and edit tooling.
  *
- * TWO THINGS ABOUT THIS FORM ARE DELIBERATE.
+ * WHAT THIS FORM ASKS FOR CHANGED IN 0058 (P15). Location sat at the top and
+ * was required, because the register existed to answer "where is the die".
+ * Location, size, colour, ink and Pantone are gone, and the two dates that
+ * replaced them sit where location did — ordered and received are now the
+ * fields the register is read for, and burying them under vendor and
+ * condition would make them the ones people skip.
  *
- * `location` is required and sits at the top, above everything except what the
- * tool is. It is the field the register exists to answer, and burying it under
- * cost and vendor would make it the field people skip.
- *
- * The COLOUR field appears only for plates. There is no database constraint
- * enforcing that (I6) — foil blocks genuinely have a foil colour, and a rule
- * that is wrong on the floor gets worked around — so this is presentation, not
- * validation: the field is hidden where it usually means nothing, and any value
- * already recorded is preserved rather than cleared.
+ * NEITHER DATE IS `required`. An old die in the racks was never ordered, and a
+ * tool on order has not arrived. The form says which case it is looking at
+ * rather than refusing the save.
  */
 export function ToolingForm({
   mode,
   tool,
   designs,
   clients,
-  replaceable,
 }: {
   mode: "create" | "edit";
-  tool?: ToolingRow & { madeDate?: string | null; vendor?: string | null; cost?: string | null; impressionsUsed?: number | null; lastUsedDate?: string | null; replacesToolId?: string | null; remarks?: string | null };
+  tool?: ToolingRow & {
+    madeDate?: string | null;
+    cost?: string | null;
+    impressionsUsed?: number | null;
+    lastUsedDate?: string | null;
+    remarks?: string | null;
+  };
   designs: DesignOption[];
   clients: ClientOption[];
-  replaceable: ToolOption[];
 }) {
   const router = useRouter();
   const [state, formAction] = useActionState(
@@ -152,55 +154,28 @@ export function ToolingForm({
           />
         </div>
 
-        {/* The field the register exists for.
-            Not `required` in the markup, because a tool still on order has no
-            location and that is legitimate (I11). The schema and the database
-            both require it for every other status, so moving a row to In House
-            cannot save until somebody says which rack it went on — receiving
-            enforces itself. */}
-        <Text
-          name="location"
-          label={status === "Ordered" ? "Location (once it arrives)" : "Location"}
-          required={status !== "Ordered"}
-          defaultValue={tool?.location}
-          placeholder="Rack 3, almirah 2, top shelf"
-          hint={
-            status === "Ordered"
-              ? "Leave blank until it arrives. Changing the status to In House will ask for it."
-              : "Rack, almirah or shelf. The most-read field in the register — be specific enough that somebody else can find it."
-          }
-        />
-
+        {/* Where location used to sit, and for the same reason: these are
+            what the register is read for now, so they go above vendor and
+            condition rather than under them. */}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Text name="size" label="Size" defaultValue={tool?.size} />
-
-          {/* Plates only, by presentation. The columns are not constrained
-              (I6) — a value already recorded on a non-plate is preserved
-              rather than cleared, because the form hiding a field is not the
-              same as the database refusing one. */}
-          {toolType === "PLATE" ? (
-            <>
-              <Text
-                name="colour"
-                label="Colour"
-                defaultValue={tool?.colour}
-                hint="Which colour of the set this plate carries."
-              />
-              <Text
-                name="ink"
-                label="Ink"
-                defaultValue={tool?.ink}
-                placeholder="Process cyan, opaque white…"
-              />
-              <Text
-                name="pantoneNo"
-                label="Pantone no."
-                defaultValue={tool?.pantoneNo}
-                placeholder="485 C"
-                hint="Searchable — somebody holding a job sheet looks the plate up by this."
-              />
-            </>
-          ) : null}
+          <Text
+            name="orderedDate"
+            type="date"
+            label="Ordered on"
+            defaultValue={tool?.orderedDate ?? ""}
+            hint={
+              status === "Ordered"
+                ? "When the order went to the vendor. The chase list is sorted by this."
+                : "Leave blank for tooling that was never ordered through the system."
+            }
+          />
+          <Text
+            name="receivedDate"
+            type="date"
+            label="Received on"
+            defaultValue={tool?.receivedDate ?? ""}
+            hint="Leave blank until it arrives. Filling this takes it off the outstanding list."
+          />
         </div>
       </section>
 
@@ -301,39 +276,20 @@ export function ToolingForm({
       </section>
 
       {/*
-        "THE TOOL ITSELF" SECTION REMOVED (I10).
-        It carried made date, vendor, cost, impressions used and last used —
-        the provenance of the metal, which was taken off the detail screen at
-        the same time. Size, colour, ink and Pantone moved up beside the name
-        and location, where they belong: they say what the tool IS, not where
-        it came from.
+        TWO SECTIONS HAVE BEEN REMOVED FROM THIS FORM, at different times and
+        for different reasons.
 
-        The five provenance COLUMNS are still on the table and any value
-        already recorded is untouched — the actions below simply stopped
+        "THE TOOL ITSELF" (I10) carried made date, vendor, cost, impressions
+        used and last used. Those five COLUMNS are still on the table and any
+        value already recorded is untouched — the actions simply stopped
         writing them, so an edit cannot quietly null a cost somebody typed.
+
+        "REPLACEMENT" (P15) carried "this replaces…". That column is GONE, not
+        hidden: 0058 dropped replaces_tool_id along with location, size,
+        colour, ink and Pantone. There is nothing left to preserve and nothing
+        for an edit to blank.
       */}
       <section className="space-y-4">
-        <h2 className="text-sm font-medium">Replacement</h2>
-        <label className="block">
-          <span className="text-[13px] font-medium">This replaces</span>
-          <select
-            name="replacesToolId"
-            defaultValue={tool?.replacesToolId ?? ""}
-            className="border-input bg-background mt-1.5 h-9 w-full rounded-md border px-2 text-[13px]"
-          >
-            <option value="">Nothing — this is the original</option>
-            {replaceable.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.toolNo} · {t.name}
-              </option>
-            ))}
-          </select>
-          <span className="text-muted-foreground mt-1 block text-[12px]">
-            For a new die cut to replace a worn one. The old record stays exactly as it is —
-            this points back at it, so the history reads newest first.
-          </span>
-        </label>
-
         <label className="block">
           <span className="text-[13px] font-medium">Remarks</span>
           <textarea

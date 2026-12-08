@@ -9,10 +9,11 @@ import { toolConditionEnum, toolStatusEnum, toolTypeEnum } from "@/db/schema/enu
  * non-negotiable 5 holds: adding a tool type is a schema change and every
  * dropdown follows it.
  *
- * Only `name` and `location` are required. Everything else is genuinely
- * optional, on the same reasoning as E13 for clients: a die exists on a shelf
- * whether or not anybody knows what it cost, and a form that refuses to save
- * without the cost gets fed a zero, which is worse than a blank.
+ * ONLY `name` IS REQUIRED now. `location` was the other one until 0058 took
+ * the column (P15). Everything else is genuinely optional, on the same
+ * reasoning as E13 for clients: a die exists on a shelf whether or not
+ * anybody knows what it cost, and a form that refuses to save without the
+ * cost gets fed a zero, which is worse than a blank.
  */
 
 const isoDate = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a real date.");
@@ -59,20 +60,14 @@ export const toolingSchema = z.object({
     .max(200),
 
   /**
-   * The field the whole register exists to answer.
+   * When it was ordered, and when it turned up (P15).
    *
-   * Optional ONLY while the tool is Ordered and has not arrived (I11) — see
-   * the refine below, which is the same rule the database enforces. Anything
-   * that is in the building has to say where.
+   * Both optional. An old die already in the racks was never ordered through
+   * anything, and a tool on order has not arrived — neither is missing data.
+   * The one rule worth enforcing is arithmetic, in the refine below.
    */
-  location: absentOrBlank(z.string().trim().max(120)),
-
-  size: absentOrBlank(z.string().trim().max(120)),
-  colour: absentOrBlank(z.string().trim().max(60)),
-
-  /** Plate-shaped in practice, unconstrained in the database (I6). */
-  ink: absentOrBlank(z.string().trim().max(120)),
-  pantoneNo: absentOrBlank(z.string().trim().max(60)),
+  orderedDate: absentOrBlank(isoDate),
+  receivedDate: absentOrBlank(isoDate),
 
   condition: z.enum(toolConditions),
   status: z.enum(toolStatuses),
@@ -96,27 +91,29 @@ export const toolingSchema = z.object({
   ),
 
   lastUsedDate: absentOrBlank(isoDate),
-  replacesToolId: absentOrBlank(z.string().uuid()),
   remarks: absentOrBlank(z.string().trim().max(1000)),
 })
   /**
-   * A tool that is here has to say where it is.
+   * A tool cannot arrive before it was ordered.
    *
-   * Mirrors `tooling_location_present_unless_ordered`, which is the constraint
-   * that actually holds — for a psql session and an import script too (F11).
-   * This exists to turn the refusal into a sentence naming the field rather
-   * than a constraint name, the same way the tooling form already does for a
-   * self-replacing tool.
+   * Mirrors `tooling_received_after_ordered`, which is the constraint that
+   * actually holds — for a psql session and an import script too (F11). This
+   * exists to turn the refusal into a sentence naming the field rather than a
+   * constraint name.
    *
-   * The useful consequence is that receiving a tool ENFORCES ITSELF: moving a
-   * row from Ordered to In House cannot be saved until somebody says which
-   * rack it went on.
+   * NOTHING TIES EITHER DATE TO `status`. The obvious rule — a received tool
+   * is not Ordered — is wrong the moment somebody fills the arrival date
+   * before changing the dropdown, which is the normal order of events when
+   * both sit on one form (I6). The register would start refusing the save
+   * that records good news.
    */
-  .refine((v) => v.status === "Ordered" || (v.location?.length ?? 0) > 0, {
-    message:
-      "Where is it kept? Rack, almirah or shelf. Only a tool still on order may have no location.",
-    path: ["location"],
-  });
+  .refine(
+    (v) => !v.orderedDate || !v.receivedDate || v.receivedDate >= v.orderedDate,
+    {
+      message: "It cannot have arrived before it was ordered. Check the two dates.",
+      path: ["receivedDate"],
+    },
+  );
 
 export type ToolingInput = z.infer<typeof toolingSchema>;
 
@@ -131,11 +128,8 @@ export function parseToolingForm(formData: FormData) {
   return toolingSchema.safeParse({
     toolType: formData.get("toolType"),
     name: formData.get("name"),
-    location: formData.get("location"),
-    size: formData.get("size"),
-    colour: formData.get("colour"),
-    ink: formData.get("ink"),
-    pantoneNo: formData.get("pantoneNo"),
+    orderedDate: formData.get("orderedDate"),
+    receivedDate: formData.get("receivedDate"),
     condition: formData.get("condition"),
     status: formData.get("status"),
     designId: formData.get("designId"),
@@ -145,7 +139,6 @@ export function parseToolingForm(formData: FormData) {
     cost: formData.get("cost"),
     impressionsUsed: formData.get("impressionsUsed"),
     lastUsedDate: formData.get("lastUsedDate"),
-    replacesToolId: formData.get("replacesToolId"),
     remarks: formData.get("remarks"),
   });
 }

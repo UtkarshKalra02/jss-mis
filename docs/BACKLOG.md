@@ -990,3 +990,63 @@ What has to be decided and built:
   silent. A send with no log is a report nobody knows they did not get.
 
 Until then the page is the report, and it is one click from the sidebar.
+
+---
+
+## The test suite's 30-second timeout is a measure of the network, not the code
+
+Raised 8 Dec 2026, during P13. `tests/numbering.test.ts > increments within a series` timed out at
+30s on one full-suite run, then a re-run produced three timeouts, one of them at 926 seconds.
+
+**It is not the tests.** A timing probe measured the twelve-week aggregate at 119ms and a bare
+`select 1` at 487ms in the same window, and the file that had failed passed 13/13 in 14 seconds on
+its own. The dev Neon branch degrades under the parallel load of a full suite — it is a serverless
+branch being asked for sixty-odd concurrent connections — and vitest's per-test timeout then fires
+on whichever test was unlucky.
+
+So a red suite here can mean a slow link rather than a broken change, which is exactly the signal a
+test suite exists to not give. Options, none chosen:
+
+- Raise the timeout for the handful of tests that hold a transaction open across several
+  round-trips. Cheapest, and hides a real slowdown if one ever arrives.
+- Cap vitest's concurrency (`--pool-options.threads.maxThreads`). Slower wall clock, steadier.
+- A local Postgres for tests. Fastest and steadiest; adds a thing to install before anybody can run
+  the suite, which is the reason it was not done at the start.
+
+Until one is picked: a timeout failure is re-run before it is believed, and the exit code is read
+from vitest rather than from a pipe.
+
+---
+
+## "One form, one way" — PROPOSED AND NOT BUILT
+
+Raised 8 Dec 2026. Utkarsh asked for the system to be easier to use — "Work on UI/UX as well in
+the system, so it seems easy to use", and when pressed on what that meant: "Like it shouldn't be
+complicated." Shown the four findings below he chose not to spend the work on it: **"Nah its okay,
+if UI/UX could be improved a bit then its okay, if not then then also okay."**
+
+So this is not a decision that the system is fine. It is a decision that this is not worth a day
+right now. The measurements are kept so nobody has to take them again.
+
+**What was measured, on 8 Dec 2026:**
+
+1. **Every validation failure is one sentence at the bottom of the page.** `FormState` is
+   `{ ok, error: string | null }` in every module. The costing form has 44 fields and the PO form
+   has 21. A refused save says what is wrong and never which box. The information exists — zod
+   returns a path with every issue — and is thrown away at the action boundary.
+
+2. **Seven forms each define a private `Field` component**: clients, designs, costing, press runs,
+   job cards, gang release, report filters. Three use `<Label htmlFor>` with `space-y-2` or
+   `space-y-1.5`; three use a bare `<label>` with `text-[13px]`. Nothing shared exists in
+   `src/components/ui/`. Each screen is defensible alone; together they read as seven systems.
+
+3. **Required fields are invisible until the save is refused.** Job card form: 0 of 21 marked.
+   Clients: 2 of 15. Costing: 8 of 44. The zod schemas know; the screens do not say.
+
+4. **The sidebar is 26 items** across seven sections, several dimmed. Looked at and left alone —
+   it mirrors the factory, and a shorter list would hide work rather than simplify it.
+
+**If it is ever picked up**, the shape is: one shared `Field`, per-field errors threaded through
+`FormState` from the zod issue paths, and required marks derived from the schema rather than typed
+into the JSX so they cannot drift from what the server actually enforces. No business logic
+changes; roughly fifteen files.

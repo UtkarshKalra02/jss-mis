@@ -99,6 +99,91 @@ export const design = pgTable(
 );
 
 /* -------------------------------------------------------------------------- */
+/* design_approval_event                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Every send and every decision on a design's artwork — migration 0057, P14.
+ *
+ * THE TABLE EXISTS BECAUSE APPROVAL IS RARELY ONE ROUND. Artwork goes out, the
+ * client wants the batch code moved, it goes out again, then it is approved.
+ * A `sent_at` column on `design` would be overwritten each time, so the only
+ * turnaround anybody could read is the last round's, and a design that took
+ * three weeks over four rounds would report two days.
+ *
+ * APPEND-ONLY, enforced by `forbid_mutation()` exactly as on `stage_event` and
+ * `audit_log` (0001). An approval history that can be edited is not a history.
+ * A mistake is corrected by appending the correcting event.
+ *
+ * `design.approvalStatus` is NOT replaced by this. The column stays the
+ * current state — the grid reads it, the kitting check reads it, and the
+ * 0016-era CHECK still insists an Approved design names its approver. The
+ * table is the history; the column is "where is it now", written in the same
+ * transaction as the event that moved it.
+ */
+export const designApprovalEvent = pgTable(
+  "design_approval_event",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+
+    designId: uuid()
+      .notNull()
+      .references(() => design.id),
+
+    /**
+     * Sent | Approved | Rejected | On Hold | Reopened.
+     *
+     * TEXT WITH A CHECK, not an enum, and deliberately so. These five are the
+     * vocabulary of one screen rather than a type shared across the schema,
+     * and a CHECK changes in one statement where an enum does not — 0022 is
+     * the cautionary tale.
+     */
+    kind: text().notNull(),
+
+    /**
+     * When it actually happened, which is not always when it was typed.
+     * Artwork emailed on Friday and recorded on Monday has a turnaround that
+     * is wrong by a weekend if the typing time is used — the same distinction
+     * `stage_event.eventAt` draws.
+     */
+    eventAt: timestamp({ withTimezone: true }).notNull(),
+
+    /**
+     * NAMED `enteredBy` rather than `actorId`: that is the column
+     * `auditedAppend()` fills, and the contract every append-only table here
+     * already follows. A different name would mean a hand-rolled insert with
+     * a hand-rolled audit row beside it.
+     */
+    enteredBy: uuid().references(() => appUser.id),
+
+    /**
+     * Why it was held or rejected. Required by a CHECK for exactly those two
+     * kinds: the whole value of "On Hold" over "Pending" is that somebody said
+     * what it is waiting for.
+     */
+    note: text(),
+
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("design_approval_event_design_at_idx").on(t.designId, t.eventAt.desc()),
+
+    check(
+      "design_approval_event_kind_known",
+      sql`${t.kind} in ('Sent', 'Approved', 'Rejected', 'On Hold', 'Reopened')`,
+    ),
+    check(
+      "design_approval_event_reason_present",
+      sql`${t.kind} not in ('Rejected', 'On Hold')
+          or (${t.note} is not null and length(trim(${t.note})) > 0)`,
+    ),
+  ],
+);
+
+export type DesignApprovalEvent = typeof designApprovalEvent.$inferSelect;
+export type NewDesignApprovalEvent = typeof designApprovalEvent.$inferInsert;
+
+/* -------------------------------------------------------------------------- */
 /* purchase_order                                                              */
 /* -------------------------------------------------------------------------- */
 

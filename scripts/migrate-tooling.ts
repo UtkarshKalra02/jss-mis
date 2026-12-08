@@ -127,8 +127,18 @@ async function main() {
           designId: tool.designId,
           clientId: tool.clientId,
           name: tool.name,
-          location: tool.location,
-          remarks: tool.remarks,
+          /*
+           * `location` is no longer a column (0058, P15). The plan still
+           * computes one — it is the placeholder this script always wrote,
+           * "LOCATION NOT RECORDED" — and it is folded into the remarks
+           * rather than dropped, so a replay against a restored database
+           * keeps saying what it always said instead of silently losing it.
+           *
+           * This script cannot in fact run any more: 0016 dropped the
+           * design columns it reads. It is kept because the dry-run report
+           * is the record of what was moved.
+           */
+          remarks: [tool.remarks, tool.location].filter(Boolean).join(" · ") || null,
         },
         tx,
       );

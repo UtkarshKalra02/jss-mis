@@ -8,12 +8,13 @@ import { requireAccess } from "@/auth/guard";
 import { ClientResolutionError, resolveClientId } from "@/modules/clients/resolve";
 import { db } from "@/db";
 import {
+  auditedAppend,
   auditedInsert,
   auditedSoftDelete,
   auditedUpdate,
   type Actor,
 } from "@/db/audit";
-import { design, designFabrication } from "@/db/schema";
+import { design, designApprovalEvent, designFabrication } from "@/db/schema";
 import { actionError } from "@/lib/action-error";
 import { allocateNumber } from "@/lib/numbering";
 import { syncDesignFabrication, unknownSelections } from "@/modules/fabrication/write";
@@ -242,41 +243,104 @@ export async function updateDesignAction(
  * database's design_approval_complete check only constrains the Approved case,
  * so nothing else would stop that.
  */
-export async function setDesignApprovalAction(
+/**
+ * Records a thing that happened to the artwork — P14.
+ *
+ * REPLACES `setDesignApprovalAction`, which took a decision and wrote three
+ * columns. The decisions are the same; what is new is that sending is one of
+ * them, and that each one appends a row rather than only overwriting the
+ * current state.
+ *
+ * BOTH WRITES ARE IN ONE TRANSACTION. `design.approvalStatus` is the current
+ * state and the event is the history, and a database where those two disagree
+ * is worse than either alone — the grid would say Approved while the history
+ * says it was never decided.
+ *
+ * A REJECTION OR A HOLD MUST SAY WHY, enforced here and by a CHECK. The entire
+ * value of "On Hold" over "Pending" is that somebody named what it is waiting
+ * for; a hold with a blank note is a Pending with extra steps.
+ */
+export async function recordApprovalEventAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   try {
     const actor = await requireDesignWriter();
     const id = String(formData.get("id") ?? "");
-    const decision = String(formData.get("approvalStatus") ?? "");
+    const kind = String(formData.get("kind") ?? "");
+    const note = String(formData.get("note") ?? "").trim();
 
-    if (decision !== "Approved" && decision !== "Rejected" && decision !== "Pending") {
-      return fail("Choose approve, reject, or send back to pending.");
+    const KINDS = ["Sent", "Approved", "Rejected", "On Hold", "Reopened"] as const;
+    if (!KINDS.includes(kind as (typeof KINDS)[number])) {
+      return fail("Choose send, approve, reject, hold, or reopen.");
+    }
+
+    if ((kind === "Rejected" || kind === "On Hold") && note === "") {
+      return fail(
+        kind === "Rejected"
+          ? "Say what was wrong with it. A rejection nobody can act on sends the artwork back blind."
+          : "Say what it is waiting for. That sentence is the only thing a hold adds over leaving it pending.",
+      );
     }
 
     const existing = await getDesign(id);
     if (!existing) return fail("That design no longer exists.");
 
-    await auditedUpdate(actor, design, id, {
-      approvalStatus: decision,
-      approvedAt: decision === "Approved" ? new Date() : null,
-      approvedBy: decision === "Approved" ? actor.id : null,
+    /*
+     * What the event does to the CURRENT state.
+     *
+     * Sending moves a design back to Pending: artwork that has gone out and
+     * not been answered is not approved, not rejected and not on hold, and
+     * leaving it on its old status would make a re-sent rejection still read
+     * as rejected on the grid.
+     */
+    const statusFor: Record<string, "Pending" | "Approved" | "Rejected" | "On Hold"> = {
+      Sent: "Pending",
+      Reopened: "Pending",
+      Approved: "Approved",
+      Rejected: "Rejected",
+      "On Hold": "On Hold",
+    };
+    const nextStatus = statusFor[kind]!;
+    const when = new Date();
+
+    await db.transaction(async (tx) => {
+      await auditedAppend(
+        actor,
+        designApprovalEvent,
+        { designId: id, kind, eventAt: when, note: note === "" ? null : note },
+        tx,
+      );
+
+      await auditedUpdate(
+        actor,
+        design,
+        id,
+        {
+          approvalStatus: nextStatus,
+          // The CHECK from 0016 still holds: an Approved design names its
+          // approver and the moment. Anything else clears both.
+          approvedAt: nextStatus === "Approved" ? when : null,
+          approvedBy: nextStatus === "Approved" ? actor.id : null,
+        },
+        tx,
+      );
     });
 
     revalidatePath("/designs");
     revalidatePath(`/designs/${id}`);
 
-    return ok(
-      decision === "Approved"
-        ? `${existing.designCode} approved.`
-        : decision === "Rejected"
-          ? `${existing.designCode} marked rejected.`
-          : `${existing.designCode} sent back to pending.`,
-    );
+    const said: Record<string, string> = {
+      Sent: `${existing.designCode} marked as sent for approval. The clock starts now.`,
+      Approved: `${existing.designCode} approved.`,
+      Rejected: `${existing.designCode} marked rejected.`,
+      "On Hold": `${existing.designCode} put on hold.`,
+      Reopened: `${existing.designCode} reopened — back to pending.`,
+    };
+    return ok(said[kind]);
   } catch (error) {
     unstable_rethrow(error);
-    return fail(actionError(error, "Could not record the decision."));
+    return fail(actionError(error, "Could not record that."));
   }
 }
 
