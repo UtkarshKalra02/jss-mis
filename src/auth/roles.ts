@@ -89,6 +89,13 @@ export const RESOURCES = [
   "receipt",
   "ar_ledger",
   "reports",
+  /**
+   * The weekly delivery report (/reports/weekly). Separate from `reports`
+   * because that is the Phase 6 module and this is one screen that exists
+   * now — BUILT is keyed by resource, so sharing one would force a built
+   * screen and an unbuilt one to claim the same answer.
+   */
+  "reports_otd",
   "client",
   "import",
   "delegation",
@@ -155,6 +162,7 @@ export const ACCESS: Matrix = {
     receipt: "write",
     ar_ledger: "write",
     reports: "write",
+    reports_otd: "write",
     client: "write",
     import: "write",
     delegation: "write",
@@ -362,6 +370,7 @@ export const ACCESS: Matrix = {
     stage_update: "write",
 
     reports: "read", // B1
+    reports_otd: "read",
     item_tracker: "read",
 
     /**
@@ -451,6 +460,7 @@ export const ACCESS: Matrix = {
     receipt: "read",
     ar_ledger: "read", // B1 — section 6.10 lists OWNER
     reports: "read", // B1
+    reports_otd: "read",
 
     /**
      * K20: he records what a client asked for, and adds the client if they
@@ -548,6 +558,7 @@ export const ACCESS: Matrix = {
     import: "write",
     material: "write",
     reports: "read",
+    reports_otd: "read",
     /** Everyone owns tasks, so everyone gets the screen (G1). */
     delegation: "write",
   },

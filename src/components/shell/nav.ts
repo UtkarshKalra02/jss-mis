@@ -4,6 +4,7 @@ import {
   Building2,
   Calculator,
   CalendarDays,
+  CalendarRange,
   ClipboardCheck,
   ClipboardList,
   Factory,
@@ -276,6 +277,20 @@ export const NAV: NavGroup[] = [
     heading: "Insight",
     icon: BarChart3,
     items: [
+      /*
+       * The weekly delivery report is the first thing under Insight that
+       * exists. It is NOT the Phase 6 Reports module and does not stand in
+       * for it — one screen, on-time delivery week by week, built because
+       * OTD is the number this system exists to produce and a monthly
+       * rolling window is too coarse to steer by.
+       */
+      {
+        resource: "reports_otd",
+        label: "Weekly OTD",
+        href: "/reports/weekly",
+        icon: CalendarRange,
+        phase: 1,
+      },
       { resource: "reports", label: "Reports", href: "/reports", icon: BarChart3, phase: 6 },
     ],
   },
@@ -326,6 +341,7 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "material",
   "petty_cash",
   "costing",
+  "reports_otd",
 ]);
 
 /**

@@ -6926,3 +6926,77 @@ A financial-year selector, because nothing filters by financial year and a selec
 nothing is the worst kind of chrome. A Quality module, which ECERP has and this system does not.
 And Finance stays what it was — Busy is the book of record (brief rule 5), so the Accounts group
 is Petty Cash plus three dimmed Phase 5 entries, exactly as before.
+
+---
+
+## P13 — on-time delivery, week by week, on a page nobody has to be sent
+
+**8 Dec 2026.** Utkarsh: "And track on time delivery weekly and give reports weekly."
+
+OTD already existed as one number on the dashboard — a rolling 30 days against the 30 before it.
+That is the right shape for a headline and the wrong shape for steering: a rolling window never
+closes, so there is no moment at which a week is finished and can be reviewed, and a bad fortnight
+inside a good month is invisible. Weekly gives the factory a unit that ends.
+
+### One source, or the two numbers will disagree
+
+Everything on `/reports/weekly` reads `v_otd`, the same view behind the dashboard tile. Nothing on
+the page decides whether a delivery was late; the view decides, once, under the IST rule from 0002.
+A second definition written into a report module is how a Monday meeting ends up arguing about
+which screen is right, and the honest answer would have been "neither, they measure different
+things".
+
+The consequence is inherited for free: items with no committed date are excluded (F8), because
+there was no promise to miss, and cancelled items are excluded. Neither rule is restated in the
+report, and the tests deliberately do not re-assert them.
+
+### Monday to Sunday, by fulfilment date
+
+A week is `date_trunc('week', …)`, which is ISO — Monday start. A delivery falls in the week of its
+**fulfilment date**, the dispatch that completed the item, not the week it was ordered or promised.
+
+### Decisions the data could not make for us
+
+**It opens on the last complete week, not the running one.** A report headed "this week", read on
+a Tuesday, is two days of data wearing the authority of seven, and it is the first figure anybody
+looks at. The running week is still drawn — it is real — but it is the lighter bar, it is labelled
+"still running", and it is not what the page opens on.
+
+**A week with no deliveries shows a dash, not 0%.** Zero per cent is a claim that the factory
+delivered late. Nothing delivered is a different fact and sometimes a more serious one. This is the
+same rule the 30-day tile already follows.
+
+**The bars are on a fixed 0–100 scale**, not scaled to the best week in the window. A relative
+scale would redraw 61% as a full-height bar during a bad quarter, and a flat run of poor weeks
+would read as success.
+
+**No colour threshold.** A bar that turns green above some line requires somebody to set the line,
+and nobody at JSS has. Same reason the output chart has no target line (P12). Every finished bar
+is one colour.
+
+**The misses are the point, not the percentage.** The page carries the list of items that missed —
+client, quantity, committed date, delivered date, days late, worst first. "72%" tells a meeting the
+week was poor; the list tells it which six jobs made it poor and whose they were, which is the
+conversation the number exists to start.
+
+### `reports_otd` is its own Resource
+
+`reports` is the Phase 6 module and stays dimmed. This is one screen that exists now. They could not
+share a Resource, because `BUILT` is keyed by Resource and `tests/nav-built.test.ts` pins membership
+to whether the page is on disk — one built screen and one unbuilt one under one key cannot both be
+answered correctly. Grants mirror `reports` exactly: ADMIN write, ACCOUNTS, OWNER and DATA_ENTRY_FULL
+read. **PLANNER and ORDER_DESK cannot see it**, which follows `reports`.
+
+I put it to Utkarsh that this may be wrong for a delivery report, since the planner is the person
+whose week it describes. **8 Dec 2026, Utkarsh: "Nah, its okay, let them not open the weekly MIS."**
+So the exclusion is deliberate, not inherited by accident: the weekly report is a management view,
+and the people who run the floor get their work from the planning board and the item tracker, not
+from a scorecard of themselves.
+
+### Weekly reports are not sent anywhere
+
+Utkarsh chose the page over an emailed digest, and it is the right order: there is no mail provider
+in this project at all, and adding one means an account, an API key and a recipient list before a
+single line of report code earns its keep. The scheduling half already exists — `vercel.json` runs
+one cron — so when a provider is picked, the work is the provider and the sending, not the timing.
+In BACKLOG.

@@ -960,3 +960,33 @@ line means "what Utkarsh typed in April", which is a real thing, and the chart c
 What it must NOT be is a figure derived from last year's average and presented as a target. That
 is the same class of invention as the 96.8% in the screenshot: believable, unattributable, and
 indistinguishable from a decision somebody made.
+
+---
+
+## The weekly OTD report, emailed — NOT BUILT
+
+Raised 8 Dec 2026 alongside the weekly report page (P13). Utkarsh asked to "give reports weekly";
+asked whether that meant a page or something that arrives, he chose the page first and the digest
+later.
+
+**What is missing is the sending, not the report.** `/reports/weekly` already computes everything a
+Monday email would contain: the week's percentage, the volume, and the list of items that missed
+with client, dates and days late. `otdWeekly()` and `otdMisses()` take a runner and would be called
+unchanged from a cron route.
+
+What has to be decided and built:
+
+- **A provider.** There is nothing in `package.json` — no nodemailer, no Resend, no SMTP client, no
+  WhatsApp. Picking one needs an account and an API key, which Utkarsh creates; I do not handle
+  credentials.
+- **A recipient list.** Probably `app_setting`, so it changes without a deploy. Not a constant in
+  the source, and not the `user` table either — the people who should read a delivery report are
+  not the same set as the people with logins.
+- **A cron entry** in `vercel.json`. The scheduling half is the easy half and already has a working
+  example: `/api/cron/recompute-po-status` at 19:30 UTC. A Monday 03:30 UTC entry is 09:00 IST.
+- **A rendering of the report that survives email**, which means a table in inline-styled HTML, not
+  the React page.
+- **Somewhere to record that a send happened**, or the first failed Monday is silent and stays
+  silent. A send with no log is a report nobody knows they did not get.
+
+Until then the page is the report, and it is one click from the sidebar.
