@@ -6818,3 +6818,111 @@ the first error aborts everything after it and one missing column would read as 
 What this does **not** fix is the failure the header comment warns about — a list that stops being
 extended. No test can catch that; only the habit. The first test above at least proves every entry
 currently in it is satisfiable by a database that is migrated.
+
+---
+
+## P12 — a dashboard that looks like a system, and still refuses to invent a number
+
+8 Dec 2026. Utkarsh brought in two screenshots of ECERP, a packaged manufacturing ERP, and asked
+for "a dashboard and system like this", then "these type of panels … make it look like a proper
+system". **Not for production: built on the `dashboard-redesign` branch to be looked at first.**
+
+### What was copied, and what was not
+
+The screenshot's numbers are a product shot — 1,248 job orders, 96.8% OTD, +12.6% on everything.
+The layout was worth taking. The figures were not, and the rule the dashboard was built on holds:
+**every tile is either real or honestly empty.** Three things in that picture have no data behind
+them here, and all three were left out or replaced rather than filled with something plausible.
+
+**No target line on the output chart.** Theirs draws one above the bars. Nothing in this system
+records a target for anything, so that line could only come from a number somebody made up — and
+it would be the single most believable thing on the screen. The bars are actuals: pieces on
+issued challans, six months, current month drawn lighter because on the 8th it is eight days
+against thirty. When targets are typed in, `OutputBars` is where the line goes.
+
+**No product-wise donut.** Theirs splits output by Carton Box / Label / Corrugated. No product
+type exists on `design` or `po_item` — `print_type` is there and empty — so the slice names would
+have had to be invented too. Adding the field is in BACKLOG; it needs a migration, a form and
+somebody backfilling every design before the chart means anything.
+
+**No percentages on store consumption.** Theirs reads "Paper 54.2%", which can only be arrived at
+by adding sheets to kilos to litres. Computed honestly against this store the answer is **99.6%
+paper** — true, and worthless, because a sheet is a small thing and there are a great many of
+them. So `materialConsumption` returns each category in its OWN units and the bars are scaled
+against the largest row. The panel compares sizes and never claims they are shares of one total.
+
+### The order book, which is the donut that survived
+
+`po_item.status` is Open / Closed / Cancelled (B5) — it answers "is anything still owed" and
+nothing about where the work is. Split on it alone, a job halfway through printing sits in the
+same slice as one nobody has looked at. So `orderSplit` cuts the open half again on
+`stage.is_process`, the same flag `workloadCounts` uses: **delivered / in production / not
+started / cancelled**. A slice with no rows is not drawn and not listed — "Cancelled 0%" invites
+the reader to wonder what they are missing.
+
+`delivered` is Closed, not `dispatched_qty > 0`. An item that went out short is still owed.
+
+### The sidebar: one column, collapsible, and the selected row lifted
+
+**A two-level rail was built first and thrown away.** The screenshot's rail holds ten modules,
+icon above label, because submenus hang off them; this system has twenty screens, which stacked
+that way come to about 1,300 pixels. So it became a dark 76px rail of the eight groups plus a
+second column for the screens of the one you were in. Utkarsh looked at it and said the side
+panel was fine as it was — make it nicer, make it collapsible, and lift the selected tab. He was
+right: the rail cost a click to reach any screen outside the current module, in a factory where
+people go from Item Tracker to Materials and back all day. One column, polished, is the answer.
+
+What the polish actually is:
+
+- **The selected row is LIFTED, not tinted.** `bg-background` with `shadow-sm` and a hairline
+  ring, so it reads as a card standing above a recessed column. The active row is the one state
+  on this screen that has to be findable without reading anything, and a second shade of grey
+  was not doing it.
+- **Group headings carry their icon**, which is also what makes the collapsed state legible.
+- **Collapsed is 60px of icons**, with the group headings becoming their icon beside a rule.
+  Twenty icons in one undivided column is a list nobody can scan; the groups are the only thing
+  that makes it readable at that width. Every row keeps its label as a `title`.
+- **Sticky, full height.** It used to scroll away with the page, so on the dashboard — the
+  longest screen in the system — you had to scroll back up to go anywhere.
+
+**The collapsed state is a cookie, not localStorage,** and that is the whole reason the
+component is split the way it is. The server layout reads the cookie and renders the sidebar
+already narrow; localStorage cannot be read on the server, so it could only ever correct the
+width after the paint. The name lives in its own plain module rather than in the `"use client"`
+file — a server component importing a value from a client module gets a client reference proxy,
+not the string, so `cookies().get(…)` looked up a name that did not exist and silently rendered
+the sidebar open for somebody who had collapsed it.
+
+**The toggle is in the header, not at the foot of the column.** It read better at the bottom and
+sat exactly where Next's dev indicator floats: unclickable on every developer's screen and fine
+on everybody else's, which is the worst way for a control to be broken.
+
+Icons went onto all eight metric cards too, and **the accent follows the tone**: overdue red,
+at-risk amber, on-time green, everything else house indigo. A tile whose number turns red gets a
+red icon. Letting the two disagree would teach people that colour on this screen means nothing,
+and cost us the one place it does.
+
+The mobile drawer is unchanged and never collapses. A drawer is already a deliberate act, and an
+icons-only drawer would be a puzzle on the screen with the least context.
+
+### Demo data, and why it is labelled twice over
+
+The dev branch held one purchase-order item and no dispatches, so every tile rendered a zero and
+the screen could not be judged. `scripts/seed-demo-dashboard.ts` writes eight clients, 56 orders,
+168 items and 117 challans across seven months.
+
+**It is invented and says so in every row a person can read** — clients coded `DEMO-…` and named
+"… (DEMO)", orders `DEMO/PO/…`, challans `DEMO/CH/…`, and "DEMO DATA — invented, not a real
+item." on each item. `--undo` takes out exactly what it put in. It refuses any database but the
+dev branch, which matters more than usual: the teardown has to switch off the append-only trigger
+on `stage_event` for two statements (0001 calls raw DELETE a deliberate escape hatch for repair
+work done outside the app — this is that, consciously).
+
+**No figure on any screen fed by it means anything about JSS.**
+
+### What was not built
+
+A financial-year selector, because nothing filters by financial year and a selector that changes
+nothing is the worst kind of chrome. A Quality module, which ECERP has and this system does not.
+And Finance stays what it was — Busy is the book of record (brief rule 5), so the Accounts group
+is Petty Cash plus three dimmed Phase 5 entries, exactly as before.

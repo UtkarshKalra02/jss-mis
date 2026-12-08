@@ -82,6 +82,7 @@
   --brand-cyan: #00a0de;
   --brand-blue: #1b5fab;
   --brand-indigo: #3b3288;
+
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);

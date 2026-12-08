@@ -606,3 +606,220 @@ export async function jobOpening(runner: Runner = db): Promise<JobOpening> {
 }
 
 export { OPENING_WINDOW_DAYS };
+
+/* -------------------------------------------------------------------------- */
+/* The panels added in the P12 redesign                                        */
+/* -------------------------------------------------------------------------- */
+
+export type OrderSplit = {
+  /** Everything owed has gone out. */
+  delivered: number;
+  /** Open, and standing at a stage that is actual floor work (F18). */
+  inProduction: number;
+  /** Open, but not yet on the floor — PO received, design, awaiting approval. */
+  notStarted: number;
+  cancelled: number;
+  total: number;
+};
+
+/**
+ * The order book in four slices, for the donut.
+ *
+ * DELIBERATELY NOT THE `status` COLUMN ALONE. That enum is Open / Closed /
+ * Cancelled (B5), which answers "is anything still owed" and nothing about
+ * where the work is — a screen split on it would put a job that is halfway
+ * through printing in the same slice as one nobody has looked at. The split
+ * people actually read is "done / being made / not started / dropped", so
+ * `is_process` does the second cut, exactly as `workloadCounts` does it.
+ *
+ * `delivered` is Closed rather than "dispatched_qty > 0": an item that went
+ * out short is still owed and still in production, which is the whole reason
+ * pending_qty exists.
+ */
+export async function orderSplit(runner: Runner = db): Promise<OrderSplit> {
+  const [row] = await runner
+    .select({
+      delivered: sql<number>`count(*) filter (where ${vPoItemStatus.status} = 'Closed')::int`,
+      cancelled: sql<number>`count(*) filter (where ${vPoItemStatus.status} = 'Cancelled')::int`,
+      inProduction: sql<number>`count(*) filter (
+        where ${vPoItemStatus.status} = 'Open'
+          and ${vPoItemStatus.pendingQty} > 0
+          and ${stage.isProcess}
+      )::int`,
+      notStarted: sql<number>`count(*) filter (
+        where ${vPoItemStatus.status} = 'Open'
+          and ${vPoItemStatus.pendingQty} > 0
+          and coalesce(${stage.isProcess}, false) = false
+      )::int`,
+      total: sql<number>`count(*)::int`,
+    })
+    .from(vPoItemStatus)
+    .leftJoin(stage, eq(stage.code, vPoItemStatus.currentStage));
+
+  return {
+    delivered: row?.delivered ?? 0,
+    inProduction: row?.inProduction ?? 0,
+    notStarted: row?.notStarted ?? 0,
+    cancelled: row?.cancelled ?? 0,
+    total: row?.total ?? 0,
+  };
+}
+
+export type OutputMonth = {
+  /** First of the month, IST. */
+  month: string;
+  label: string;
+  qty: number;
+  challans: number;
+};
+
+/** How many months of output the chart shows. */
+export const OUTPUT_MONTHS = 6;
+
+/**
+ * What actually left the building, by month.
+ *
+ * ACTUALS ONLY, AND NO TARGET LINE. The screen this was modelled on draws a
+ * target above its bars; this factory has no target recorded anywhere, and a
+ * line drawn from an invented number would be the one thing on the dashboard
+ * that is not a fact. If targets are ever typed in, the line belongs here.
+ *
+ * Months with nothing dispatched are returned as zero rather than skipped —
+ * a gap in a bar chart reads as "no data", and "nothing went out in August"
+ * is a different and more interesting statement.
+ *
+ * Draft challans are excluded, the same rule `todaysDispatch` uses: a challan
+ * that has not been issued has not dispatched anything.
+ */
+export async function monthlyOutput(runner: Runner = db): Promise<OutputMonth[]> {
+  const rows = await runner.execute<{
+    month: string;
+    label: string;
+    qty: number;
+    challans: number;
+  }>(sql`
+    with months as (
+      select generate_series(
+        date_trunc('month', today_ist()) - interval '${sql.raw(String(OUTPUT_MONTHS - 1))} months',
+        date_trunc('month', today_ist()),
+        interval '1 month'
+      )::date as m
+    )
+    select to_char(months.m, 'YYYY-MM-DD')            as month,
+           to_char(months.m, 'Mon')                   as label,
+           coalesce(sum(dl.qty), 0)::int              as qty,
+           count(distinct d.id)::int                  as challans
+    from months
+    left join dispatch d
+      on d.deleted_at is null
+     and d.status = 'Dispatched'
+     and date_trunc('month', d.dispatch_date) = months.m
+    left join dispatch_line dl
+      on dl.dispatch_id = d.id and dl.deleted_at is null
+    group by months.m
+    order by months.m
+  `);
+
+  return rows.rows;
+}
+
+export type ConsumptionLine = {
+  category: string;
+  qty: number;
+  /** The unit(s) that quantity is counted in — "Sheet", or "Kg, Ltr". */
+  units: string;
+};
+
+/** The window the consumption panel reads. Matches `material_adc_window_days`. */
+export const CONSUMPTION_DAYS = 90;
+
+/**
+ * What the store issued, by category, over the window.
+ *
+ * ADJUSTMENTS ARE NOT CONSUMPTION, which is the same call `v_material_stock`
+ * makes for average daily consumption: a count correction says nothing about
+ * how fast a thing gets used, and letting one in would make a stock-take look
+ * like a busy month.
+ *
+ * NO PERCENTAGE, AND THAT IS THE POINT. The screen this panel was modelled on
+ * shows "Paper 54.2%", which can only be arrived at by adding sheets to kilos
+ * to litres and dividing. Done honestly here the number is 99.6% paper — not
+ * because paper is most of the spend but because a sheet is a small thing and
+ * there are a great many of them. So the panel returns each category in its
+ * OWN units and the bars are scaled against the largest, which compares sizes
+ * without claiming they are shares of one total.
+ */
+export async function materialConsumption(runner: Runner = db): Promise<ConsumptionLine[]> {
+  const rows = await runner.execute<{ category: string; qty: number; units: string }>(sql`
+    select coalesce(mc.name, 'Uncategorised')          as category,
+           sum(mi.qty)::float8                         as qty,
+           string_agg(distinct m.unit::text, ', ')     as units
+    from material_issue mi
+    join material_batch b on b.id = mi.batch_id and b.deleted_at is null
+    join material m       on m.id = b.material_id and m.deleted_at is null
+    left join material_category mc on mc.id = m.category_id
+    where mi.deleted_at is null
+      and mi.issued_on >= today_ist() - make_interval(days => ${CONSUMPTION_DAYS})
+    group by 1
+    order by 2 desc
+  `);
+
+  return rows.rows.map((r) => ({
+    category: r.category,
+    qty: Number(r.qty),
+    units: r.units,
+  }));
+}
+
+export type ActiveOrder = {
+  poItemId: string;
+  itemCode: string;
+  itemName: string;
+  clientName: string;
+  orderedQty: number;
+  pendingQty: number;
+  stageName: string | null;
+  stageColour: string | null;
+  committedDate: string | null;
+  isOverdue: boolean;
+  isAtRisk: boolean;
+};
+
+/** How many rows the active-orders panel shows before sending you to the tracker. */
+const ACTIVE_LIMIT = 6;
+
+/**
+ * The open items worth looking at first.
+ *
+ * ORDERED BY URGENCY, NOT BY DATE ENTERED. Overdue first, then at risk, then
+ * by how soon it is committed — the same priority the Item Tracker sorts by,
+ * because a panel that disagreed with the screen it links to would send
+ * people to the wrong six rows.
+ *
+ * Items with no committed date (F8 historicals) sort last and are never
+ * called late, which is the rule everywhere else in the system.
+ */
+export async function activeOrders(runner: Runner = db): Promise<ActiveOrder[]> {
+  return runner
+    .select({
+      poItemId: vPoItemStatus.poItemId,
+      itemCode: vPoItemStatus.itemCode,
+      itemName: vPoItemStatus.itemName,
+      clientName: vPoItemStatus.clientName,
+      orderedQty: vPoItemStatus.orderedQty,
+      pendingQty: vPoItemStatus.pendingQty,
+      stageName: vPoItemStatus.currentStageName,
+      stageColour: vPoItemStatus.currentStageColour,
+      committedDate: vPoItemStatus.committedDate,
+      isOverdue: vPoItemStatus.isOverdue,
+      isAtRisk: vPoItemStatus.isAtRisk,
+    })
+    .from(vPoItemStatus)
+    .where(and(eq(vPoItemStatus.status, "Open"), gt(vPoItemStatus.pendingQty, 0)))
+    .orderBy(
+      desc(vPoItemStatus.isOverdue),
+      desc(vPoItemStatus.isAtRisk),
+      sql`${vPoItemStatus.committedDate} asc nulls last`,
+    )
+    .limit(ACTIVE_LIMIT);
+}

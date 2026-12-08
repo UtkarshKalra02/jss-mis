@@ -1,16 +1,21 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { requireActiveUser } from "@/auth/guard";
 import { allowedResources } from "@/auth/roles";
-import { Wordmark } from "@/components/brand/logo";
 import { ActionToast } from "@/components/shell/action-toast";
-import { SidebarNav } from "@/components/shell/sidebar-nav";
+import { Sidebar } from "@/components/shell/sidebar";
+import { SIDEBAR_COOKIE } from "@/components/shell/sidebar-cookie";
 import { TopBar } from "@/components/shell/top-bar";
 
 /**
- * The application shell: fixed left sidebar, top bar, content area capped at
- * 1400px (section 7).
+ * The application shell: one collapsible sidebar, a top bar, and content
+ * capped at 1400px (section 7).
+ *
+ * THE COLLAPSED STATE IS READ HERE, FROM A COOKIE, so the sidebar renders at
+ * the right width on the server. Reading it in the browser instead would
+ * paint a full-width sidebar and then snap it shut, on every navigation.
  *
  * The nav is computed here, on the server, from the role matrix — the browser
  * never receives entries the user is not allowed to reach. That said, hiding a
@@ -33,20 +38,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (user.mustChangePassword) redirect("/change-password");
 
   const allowed = allowedResources(user.role);
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
 
   return (
     <div className="flex min-h-full">
-      <aside className="bg-muted/25 hidden w-56 shrink-0 flex-col border-r md:flex">
-        <div className="flex h-14 items-center border-b px-4">
-          <Wordmark size={22} />
-        </div>
-        <div className="flex-1 overflow-y-auto px-2">
-          <SidebarNav allowed={allowed} />
-        </div>
-        <div className="text-muted-foreground/60 border-t px-4 py-2.5 text-[11px]">
-          The Print Zone
-        </div>
-      </aside>
+      <Sidebar allowed={allowed} defaultCollapsed={collapsed} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar

@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -17,6 +17,29 @@ import { cn } from "@/lib/utils";
 export type Trend = { direction: "up" | "down" | "flat"; label: string };
 
 /**
+ * The four accents, and no fifth.
+ *
+ * Written out in full because Tailwind reads the source for class names and
+ * cannot see a string built at runtime. They are the system's own semantic
+ * tokens (globals.css), not a palette borrowed from a screenshot — the same
+ * green that means on-time in a stage pill means on-time here.
+ */
+type Accent = "primary" | "on-time" | "at-risk" | "overdue" | "muted";
+
+const ACCENTS: Record<Accent, string> = {
+  primary: "bg-primary/10 text-primary",
+  "on-time": "bg-on-time-bg text-on-time",
+  "at-risk": "bg-at-risk-bg text-at-risk",
+  overdue: "bg-overdue-bg text-overdue",
+  muted: "bg-muted text-muted-foreground",
+};
+
+/** A tile that states its tone gets the matching accent unless told otherwise. */
+function toneAccent(tone: "neutral" | "overdue" | "at-risk" | "on-time"): Accent {
+  return tone === "neutral" ? "primary" : tone;
+}
+
+/**
  * A dashboard tile.
  *
  * `pending` is the honest empty state: the metric exists in the design but the
@@ -28,6 +51,13 @@ export type Trend = { direction: "up" | "down" | "flat"; label: string };
  * most of these, so the whole card is the target rather than a small "view"
  * link in a corner — a number somebody is already looking at is the thing they
  * will click.
+ *
+ * `icon` and `accent` are the P12 redesign, and they are decoration with one
+ * rule: the ACCENT IS THE TONE, not a colour somebody liked. A tile whose
+ * number turns red when it is bad gets a red icon; a neutral count gets the
+ * house indigo. Letting the two disagree would teach people that colour on
+ * this screen means nothing, which would cost us the one place it does mean
+ * something — overdue.
  *
  * `sub` takes a node rather than a string so a tile can carry a second,
  * differently-coloured fact underneath its number ("2 overdue" in red beneath a
@@ -43,6 +73,8 @@ export function MetricCard({
   pendingPhase,
   href,
   trend,
+  icon: Icon,
+  accent,
   className,
 }: {
   label: string;
@@ -53,9 +85,15 @@ export function MetricCard({
   pendingPhase?: number;
   href?: string;
   trend?: Trend | null;
+  icon?: LucideIcon;
+  accent?: Accent;
   className?: string;
 }) {
   const pending = pendingPhase !== undefined;
+
+  /* A pending tile's icon is greyed with everything else on it: colour would
+     promise a live number. */
+  const accentClass = pending ? ACCENTS.muted : ACCENTS[accent ?? toneAccent(tone)];
 
   const toneClass = {
     neutral: "text-foreground",
@@ -80,8 +118,8 @@ export function MetricCard({
     flat: "text-muted-foreground",
   }[trend?.direction ?? "flat"];
 
-  const body = (
-    <>
+  const text = (
+    <div className="min-w-0 flex-1">
       <p className="text-muted-foreground text-[12px] font-medium">{label}</p>
 
       <div className="mt-1.5 flex items-baseline gap-2">
@@ -106,7 +144,24 @@ export function MetricCard({
       <p className="text-muted-foreground/70 mt-1 text-[11px]">
         {pending ? `Arrives in Phase ${pendingPhase}` : sub}
       </p>
-    </>
+    </div>
+  );
+
+  const body = Icon ? (
+    <div className="flex items-start gap-3">
+      <span
+        className={cn(
+          "grid shrink-0 place-items-center rounded-lg",
+          size === "large" ? "size-11" : "size-9",
+          accentClass,
+        )}
+      >
+        <Icon className={size === "large" ? "size-5.5" : "size-[18px]"} strokeWidth={2} />
+      </span>
+      {text}
+    </div>
+  ) : (
+    text
   );
 
   const box = cn("rounded-lg border px-4 py-3.5", className);

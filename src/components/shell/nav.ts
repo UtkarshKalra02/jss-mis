@@ -6,6 +6,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   ClipboardList,
+  Factory,
   FileSpreadsheet,
   FileText,
   Layers,
@@ -49,15 +50,30 @@ export type NavItem = {
   phase: 1 | 2 | 3 | 4 | 5 | 6;
 };
 
+/**
+ * A group carries a key and an icon as well as its heading (P12).
+ *
+ * The `key` is stable where the heading is not — one group has no heading at
+ * all, and a label is a thing somebody renames. The `icon` marks the heading
+ * when the sidebar is open and stands in for it when the sidebar is
+ * collapsed, where there is no room for the word "Accountability".
+ *
+ * The grouping itself is untouched. Every screen is in the group it has
+ * always been in.
+ */
 export type NavGroup = {
+  key: string;
   /** Null renders without a heading — used for the single top item. */
   heading: string | null;
+  icon: LucideIcon;
   items: NavItem[];
 };
 
 export const NAV: NavGroup[] = [
   {
+    key: "dashboard",
     heading: null,
+    icon: LayoutDashboard,
     items: [
       {
         resource: "dashboard",
@@ -69,7 +85,9 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    key: "orders",
     heading: "Orders",
+    icon: ClipboardList,
     items: [
       {
         resource: "enquiry",
@@ -135,7 +153,9 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    key: "production",
     heading: "Production",
+    icon: Factory,
     items: [
       {
         resource: "job_planning",
@@ -185,7 +205,9 @@ export const NAV: NavGroup[] = [
      * Both entries carry `material`, so the role matrix decides them together
      * and there is no second permission to keep in step.
      */
+    key: "store",
     heading: "Store",
+    icon: Warehouse,
     items: [
       { resource: "material", label: "Paper", href: "/paper", icon: Layers, phase: 1 },
       { resource: "material", label: "Materials", href: "/materials", icon: Warehouse, phase: 1 },
@@ -205,7 +227,9 @@ export const NAV: NavGroup[] = [
      * resource and five do not, so for most of the company this heading shows
      * nothing at all.
      */
+    key: "accounts",
     heading: "Accounts",
+    icon: Wallet,
     items: [
       {
         resource: "petty_cash",
@@ -227,7 +251,9 @@ export const NAV: NavGroup[] = [
      * and `phase` here means "when does this screen exist", not "which spec
      * phase owns it".
      */
+    key: "accountability",
     heading: "Accountability",
+    icon: ClipboardCheck,
     items: [
       {
         resource: "delegation",
@@ -246,13 +272,17 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    key: "insight",
     heading: "Insight",
+    icon: BarChart3,
     items: [
       { resource: "reports", label: "Reports", href: "/reports", icon: BarChart3, phase: 6 },
     ],
   },
   {
+    key: "setup",
     heading: "Setup",
+    icon: Settings,
     items: [
       { resource: "client", label: "Clients", href: "/clients", icon: Building2, phase: 1 },
       { resource: "admin", label: "Admin", href: "/admin", icon: Settings, phase: 1 },
@@ -318,3 +348,16 @@ export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
   // again, and the next person wants the mechanism and its tests already here
   // rather than discovering the need the way this one was discovered.
 ]);
+
+/* -------------------------------------------------------------------------- */
+/* Reading the nav                                                            */
+/* -------------------------------------------------------------------------- */
+
+/** The groups this role may see at all, in NAV order. */
+export function visibleGroups(allowed: Resource[]): NavGroup[] {
+  const permitted = new Set(allowed);
+  return NAV.map((g) => ({ ...g, items: g.items.filter((i) => permitted.has(i.resource)) })).filter(
+    (g) => g.items.length > 0,
+  );
+}
+

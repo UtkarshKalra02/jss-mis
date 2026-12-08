@@ -1,16 +1,35 @@
+import {
+  AlarmClock,
+  CalendarClock,
+  Factory,
+  MessageSquareQuote,
+  Target,
+  Timer,
+  TrendingUp,
+  Truck,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
-import { can } from "@/auth/roles";
+import { allowedResources, can } from "@/auth/roles";
+import { ActiveOrders } from "@/components/dashboard/active-orders";
+import { ConsumptionBars } from "@/components/dashboard/consumption-bars";
+import { OrderDonut } from "@/components/dashboard/order-donut";
+import { OutputBars } from "@/components/dashboard/output-bars";
+import { QuickActions } from "@/components/dashboard/quick-actions";
 import { openEnquiryCount } from "@/modules/enquiries/queries";
 import { MetricCard, type Trend } from "@/components/shell/metric-card";
 import { todayIST } from "@/lib/dates";
 import { formatDate, formatINR, formatPercent, formatQty, formatTime } from "@/lib/format";
 import { StagePill } from "@/components/stages/stage-pill";
 import {
+  activeOrders,
   dispatchedThisMonth,
   jobOpening,
+  materialConsumption,
+  monthlyOutput,
+  orderSplit,
   OPENING_WINDOW_DAYS,
   otdSummary,
   stageMovesToday,
@@ -78,6 +97,10 @@ export default async function DashboardPage() {
     openEnquiries,
     stageMoves,
     opening,
+    split,
+    output,
+    consumption,
+    active,
   ] = await Promise.all([
     otdSummary(),
     workloadCounts(),
@@ -111,6 +134,18 @@ export default async function DashboardPage() {
           targetWorkingMinutes: 120,
           unrecorded: 0,
         }),
+
+    /*
+     * The three panels added in P12. All unconditional: each is a count of
+     * work, none of them carries a rupee, and the links inside them are
+     * permission-checked where they are rendered rather than by withholding
+     * the whole panel. A dashboard that hid the order book from the floor
+     * would be hiding the thing the floor is building.
+     */
+    orderSplit(),
+    monthlyOutput(),
+    materialConsumption(),
+    activeOrders(),
   ]);
 
   /*
@@ -155,6 +190,7 @@ export default async function DashboardPage() {
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="On-time delivery (30 days)"
+          icon={TrendingUp}
           size="large"
           className="sm:col-span-2"
           value={otd.current.percent === null ? "—" : formatPercent(otd.current.percent)}
@@ -175,6 +211,7 @@ export default async function DashboardPage() {
 
         <MetricCard
           label="Overdue items"
+          icon={AlarmClock}
           tone="overdue"
           value={formatQty(workload.overdue)}
           href={canSeeItems ? "/items?risk=overdue" : undefined}
@@ -190,6 +227,7 @@ export default async function DashboardPage() {
             first time somebody edits it. */}
         <MetricCard
           label={`At risk (next ${atRiskWindowDays} day${atRiskWindowDays === 1 ? "" : "s"})`}
+          icon={CalendarClock}
           tone="at-risk"
           value={formatQty(workload.atRisk)}
           href={canSeeItems ? "/items?risk=at-risk" : undefined}
@@ -208,6 +246,7 @@ export default async function DashboardPage() {
         {showTasks ? (
           <MetricCard
             label="My pending tasks"
+            icon={Target}
             value={String(tasks.pending)}
             href="/delegation"
             sub={
@@ -225,6 +264,7 @@ export default async function DashboardPage() {
         {showDispatchedMonth ? (
           <MetricCard
             label="Dispatched this month"
+            icon={Truck}
             value={dispatched.value === null ? "—" : formatINR(dispatched.value)}
             sub={
               dispatched.items === 0
@@ -255,6 +295,7 @@ export default async function DashboardPage() {
         {canSeeItems ? (
           <MetricCard
             label="Jobs opened on time"
+            icon={Timer}
             tone={opening.late > 0 ? "at-risk" : undefined}
             value={opening.onTimePct === null ? "—" : formatPercent(opening.onTimePct)}
             href="/items"
@@ -276,6 +317,7 @@ export default async function DashboardPage() {
             but is not on the floor. */}
         <MetricCard
           label="Items in production"
+          icon={Factory}
           value={formatQty(workload.inProduction)}
           href={canSeeItems ? "/items" : undefined}
           sub={`of ${formatQty(workload.open)} open item${workload.open === 1 ? "" : "s"}`}
@@ -297,6 +339,7 @@ export default async function DashboardPage() {
         {showEnquiries ? (
           <MetricCard
             label="Open enquiries"
+            icon={MessageSquareQuote}
             value={formatQty(openEnquiries)}
             href="/enquiries?status=Open"
             sub={
@@ -306,6 +349,22 @@ export default async function DashboardPage() {
             }
           />
         ) : null}
+      </div>
+
+      {/*
+        The three charts, added in P12 from the screen Utkarsh brought in.
+        Order book, output, store — the order's life left to right, which is
+        also the order somebody asks about it in.
+      */}
+      <div className="mt-3 grid gap-3 lg:grid-cols-3">
+        <OrderDonut split={split} canSeeItems={canSeeItems} />
+        <OutputBars months={output} />
+        <ConsumptionBars lines={consumption} />
+      </div>
+
+      <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
+        <ActiveOrders rows={active} canSeeItems={canSeeItems} />
+        <QuickActions allowed={new Set(allowedResources(user.role))} />
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">

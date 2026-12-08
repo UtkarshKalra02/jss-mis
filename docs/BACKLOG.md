@@ -920,3 +920,43 @@ differently, which is the part that makes this more than a one-line change.
 
 Worth doing before the next time somebody looks at `/api/health` to answer "did the migration
 land?", because that is exactly when a false alarm costs the most.
+
+---
+
+## Product type on a design, for a product-wise chart — NOT BUILT
+
+Raised 8 Dec 2026, from the ECERP screenshot Utkarsh brought in (decision P12). Its dashboard
+carries a "Product-wise Production" donut — Carton Box 32.5%, Labels & Stickers 21.4%,
+Corrugated Box 18.6%, Brochure 12.8%. He chose to leave it out rather than invent it.
+
+**Nothing in this system records what KIND of thing a job is.** `design` has `print_type` and
+`paper_type`, both free text and both empty on the dev branch; `po_item.item_name` is a sentence
+somebody typed ("Mono Carton — 250ml"), not a category. So the chart cannot be built from what
+is stored, and parsing the name for the word "carton" would be a guess rendered as a statistic.
+
+What it needs, if it is ever wanted:
+
+- a `product_type` enum or reference table — Carton Box, Mono Carton, Label, Corrugated Box,
+  Folding Carton, Brochure, Catalogue, Other — with a migration and its down file;
+- the field on the design form, required for new designs;
+- **somebody going through every existing design and setting it.** This is the real cost. A
+  donut computed over a half-filled column would put most of the business in "Other" and read as
+  a statement about the product mix rather than about data entry.
+
+Worth doing when somebody actually wants to know the mix — a sales question, not a production
+one. Until then the dashboard's three charts are order book, output and store consumption.
+
+---
+
+## A target for monthly output — NOT BUILT
+
+Raised 8 Dec 2026 with the above. ECERP's output chart draws a target line above its bars;
+nothing in this system records a target for anything, so `OutputBars` shows actuals only (P12).
+
+If it is wanted, the smallest honest version is **one monthly target per financial year, typed on
+the Admin screen** and stored in `app_setting` beside the other numbers that live there. Then the
+line means "what Utkarsh typed in April", which is a real thing, and the chart can say so.
+
+What it must NOT be is a figure derived from last year's average and presented as a target. That
+is the same class of invention as the 96.8% in the screenshot: believable, unattributable, and
+indistinguishable from a decision somebody made.
