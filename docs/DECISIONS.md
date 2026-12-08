@@ -6759,3 +6759,62 @@ where it is needed, because receiving is how it stops being zero.
 
 `listStock` defaults to every row, so `/materials` and every other caller behave as before. The
 issue, adjust and design pickers pass no scope and are unchanged.
+
+---
+
+## P11 — a probe that asks the data cannot answer about the schema
+
+8 Dec 2026. Fixing the backlog item recorded two days earlier, found while confirming migration
+0056 had reached production.
+
+`checkSchema()` decided every expectation the same way: run the query, met if at least one row
+came back. Right for the catalogue queries most of the list is written as, and wrong for three of
+them. `select "quoted_qty" from costing_sheet limit 1` conflates two answers that have nothing to
+do with each other — **the column is not there**, which throws, and that is the case the list
+exists to catch; and **the table has no rows yet**, which succeeds and returns nothing, and says
+nothing at all about the schema.
+
+So on any database with no costings, `/api/health` answered `upToDate: false` and named three
+migrations with a hint to run `npm run db:migrate` — against a database that was already fully
+migrated. The same class of fault as the stale list the comment at the top of
+`SCHEMA_EXPECTATIONS` was written about, inverted: not a confident all-clear on a database that is
+behind, but a confident alarm on one that is fine. It was not firing on production only because
+the audited draft happens to sit on `costing_sheet`; it was firing on the dev branch the whole
+time, and a fresh database is the first place anybody would meet it.
+
+**The fix is to stop asking the data.** Those three probes are now
+`select "col" from costing_sheet where false` and carry `expect: "selectable"`, a third value
+beside `present` and `absent`. Postgres resolves column names before it executes anything, so a
+missing column still throws while a present one returns zero rows and no opinion — the probe tests
+exactly what the deployed code does, a real select of real quoted identifiers, and needs no data
+to exist. `checkSchema` reads a `selectable` expectation as met by having got that far, and
+deliberately does not look at the row count.
+
+The two expectations that genuinely mean "there is at least one row of this" — the costing rate
+settings, the BINDING option, the three finishing stages — keep `present`, which now says what it
+means rather than being the one reading available.
+
+**The list moved out of the route, to `src/db/schema-expectations.ts`.** Not tidying: a Next.js
+route file cannot export anything a test can reach, and a list that has now been wrong twice in
+two opposite directions has to be testable. `checkSchema` also takes an optional runner, which is
+the seam the tests use.
+
+`tests/health-schema.test.ts` proves four things, and four of its five tests fail against the code
+as it stood this morning:
+
+- `checkSchema()` returns nothing against the dev branch, which is fully migrated and has no
+  costing rows. That is the false alarm itself, as a test.
+- Against an empty `costing_sheet` — created in a scratch schema and put in front of the real one
+  with `set local search_path`, inside the usual rolled-back transaction — nothing is reported.
+- Against one built without `quoted_qty`, **exactly** `0056_costing_quoted_qty` is reported. A
+  data-independent check that had quietly stopped checking would pass the test above and fail this
+  one.
+- No probe in the list uses `limit 1`, so the shape that caused this cannot come back unnoticed.
+
+Each probe runs in its own savepoint in the tests, because one transaction does not behave like
+the pool: in production a probe that throws is local to its connection, while inside a transaction
+the first error aborts everything after it and one missing column would read as thirty-six.
+
+What this does **not** fix is the failure the header comment warns about — a list that stops being
+extended. No test can catch that; only the habit. The first test above at least proves every entry
+currently in it is satisfiable by a database that is migrated.

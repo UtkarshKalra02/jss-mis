@@ -420,6 +420,15 @@ the site works. The screens that break are the ones that `select()` whole rows
 or name the new column; a query listing only old columns keeps working, so the
 feature can look half-alive.
 
+The list is `SCHEMA_EXPECTATIONS` in `src/db/schema-expectations.ts` (it lived in the
+route until 8 Dec 2026, decision P11), and a new entry has one rule: **ask the
+catalogue, not the data.** `information_schema`, `pg_proc`, `pg_trigger` and
+`pg_enum` are safe. If a probe has to touch a real table, write it as
+`select "col" from tbl where false` with `expect: "selectable"` — a bare
+`select … limit 1` returns zero rows on an empty table and makes a fully
+migrated database report itself behind, which is what three of the costing
+probes did until P11.
+
 To see how far behind production is, compare the timestamps in its
 `drizzle.__drizzle_migrations` table against the `when` values in
 `drizzle/meta/_journal.json` — same numbers, milliseconds since the epoch. Then

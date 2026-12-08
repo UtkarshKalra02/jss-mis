@@ -880,9 +880,9 @@ costing would have passed it (25 × 30 into 25 × 15 is exactly 2).
 rates sit from the standard. When somebody has, that constant is the one place to change — and the
 threshold is the only thing standing between a doubled rate and a quotation.
 
-## The health endpoint's schema check reads an empty table as a missing column
+## ~~The health endpoint's schema check reads an empty table as a missing column~~ — FIXED
 
-Noticed 6 Dec 2026, while confirming migration 0056 had reached production.
+Noticed 6 Dec 2026, while confirming migration 0056 had reached production. **Fixed 8 Dec 2026; see decision P11 in [`DECISIONS.md`](DECISIONS.md).**
 
 `checkSchema()` in `src/app/api/health/route.ts` decides an expectation is met by
 `result.rows.length > 0`. For a `select "some_column" from some_table limit 1` that conflates
