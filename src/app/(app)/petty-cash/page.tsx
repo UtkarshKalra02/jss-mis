@@ -222,8 +222,15 @@ export default async function PettyCashPage({
       {/* ------------------------------------------------------------------ */}
       {sheet.voided.length > 0 ? (
         <section className="mt-6">
+          {/*
+            NOT "voided on this day". `entriesOn` selects by entry_date, so
+            this is every entry DATED this day that is currently voided —
+            whenever the voiding happened. An entry written on the 12th and
+            voided on the 15th belongs to the 12th's sheet, because that is
+            the day whose arithmetic it changes.
+          */}
           <h2 className="text-muted-foreground text-sm font-medium">
-            Voided on this day ({sheet.voided.length})
+            Voided entries dated this day ({sheet.voided.length})
           </h2>
           <p className="text-muted-foreground mt-1 text-[12px]">
             Out of the balance, still on the record. Nothing is ever deleted.
@@ -264,12 +271,17 @@ export default async function PettyCashPage({
       {/* a fixed list — and In as the handovers it actually was.              */}
       {/* ------------------------------------------------------------------ */}
       <section className="mt-8">
+        {/*
+          "so far" is a claim about a month still running. Said over a finished
+          month it quietly suggests more is coming, which is the opposite of
+          what a closed month's figures are for.
+        */}
         <h2 className="text-sm font-medium">
           {new Date(`${monthStart}T00:00:00`).toLocaleDateString("en-IN", {
             month: "long",
             year: "numeric",
-          })}{" "}
-          so far
+          })}
+          {monthStart === `${today.slice(0, 7)}-01` ? " so far" : ""}
         </h2>
 
         <div className="mt-3 grid gap-x-10 gap-y-6 sm:grid-cols-2">

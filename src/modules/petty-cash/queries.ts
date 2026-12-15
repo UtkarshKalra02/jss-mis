@@ -237,14 +237,14 @@ export async function monthTopUps(
 
 export type DayRow = typeof vPettyCashDay.$inferSelect;
 
-/** The last `limit` days that had movement, newest first. */
-export async function recentDays(limit = 30): Promise<DayRow[]> {
-  return db
-    .select()
-    .from(vPettyCashDay)
-    .orderBy(desc(vPettyCashDay.entryDate))
-    .limit(limit);
-}
+/*
+ * `recentDays()` LIVED HERE AND NOTHING EVER CALLED IT. It read
+ * v_petty_cash_day for a history list that was never built — the screen shows
+ * one day at a time and moves with the arrows. Removed 15 Dec 2026 rather than
+ * left as a function that looks like the obvious way to list days and has
+ * never once been run against real data. The view it read is still there and
+ * still tested; bring the function back with the screen that needs it.
+ */
 
 /** Does this entry exist, and is it currently voided? For the void/un-void actions. */
 export async function entryState(id: string): Promise<{ exists: boolean; voided: boolean }> {

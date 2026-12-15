@@ -14,7 +14,12 @@ import {
 import { client, pettyCash } from "@/db/schema";
 import { addDaysISO, todayIST } from "@/lib/dates";
 import { monthTopUps } from "@/modules/petty-cash/queries";
-import { addEntrySchema, parseAddEntry, MAX_ENTRY_AMOUNT } from "@/modules/petty-cash/validation";
+import {
+  addEntrySchema,
+  LARGE_ENTRY_AMOUNT,
+  MAX_ENTRY_AMOUNT,
+  parseAddEntry,
+} from "@/modules/petty-cash/validation";
 
 import { expectFailure, inRollback, uniq } from "./helpers";
 
@@ -615,6 +620,14 @@ describe("addEntrySchema", () => {
     if (r.success) expect(r.data.amount).toBe("1250.50");
   });
 
+  // Copying a figure off a bill brings the sign with it, and refusing that
+  // taught nobody anything — it just read as the form rejecting a real number.
+  it("accepts an amount typed with a rupee sign", () => {
+    const r = addEntrySchema.safeParse({ ...base, amount: "₹1,500" });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.amount).toBe("1500");
+  });
+
   it.each([
     ["three decimal places", "10.999"],
     ["a minus sign", "-10"],
@@ -624,10 +637,34 @@ describe("addEntrySchema", () => {
     expect(addEntrySchema.safeParse({ ...base, amount }).success).toBe(false);
   });
 
-  it("refuses an amount over the cap, because that is a typo not a payment", () => {
+  /*
+   * CC11. The cap used to be one lakh and it refused real work: a float
+   * handover and a large loading bill both clear it, and because a refused
+   * entry never reaches the tin, the screen read as the balance ignoring the
+   * person. These four pin the shape that replaced it — ask above LARGE,
+   * refuse only at the absurd end — so the wall cannot quietly come back.
+   */
+  it("takes a two-lakh top-up, which the one-lakh cap used to refuse", () => {
+    const r = addEntrySchema.safeParse({ ...base, amount: "200000" });
+    expect(r.success).toBe(true);
+  });
+
+  it("takes an entry at the large-entry threshold without comment", () => {
+    expect(addEntrySchema.safeParse({ ...base, amount: String(LARGE_ENTRY_AMOUNT) }).success).toBe(
+      true,
+    );
+  });
+
+  it("still refuses an amount past the absolute ceiling", () => {
     const r = addEntrySchema.safeParse({ ...base, amount: String(MAX_ENTRY_AMOUNT + 1) });
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues[0]!.message).toContain("Busy");
+  });
+
+  it("keeps the ask well below the refusal, or the confirm is unreachable", () => {
+    // If these ever cross, every large entry is refused outright again and the
+    // confirm dialog becomes dead code.
+    expect(LARGE_ENTRY_AMOUNT).toBeLessThan(MAX_ENTRY_AMOUNT);
   });
 
   it("requires a head on the way out", () => {

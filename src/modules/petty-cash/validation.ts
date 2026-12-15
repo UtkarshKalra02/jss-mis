@@ -41,32 +41,63 @@ function absentOrBlank<T extends z.ZodType>(inner: T) {
 }
 
 /**
- * The biggest single entry the tin will take: one lakh.
+ * How large an entry may be — WARN, DON'T BLOCK (CC11).
  *
- * Not a limit on what the factory may spend — a limit on what a TYPO can do.
- * Petty cash is tea, autos and loading; an entry two orders of magnitude out is
- * a stray keypress, and it would sit in the balance looking authoritative. A
- * genuine large payment is not petty cash and belongs in Busy.
+ * THE ONE LAKH CAP WAS WRONG AND IT BLOCKED REAL WORK. Until 15 Dec 2026 this
+ * file refused anything over ₹1,00,000 outright, on the reasoning that "a
+ * genuine large payment is not petty cash and belongs in Busy". The figure was
+ * invented here, never measured against what the tin actually sees, and the
+ * factory does hand over floats and pay loading bills above it. Utkarsh, 15 Dec
+ * 2026: "Can't enter cash more than 1L, and it is showing some money in tin but
+ * not getting subtracted or added." The second half is the first half: the
+ * entry was refused, so the balance never moved, and from the screen that looks
+ * like the tin ignoring you rather than like a rule.
+ *
+ * A refusal is the wrong shape for this. It is the same question the overdrawn
+ * tin already answered in migration 0052 — and `client.credit_limit` before it
+ * — and both chose to SAY something rather than to stop the person: the system
+ * does not know enough about the factory's day to be the one that says no.
+ *
+ * So there are two numbers now and they do different jobs:
+ *
+ *   LARGE  a figure worth a second look. Above it the form asks "is that
+ *          right?" and takes yes for an answer. It catches the stray keypress,
+ *          which is all the old cap was ever really for.
+ *
+ *   MAX    an absolute ceiling, far above anything a tin does, to stop a
+ *          genuinely nonsensical figure reaching a numeric(14,2) column.
+ *
+ * BOTH NUMBERS ARE UNVERIFIED. They are my estimates of what a packaging
+ * factory's tin sees, not measurements, and they are in one place so they are
+ * cheap to change when somebody knows better.
  */
-export const MAX_ENTRY_AMOUNT = 100_000;
+export const LARGE_ENTRY_AMOUNT = 25_000;
+export const MAX_ENTRY_AMOUNT = 1_000_000;
 
 /**
- * Rupees as typed by a person: "350", "1,250.50", " 90 ".
+ * Rupees as typed by a person: "350", "1,250.50", " 90 ", "₹1,500".
  *
- * Commas and spaces are stripped because people type them and refusing them
- * teaches nothing. Everything else is refused rather than guessed — two decimal
+ * Commas, spaces and a leading ₹ are stripped because people type them —
+ * copying a figure off a bill brings the sign with it — and refusing them
+ * teaches nothing. Everything else is refused rather than guessed: two decimal
  * places at most, because paise are what the column holds and a third digit is
  * a figure somebody will later swear they did not enter.
+ *
+ * `AMOUNT_NOISE` is exported so the form can read what was typed exactly the
+ * way the server will. The two were separately written until CC11 and could
+ * have drifted into disagreeing about whether a figure was large.
  */
+export const AMOUNT_NOISE = /[,\s₹]/g;
+
 const amount = z.preprocess(
-  (v) => (typeof v === "string" ? v.replace(/[,\s]/g, "") : v),
+  (v) => (typeof v === "string" ? v.replace(AMOUNT_NOISE, "") : v),
   z
     .string()
     .regex(/^\d+(\.\d{1,2})?$/, "Enter an amount in rupees, like 350 or 1250.50.")
     .refine((s) => Number(s) > 0, "An amount of zero is not a cash movement.")
     .refine(
       (s) => Number(s) <= MAX_ENTRY_AMOUNT,
-      `Petty cash entries are capped at ₹${MAX_ENTRY_AMOUNT.toLocaleString("en-IN")}. Anything larger belongs in Busy.`,
+      `₹${MAX_ENTRY_AMOUNT.toLocaleString("en-IN")} is the most a single petty cash entry can be. Check the figure — if it is really that large, it is not tin money and belongs in Busy.`,
     ),
 );
 

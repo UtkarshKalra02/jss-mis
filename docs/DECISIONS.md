@@ -7173,3 +7173,76 @@ people actually want. A dialog that only says "Are you sure?" trains people to c
 **Reinstate is not confirmed.** It is the undo for Retire, and asking twice to undo something is
 noise. Retire is confirmed because it changes what the PO capture screen offers, which is a change
 somebody else notices before the person who made it does.
+
+---
+
+## CC11 — the tin stops refusing real money
+
+**15 Dec 2026.** Utkarsh: *"Can't enter cash more than 1L, and it is showing some money in tin
+but not getting subtracted or added."*
+
+Those are one fault, not two. `MAX_ENTRY_AMOUNT = 100_000` in the validation module refused any
+entry over a lakh. A refused entry never reaches the table, so the balance never moved — and from
+the screen that reads as the tin ignoring you, not as a rule being applied. The second sentence is
+what the first sentence looks like from the outside.
+
+### The figure was invented here and never measured
+
+CC's own note called it "not a limit on what the factory may spend — a limit on what a TYPO can
+do". That reasoning is sound; the number was a guess, written by me, against no observation of
+what the tin actually sees. A float handed over by Amit Sir and a large loading bill both clear a
+lakh. Checked before changing anything: nothing below the form objects — the column is
+`numeric(14,2)`, the only CHECK is `amount > 0`, and a ₹2,00,000 top-up inserted straight into the
+table moved the closing balance to ₹2,02,370 exactly as it should.
+
+### Warn, never block — which this module had already decided twice
+
+Migration 0052 refuses to block an overdrawn tin and shows it in red instead, on the grounds that
+the system does not know enough about the factory's day to be the thing that says no.
+`client.credit_limit` made the same call before it. A hard cap on the amount was the one place
+this module did the opposite, and it was the one place a person hit a wall.
+
+So there are two numbers now, doing different jobs:
+
+- **`LARGE_ENTRY_AMOUNT` (₹25,000)** — above this the form asks "is that right?", names the
+  figure, and takes yes for an answer. This catches the stray keypress, which is all the old cap
+  was ever really for.
+- **`MAX_ENTRY_AMOUNT` (₹10,00,000)** — an absolute ceiling far above anything a tin does, so a
+  genuinely nonsensical figure still cannot reach the column.
+
+**BOTH ARE UNVERIFIED** and labelled as such in the source. They are my estimate of what a
+packaging factory's tin sees, not a measurement, and they sit together in one file so they are
+cheap to correct when somebody knows better. A test pins `LARGE < MAX`, because if they ever cross
+every large entry is refused outright again and the confirm dialog becomes dead code.
+
+### The amount is now the one controlled field
+
+The form has to know what was typed to decide whether to ask about it. It also has to keep it:
+React empties an uncontrolled form once the action returns, success **or** failure, so the figure
+somebody is being asked to check would have vanished as they were asked. On a refusal it is kept
+deliberately; on success it is cleared by an effect, because otherwise the one controlled field
+would be the only thing left on screen — the previous entry's amount sitting in an otherwise blank
+form, one keypress from being banked twice.
+
+### Three smaller things found in the same read
+
+- **A ₹ sign in the amount was refused.** Commas and spaces were stripped and the rupee sign was
+  not, so a figure copied off a bill failed with a message about commas. The strip pattern is now
+  exported as `AMOUNT_NOISE` and the form reads what was typed through the same regex the server
+  does, so the two cannot drift into disagreeing about whether an entry is large.
+- **"Voided on this day" was not what that list showed.** `entriesOn` selects by `entry_date`, so
+  it is every entry *dated* that day which is currently voided, whenever the voiding happened. Now
+  headed "Voided entries dated this day".
+- **The month block said "so far" over finished months.** Said of a closed month that quietly
+  suggests more is coming. Now only on the month in progress.
+
+And `recentDays()` was removed: exported, never called, never run against real data.
+
+### What was checked and found correct
+
+Worth recording, because the report was about the balance and the balance is not where the fault
+was. Four days of movements were driven through the real query layer on the dev branch: the days
+chained correctly, voiding a ₹1,200 entry moved every later closing balance by exactly ₹1,200,
+restoring put it back, and the month's by-head total and top-up list both followed. Nine realistic
+form shapes parsed exactly as designed. **The arithmetic was never wrong.** A cap was stopping the
+entries from being made.
