@@ -7204,16 +7204,51 @@ this module did the opposite, and it was the one place a person hit a wall.
 
 So there are two numbers now, doing different jobs:
 
-- **`LARGE_ENTRY_AMOUNT` (₹25,000)** — above this the form asks "is that right?", names the
+- **`LARGE_ENTRY_AMOUNT` (₹2,50,000)** — above this the form asks "is that right?", names the
   figure, and takes yes for an answer. This catches the stray keypress, which is all the old cap
   was ever really for.
 - **`MAX_ENTRY_AMOUNT` (₹10,00,000)** — an absolute ceiling far above anything a tin does, so a
   genuinely nonsensical figure still cannot reach the column.
 
-**BOTH ARE UNVERIFIED** and labelled as such in the source. They are my estimate of what a
-packaging factory's tin sees, not a measurement, and they sit together in one file so they are
-cheap to correct when somebody knows better. A test pins `LARGE < MAX`, because if they ever cross
-every large entry is refused outright again and the confirm dialog becomes dead code.
+A test pins `LARGE < MAX`, because if they ever cross then every large entry is refused outright
+again and the confirm dialog becomes dead code.
+
+### The threshold was set twice, and the second time by looking
+
+It shipped on 15 Dec at **₹25,000, which was another guess**, and it was wrong in the same way the
+lakh had been. Reading the live tin on 18 Dec settled it: 65 entries, and **salary runs through
+petty cash** — ₹40,000 on the 14th, ₹2,00,000 on the 12th — against a day-to-day of ₹120 nasta and
+₹200 diesel. At ₹25,000 the dialog would have fired on every salary top-up, and a dialog that
+appears during ordinary work is one people learn to click through without reading, which is how
+the real one gets missed. Utkarsh chose ₹2,50,000 from those figures: just above the largest
+handover the tin has actually seen.
+
+**`MAX` is still unverified** and says so in the source — an order-of-magnitude guard, not an
+observation.
+
+**CC's claim that "a genuine large payment is not petty cash and belongs in Busy" is not how the
+factory works.** That was my assumption, written into section CC and never checked, and the tin
+does not share it. Salary moves through it routinely.
+
+### The cap did not just block work — it bent the record
+
+Found on production, 18 Dec, and left alone deliberately. Two entries dated 12 Dec:
+
+```
+In  ₹1,00,000  "For Salary 2 Lac-1"
+In  ₹1,00,000  "For Salary 2 Lac-2"
+```
+
+One ₹2,00,000 handover, split into two rows of exactly the cap value, named `-1` and `-2` by
+whoever typed them so the pair could be read back as one. The largest entry in the entire tin was
+exactly ₹1,00,000, because nothing larger could be entered.
+
+Put to Utkarsh with the options — leave it, a checklist for staff, or a correction run against
+production. **18 Dec, he chose to leave it.** The balance is already right: two halves total the
+same as one handover, and the purpose text says plainly what happened. There is no edit path by
+design (CC2), so "correcting" it would mean voiding both and re-entering, which trades a readable
+pair of rows for two struck-through rows and a third — more noise in the book, for nothing the
+arithmetic needs.
 
 ### The amount is now the one controlled field
 

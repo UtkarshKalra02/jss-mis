@@ -121,16 +121,56 @@ describe("monthly output", () => {
 });
 
 describe("store consumption", () => {
+  /*
+   * THIS TEST USED TO READ WHATEVER WAS IN THE DEV DATABASE, and on 16 Dec
+   * 2026 it started failing on its own. The panel reads a rolling
+   * CONSUMPTION_DAYS window; the newest material_issue on dev is dated
+   * 16 Sep 2026; ninety days after that is 15 Dec. So it passed on the 15th by
+   * one day and returned an empty list on the 16th, and the assertion that
+   * there is a first line to inspect failed — with nothing in the code having
+   * changed. A test whose result depends on how long ago somebody seeded the
+   * database is testing the calendar.
+   *
+   * It now issues its own stock inside the window, in a rolled-back
+   * transaction, the way the adjustment test beside it already did.
+   */
   it("reports each category in its own unit and never a percentage", async () => {
-    const lines = await materialConsumption();
-    for (const l of lines) {
-      expect(l.units).not.toBe("");
-      expect(l.qty).toBeGreaterThan(0);
-    }
-    // The shape itself is the assertion: adding sheets to kilos to get a share
-    // is the thing this panel refuses to do.
-    expect(lines[0] === undefined || "share" in lines[0]).toBe(false);
-  });
+    await inRollback(async (tx) => {
+      /*
+         A batch that actually has something left. Issuing more than a batch
+         holds is refused by the store's own trigger — correctly — so the
+         fixture asks the stock view rather than guessing a quantity.
+      */
+      const [batch] = (
+        await tx.execute<{ id: string }>(sql`
+          select s.batch_id as id
+          from v_material_batch_stock s
+          where s.qty_remaining >= 1
+          order by s.qty_remaining desc
+          limit 1
+        `)
+      ).rows;
+      if (!batch) return; // No stock on this database; nothing to prove.
+
+      await tx.execute(sql`
+        insert into material_issue (issue_no, batch_id, issued_on, qty)
+        values ('TST-ISS-SHAPE', ${batch.id}, today_ist(), 1)
+      `);
+
+      const lines = await materialConsumption(tx);
+
+      // The fixture guarantees there is something to look at, so an empty
+      // list is now a real failure rather than an aged-out database.
+      expect(lines.length).toBeGreaterThan(0);
+      for (const l of lines) {
+        expect(l.units).not.toBe("");
+        expect(l.qty).toBeGreaterThan(0);
+      }
+      // The shape itself is the assertion: adding sheets to kilos to get a
+      // share is the thing this panel refuses to do.
+      expect("share" in lines[0]!).toBe(false);
+    });
+  }, 60_000);
 
   it("does not count a stock adjustment as consumption", async () => {
     await inRollback(async (tx) => {

@@ -67,11 +67,26 @@ function absentOrBlank<T extends z.ZodType>(inner: T) {
  *   MAX    an absolute ceiling, far above anything a tin does, to stop a
  *          genuinely nonsensical figure reaching a numeric(14,2) column.
  *
- * BOTH NUMBERS ARE UNVERIFIED. They are my estimates of what a packaging
- * factory's tin sees, not measurements, and they are in one place so they are
- * cheap to change when somebody knows better.
+ * LARGE IS MEASURED, NOT GUESSED — and it is the second figure here to be set
+ * by looking rather than by estimating, because the first one was wrong.
+ * 18 Dec 2026, read off the live tin: 65 entries, and SALARY RUNS THROUGH IT.
+ * ₹40,000 on the 14th, ₹2,00,000 on the 12th. The day-to-day is ₹120 nasta and
+ * ₹200 diesel, but the large handovers are routine and they are the reason an
+ * ask set at ₹25,000 would have fired on ordinary work — and a dialog that
+ * appears during ordinary work is one people learn to click through without
+ * reading, which is how the real one gets missed.
+ *
+ * ₹2,50,000 sits just above the largest handover the tin has actually seen, so
+ * salary passes without comment and only something genuinely unusual is
+ * questioned. Utkarsh chose it from those figures on 18 Dec 2026.
+ *
+ * NOTE FOR WHOEVER READS CC NEXT: its claim that "a genuine large payment is
+ * not petty cash and belongs in Busy" is not how the factory works. That was my
+ * assumption and the tin does not share it.
+ *
+ * MAX IS STILL UNVERIFIED — an order-of-magnitude guard, not an observation.
  */
-export const LARGE_ENTRY_AMOUNT = 25_000;
+export const LARGE_ENTRY_AMOUNT = 250_000;
 export const MAX_ENTRY_AMOUNT = 1_000_000;
 
 /**

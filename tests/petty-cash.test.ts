@@ -649,6 +649,20 @@ describe("addEntrySchema", () => {
     expect(r.success).toBe(true);
   });
 
+  /*
+   * Read off the live tin on 18 Dec 2026: salary moves through petty cash,
+   * ₹40,000 one day and ₹2,00,000 another. Neither may be refused, and
+   * neither should trip the confirm dialog — an ask that fires on ordinary
+   * work is one people learn to click through without reading.
+   */
+  it.each([
+    ["a salary top-up", "40000"],
+    ["the largest handover the tin has actually seen", "200000"],
+  ])("passes %s without tripping the confirm", (_label, amount) => {
+    expect(addEntrySchema.safeParse({ ...base, amount }).success).toBe(true);
+    expect(Number(amount)).toBeLessThanOrEqual(LARGE_ENTRY_AMOUNT);
+  });
+
   it("takes an entry at the large-entry threshold without comment", () => {
     expect(addEntrySchema.safeParse({ ...base, amount: String(LARGE_ENTRY_AMOUNT) }).success).toBe(
       true,
