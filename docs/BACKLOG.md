@@ -1050,3 +1050,42 @@ right now. The measurements are kept so nobody has to take them again.
 `FormState` from the zod issue paths, and required marks derived from the schema rather than typed
 into the JSX so they cannot drift from what the server actually enforces. No business logic
 changes; roughly fifteen files.
+
+---
+
+## Opened by P17 (21 Dec 2026), not built
+
+### Dies on the sent-outside register
+
+`tool_status` carries `'With Vendor'` and has since the tooling register was built. It is a status
+with no history: it cannot say since when, to whom, or whether the die came back — the same fault
+`approval_status` had before P14 turned it into a history.
+
+Put to Utkarsh on 21 Dec 2026 whether dies should ride on the P17 register. He chose **job material
+only for now**, so this is deliberately not built rather than overlooked.
+
+If it is picked up, two things differ from job material and both matter. A die belongs to a
+*design*, not to a PO item, so it would hang off `tooling.id` rather than `po_item_id`. And the
+one-year return clock that applies to inputs **does not apply to moulds, dies, jigs and fixtures**
+— so a register that treated the two the same would raise a deadline against a die that has none.
+
+### `grn.vendor` is still free text
+
+P17 added a real `vendor` master, and the store's goods receipts do not use it. `grn.vendor` remains
+free text, so the same typos that justified the master are still accumulating on the receiving side,
+and "everything we have ever bought from Shree" is still unanswerable.
+
+Deliberately not done in 0059: it is a backfill over a table with real production rows, which needs
+its own migration, its own rehearsal and a human deciding which spellings are the same vendor.
+Bundling it into a feature migration is how a quiet destructive mistake happens.
+
+### Nobody has used the sent-outside screen
+
+The register is verified by 24 tests, a production build and a direct probe against the dev branch —
+the balance arithmetic, partial returns, voids, over-delivery, the backdated-receipt trigger and the
+duplicate-vendor guard all behave. **But no human has clicked it**, because signing in is Utkarsh's
+to do and not mine. The forms, the confirm dialog on an over-delivery and the IST handling of
+`datetime-local` are verified by reading and by tests, not by use.
+
+Worth ten minutes the first time a real consignment goes out: record it, receive part of it back,
+and check the figures say what the paperwork says.

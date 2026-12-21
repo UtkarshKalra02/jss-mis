@@ -414,6 +414,13 @@
       "when": 1796737460240,
       "tag": "0058_job_kitting_ordered_received",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796737460241,
+      "tag": "0059_job_work_out",
+      "breakpoints": true
     }
   ]
 }

@@ -7281,3 +7281,135 @@ chained correctly, voiding a ₹1,200 entry moved every later closing balance by
 restoring put it back, and the month's by-head total and top-up list both followed. Nine realistic
 form shapes parsed exactly as designed. **The arithmetic was never wrong.** A cap was stopping the
 entries from being made.
+
+---
+
+## P17 — work sent outside, and whether it came back
+
+Utkarsh, 21 Dec 2026: *"Please add sent outside for work time/date/qty/where, and received when,
+that too. What else can be added."*
+
+### What was missing
+
+`grn` recorded goods arriving from a vendor. **Nothing recorded goods leaving.** Sheets go out for
+lamination, UV, foiling or pasting on a paper challan and come back days later, and between those
+two moments the system had nothing at all to say — not where they were, not how many went, not
+whether the same number returned.
+
+A second, smaller gap was already half-admitted in the schema: `tool_status` has carried
+`'With Vendor'` since the tooling register was built, which is a *status* with no history behind it.
+It cannot say since when, to whom, or whether the die came back. Same fault `approval_status` had
+before P14.
+
+### The three choices that carry the weight
+
+**It hangs off `po_item`, not `job_card`.** `stage_event` does, and `job_card_item` says why
+outright: the items on one card "diverge the moment they come off the press, one to lamination and
+another straight to die-cut". A consignment sent out IS one of those divergences. Hanging it off the
+card would force two items that went to different vendors on different days to share a row.
+
+**Returns are a HISTORY, not a `received_date` column.** Ten thousand sheets go for lamination; six
+thousand come back Tuesday, three thousand nine hundred Thursday, and a hundred never come back at
+all. One date column cannot hold that — the Tuesday delivery would either overwrite the Thursday one
+or block it, and the hundred missing sheets stay invisible either way. Partial returns are not an
+edge case in outside job work; they are the normal shape of it. This is 0057's lesson applied
+before the fact rather than after it.
+
+**The shortfall is computed, never typed.** `v_job_work_outstanding` derives received, balance, days
+out and overdue from the rows. A typed "wastage" column would be a second opinion about a number the
+rows already know, and the two would disagree within a month.
+
+### What was deliberately left out
+
+**No money, by decision.** Rule 5 makes Busy the book of record for accounts. Asked whether a rate
+per unit (for costing) or the vendor's bill amount (for reconciliation) belonged here, Utkarsh chose
+**neither**. The register holds the vendor's challan *number* so a clerk can find the paperwork, and
+not one figure of money. What outside work costs is Busy's answer alone, and there is no second copy
+of it.
+
+**No dies.** Put to Utkarsh whether the register should cover tooling going out too, given
+`'With Vendor'`. He chose **job material only for now** (21 Dec 2026). The die case is in BACKLOG
+rather than half-built here.
+
+**No "close" button.** Closed is computed from whether the receipts add up. A button saying
+otherwise would let somebody close a consignment that is 200 sheets short and lose exactly the fact
+this register exists to surface.
+
+**No edit.** A challan has left the building. The quantity on it is what the vendor received, and
+editing it afterwards would make the register disagree with the piece of paper in the vendor's hand
+— the one copy neither of us controls. A receipt typed wrong is voided and re-entered, which leaves
+both figures on the record.
+
+### Two things shown rather than hidden
+
+**A negative balance.** If more comes back than went out, `balance_qty` goes negative and the screen
+says so in red. The view does not clamp it with `GREATEST(…, 0)`. The usual cause is a slipped key
+or two consignments returned on one challan, and that is precisely the mistake worth finding —
+burying it would defeat the register.
+
+**A voided return.** It stays in the history, struck through. The wrong figure is part of the record
+of how the right one came to be there, exactly as a voided petty cash entry is.
+
+### The vendor master
+
+`grn.vendor` has been free text since the store was built, which was defensible there — "a text
+column that is honest about being a note beats a foreign key to a table that does not exist" — but
+it cannot answer a question, and outside job work is all questions: who is slowest, what is out with
+Shree right now, which laminator loses the most sheets. In free text, "Shree Lamination", "Shri
+Laminations" and "shree lam" are three vendors forever. Utkarsh chose a proper master
+(21 Dec 2026).
+
+**`grn.vendor` is NOT migrated onto it.** That is a backfill over a table with real rows in it, and
+bundling one into a feature migration is how a quiet destructive mistake happens. BACKLOG records it.
+
+### "Job work" already meant something else, and this nearly destroyed a file
+
+**The feature is `job_work_out` everywhere — route, resource key, module, components, tables — and
+that is not tidiness.** "Job work" means two opposite movements in this factory, and both are normal
+Indian usage:
+
+- **Section Z** — the *client* sends their own material and asks for a process, so no PO is ever
+  coming. That is `purchase_order.is_job_work`, and it says nothing about anything leaving.
+- **Section P17** — *we* send material out to a vendor for a process and want it back.
+
+They share a name and nothing else. Writing this as plain "job work" **overwrote
+`tests/job-work.test.ts`**, 220 lines covering section Z's `po_awaited` behaviour, and it was caught
+only because `git status` reported the file as modified rather than new. It was restored from HEAD
+and this feature renamed around it.
+
+Two consequences kept deliberately. The warning is written at the top of both test files and on the
+schema, because the next person to add anything called "job work" will hit the same fork. And the
+user-facing label is **"Sent Outside"**, not "Job Work", so the sidebar never asks anybody to hold
+both meanings at once.
+
+### Who may use it
+
+`job_work_out` **mirrors `stage_update`** in the role matrix, because a consignment sent out is a stage
+happening somewhere else: whoever may record that a job reached lamination may record that it went
+to a laminator. PLANNER, FLOOR, ACCOUNTS, ADMIN and DATA_ENTRY_FULL write; OWNER reads.
+
+ORDER_DESK is the one genuine judgement call, and it **reads**. Punit owns the tooling register and
+the vendors on it, so he may well want to send a consignment himself — but he has no `stage_update`
+either, and inventing a difference between the two on his behalf is worse than matching them and
+being corrected. One line in `roles.ts` if it is wrong.
+
+### The GST clock, which is NOT built
+
+Worth recording because it came up and was deliberately not acted on. Under the job-work provisions,
+inputs not returned within **one year** are treated as a supply, with input tax credit reversed plus
+interest — and **moulds, dies, jigs and fixtures are exempt from that clock entirely**. The register
+already records everything the clock would need (`sent_at`, and whether it is back), so a days-out
+flag would be cheap.
+
+It is not built, for two reasons. Dies are off this register by decision, which removes the half of
+the rule that matters most here; and the sources disagree on the section numbering, so **this is my
+reading of the rule and not advice** — it wants a word with the CA before anything in the system
+implies a tax consequence. Nothing here computes or displays a tax figure, which keeps rule 5 intact.
+
+### Unverified
+
+`MAX_QTY` is **10,000,000** and is a guard against a slipped key, not a measured ceiling. It is
+labelled unverified in the source and sits deliberately far above anything this factory sends
+anywhere. CC11 is the reason for that caution: a cap invented as a typo guard refused real money for
+weeks and bent the record around itself. If this one ever refuses a real consignment it is wrong by
+the same mistake, and it is one line.

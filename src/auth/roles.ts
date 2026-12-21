@@ -123,6 +123,22 @@ export const RESOURCES = [
    * URL, because NAV renders from this matrix.
    */
   "costing",
+  /**
+   * Work sent outside for a process (section P17) — the register of material
+   * leaving for lamination, UV, foiling or pasting, and whether it came back.
+   *
+   * IT MIRRORS stage_update, because a consignment sent out is a stage
+   * happening somewhere else: whoever may record that a job reached lamination
+   * may record that it went to a laminator. So PLANNER, FLOOR, ACCOUNTS, ADMIN
+   * and DATA_ENTRY_FULL write it and OWNER reads it, exactly as there.
+   *
+   * ORDER_DESK is the one genuine judgement call, and it reads. Punit owns the
+   * tooling register and the vendors on it, so he may well want to send a
+   * consignment himself — but he has no stage_update either, and inventing a
+   * difference between the two on his behalf is worse than matching them and
+   * being told. One line here if it is wrong.
+   */
+  "job_work_out",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -152,6 +168,7 @@ export const ACCESS: Matrix = {
     purchase_order: "write",
     design: "write",
     tooling: "write",
+    job_work_out: "write",
     item_tracker: "write",
     job_planning: "write",
     job_card: "write",
@@ -203,6 +220,7 @@ export const ACCESS: Matrix = {
      * because he is the one who knows what a die is called and where it lives.
      */
     tooling: "write",
+    job_work_out: "read",
 
     /**
      * READ ONLY, since J14. Punit needs to see the cards raised against his
@@ -288,6 +306,7 @@ export const ACCESS: Matrix = {
     dispatch: "write",
     item_tracker: "read",
     tooling: "read",
+    job_work_out: "write",
     /**
      * CREATE, raised from "read" on 23 Nov 2026 — Utkarsh: *"preeti can create
      * clients while making jobwork job cards"*.
@@ -389,6 +408,7 @@ export const ACCESS: Matrix = {
     job_card: "write",
     press_run: "write",
     tooling: "read",
+    job_work_out: "write",
     client: "read",
     delegation: "write",
   },
@@ -414,6 +434,7 @@ export const ACCESS: Matrix = {
      * daily reason to open (I9).
      */
     tooling: "read",
+    job_work_out: "write",
 
     delegation: "write",
   },
@@ -450,6 +471,7 @@ export const ACCESS: Matrix = {
     purchase_order: "read",
     design: "read",
     tooling: "read",
+    job_work_out: "read",
     item_tracker: "read",
     job_planning: "read",
     job_card: "read",
@@ -549,6 +571,7 @@ export const ACCESS: Matrix = {
     design: "write",
     client: "write",
     tooling: "write",
+    job_work_out: "write",
     item_tracker: "read",
     job_planning: "write",
     job_card: "write",

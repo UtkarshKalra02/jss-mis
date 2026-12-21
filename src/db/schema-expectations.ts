@@ -439,6 +439,51 @@ export const SCHEMA_EXPECTATIONS: {
     sql: sql`select 1 from information_schema.columns
              where table_name = 'tooling' and column_name = 'location'`,
   },
+  /* ------------------------------------------------------------------------ */
+  /* 0059 — work sent outside (P17). ADDS ONLY, so every entry here is          */
+  /* 'present'. Four of them, because the feature is useless with any one       */
+  /* missing and the endpoint should say which.                                 */
+  /* ------------------------------------------------------------------------ */
+  {
+    what: "the vendor master",
+    since: "0059_job_work_out",
+    sql: sql`select 1 from information_schema.tables where table_name = 'vendor'`,
+  },
+  {
+    what: "job_work_out and job_work_receipt",
+    since: "0059_job_work_out",
+    sql: sql`select 1 from information_schema.tables
+             where table_name in ('job_work_out', 'job_work_receipt')
+             group by 1 = 1 having count(*) = 2`,
+  },
+  {
+    // The register's whole arithmetic lives in this view — received, balance,
+    // days out, overdue. Checked as 'selectable' rather than 'present' because
+    // an empty register is the normal state of a new installation, and a row
+    // count would report a healthy database as broken on its first day.
+    //
+    // `where false` rather than a row limit, which the suite enforces (and
+    // enforces by reading THIS FILE as text, so naming the banned shape in a
+    // `//` comment trips it — only `*` prose lines are exempt). The point is to
+    // ask Postgres whether it can RESOLVE these columns; a probe that returns
+    // rows is asking about the data instead.
+    what: "v_job_work_outstanding",
+    since: "0059_job_work_out",
+    expect: "selectable",
+    sql: sql`select id, balance_qty, days_out, is_overdue, is_closed
+             from v_job_work_outstanding where false`,
+  },
+  {
+    // The trigger is the only thing stopping a return dated before the sending,
+    // because the two timestamps live in different tables and a CHECK cannot
+    // reach across a foreign key. Without it the register would accept material
+    // coming back before it left, which is the one impossibility it must refuse.
+    what: "the job_work_receipt_after_sent trigger",
+    since: "0059_job_work_out",
+    sql: sql`select 1 from pg_trigger
+             where tgname = 'job_work_receipt_after_sent_trg'
+               and not tgisinternal`,
+  },
   {
     // Seed data, checked for the same reason as BINDING above: a database
     // missing these renders a stage list that is quietly three short.

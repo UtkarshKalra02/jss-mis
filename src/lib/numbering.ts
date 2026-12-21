@@ -70,6 +70,15 @@ export const SERIES = {
   JC: { padding: 4, yearScoped: true, label: "Job card" },
   PR: { padding: 4, yearScoped: true, label: "Press run" },
   CH: { padding: 4, yearScoped: true, label: "Challan" },
+
+  /**
+   * The job work challan (section P17), for material going OUT for a process
+   * and coming back. Separate from CH on purpose: that one numbers dispatches
+   * to a customer, and goods leaving for lamination are not a dispatch. One
+   * series for both would interleave two different documents and leave each
+   * with gaps nobody could account for.
+   */
+  JW: { padding: 4, yearScoped: true, label: "Job work challan" },
   RCP: { padding: 4, yearScoped: true, label: "Receipt" },
   DSN: { padding: 5, yearScoped: false, label: "Design" },
 

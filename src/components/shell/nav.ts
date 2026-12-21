@@ -18,6 +18,7 @@ import {
   Printer,
   Receipt,
   Scale,
+  Send,
   Settings,
   Stamp,
   Target,
@@ -189,6 +190,25 @@ export const NAV: NavGroup[] = [
         icon: Workflow,
         phase: 2,
       },
+      /**
+       * Work sent outside (section P17). It sits between Stage Update and
+       * Dispatch because that is where it belongs in the day: a job reaches
+       * lamination, leaves the building for it, comes back, and only then is
+       * there anything to dispatch.
+       *
+       * NOT inside Job Kitting, though both are registers of things that come
+       * and go. Job Kitting is about tooling the factory OWNS; this is about
+       * material it has temporarily let go of, and conflating "the die is at
+       * the die-maker" with "ten thousand sheets are at a laminator" would
+       * give one screen two subjects.
+       */
+      {
+        resource: "job_work_out",
+        label: "Sent Outside",
+        href: "/job-work-out",
+        icon: Send,
+        phase: 2,
+      },
       { resource: "dispatch", label: "Dispatch", href: "/dispatch", icon: Truck, phase: 2 },
     ],
   },
@@ -357,7 +377,15 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // EMPTY, and kept. Costing was the first member and was released the same
+  /**
+   * Sent Outside (section P17). Its page is on disk and 0059 has been applied
+   * to the dev branch only — production has neither the vendor master nor the
+   * two job-work tables, so the screen would 500 there. It moves into BUILT in
+   * the commit that promotes 0059, and this line goes with it.
+   */
+  "job_work_out",
+
+  // Costing was the first member and was released the same
   // day — 0053 promoted to production on 5 Dec 2026, so "costing" moved up into
   // BUILT and left here. The set stays because the gap it covers is structural,
   // not a one-off: any module whose first commit carries a migration opens it

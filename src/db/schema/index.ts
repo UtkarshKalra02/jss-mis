@@ -14,6 +14,9 @@
  * design's preferred paper, a job card's paper); material-movements sits after
  * production because an issue names its job card. See the note in
  * material-movements.ts.
+ *
+ * job-work sits after production because a consignment names its po_item, its
+ * job card and its stage; the vendor master it introduces depends on nothing.
  */
 
 export * from "./enums";
@@ -27,6 +30,7 @@ export * from "./order";
 export * from "./tooling";
 export * from "./production";
 export * from "./fabrication";
+export * from "./job-work-out";
 export * from "./material-movements";
 export * from "./dispatch";
 export * from "./accounts";
