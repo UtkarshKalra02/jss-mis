@@ -362,6 +362,7 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "petty_cash",
   "costing",
   "reports_otd",
+  "job_work_out",
 ]);
 
 /**
@@ -377,14 +378,11 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  /**
-   * Sent Outside (section P17). Its page is on disk and 0059 has been applied
-   * to the dev branch only — production has neither the vendor master nor the
-   * two job-work tables, so the screen would 500 there. It moves into BUILT in
-   * the commit that promotes 0059, and this line goes with it.
-   */
-  "job_work_out",
-
+  // EMPTY again. Sent Outside was the second member and was released three
+  // hours later — 0059 promoted to production on 21 Dec 2026, so
+  // "job_work_out" moved up into BUILT and left here, exactly as the comment
+  // above says it must.
+  //
   // Costing was the first member and was released the same
   // day — 0053 promoted to production on 5 Dec 2026, so "costing" moved up into
   // BUILT and left here. The set stays because the gap it covers is structural,
