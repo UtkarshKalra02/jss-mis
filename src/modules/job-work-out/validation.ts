@@ -145,6 +145,54 @@ export function parseReceive(formData: FormData) {
   });
 }
 
+/**
+ * A follow-up: one chase, recorded (section P18).
+ *
+ * THE NOTE IS REQUIRED and the promised date is not, which is the right way
+ * round. A chase with no note cannot be told apart from no chase at all, and
+ * telling those two apart is the whole point. A chase with no date is the
+ * commonest kind there is — the vendor did not pick up.
+ *
+ * The date rule is the mirror of job_work_followup_promise_not_past: a vendor
+ * cannot promise a day that has already gone. It is checked against the moment
+ * of the call, not against today, because a call recorded two days late may
+ * legitimately carry a promise that has since passed.
+ */
+export const followUpSchema = z
+  .object({
+    jobWorkOutId: z.string().uuid(),
+    chasedAt: isoDateTime,
+    note: z
+      .string()
+      .trim()
+      .min(1, "Say what they told you \u2014 a follow-up with nothing in it reads as no follow-up.")
+      .max(500),
+    promisedBack: z
+      .union([isoDate, z.literal("")])
+      .optional()
+      .transform((v) => (v ? v : null)),
+  })
+  .superRefine((v, ctx) => {
+    if (v.promisedBack && v.promisedBack < v.chasedAt.slice(0, 10)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["promisedBack"],
+        message: "They cannot have promised a day that had already gone.",
+      });
+    }
+  });
+
+export type FollowUpInput = z.infer<typeof followUpSchema>;
+
+export function parseFollowUp(formData: FormData) {
+  return followUpSchema.safeParse({
+    jobWorkOutId: formData.get("jobWorkOutId"),
+    chasedAt: formData.get("chasedAt"),
+    note: formData.get("note"),
+    promisedBack: formData.get("promisedBack") ?? undefined,
+  });
+}
+
 export const vendorSchema = z.object({
   name: z
     .string()
@@ -164,6 +212,22 @@ export function parseVendor(formData: FormData) {
     remarks: formData.get("remarks") ?? undefined,
   });
 }
+
+/**
+ * The chase window, in days (section P18).
+ *
+ * ZERO IS MEANINGFUL and allowed: it makes every open consignment with no
+ * promised date due a chase from the day it leaves, which is the setting
+ * somebody would pick if they wanted the register to nag about everything. The
+ * ceiling is a judgement about the factory rather than a technical limit —
+ * beyond 90 days nothing would ever be chased before the GST input clock
+ * recorded in DECISIONS becomes the larger problem.
+ */
+export const chaseWindowSchema = z.coerce
+  .number()
+  .int("Must be a whole number of days.")
+  .min(0, "Cannot be negative.")
+  .max(90, "Beyond 90 days nothing would be chased in time to matter.");
 
 export const idSchema = z.object({ id: z.string().uuid() });
 

@@ -1,22 +1,31 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireAccess } from "@/auth/guard";
 import { db } from "@/db";
-import { auditedInsert, auditedSoftDelete, type Actor } from "@/db/audit";
-import { jobWorkOut, jobWorkReceipt, vendor } from "@/db/schema";
+import { auditedInsert, auditedSoftDelete, auditedUpdate, type Actor } from "@/db/audit";
+import { appSetting, jobWorkFollowup, jobWorkOut, jobWorkReceipt, vendor } from "@/db/schema";
 import { actionError } from "@/lib/action-error";
 import { allocateNumber } from "@/lib/numbering";
 
-import { getJobWork } from "./queries";
-import { parseId, parseReceive, parseSendOut, parseVendor } from "./validation";
+import { CHASE_AFTER_SETTING_KEY, getChaseAfterDays, getJobWork } from "./queries";
+import {
+  chaseWindowSchema,
+  parseFollowUp,
+  parseId,
+  parseReceive,
+  parseSendOut,
+  parseVendor,
+} from "./validation";
 
 /**
  * Writes for the register of work sent outside (section P17).
  *
- * FOUR ACTIONS: send out, record a return, void a return, add a vendor. There
- * is deliberately no "edit consignment" and no "mark as closed".
+ * FIVE ACTIONS: send out, record a return, void a return, record a chase
+ * (P18), add a vendor. There is deliberately no "edit consignment" and no
+ * "mark as closed".
  *
  *   No edit, because a challan has left the building. The quantity on it is
  *   what the vendor received, and editing it afterwards would make the register
@@ -158,6 +167,54 @@ export async function receiveAction(_prev: FormState, formData: FormData): Promi
 }
 
 /**
+ * Records one chase (section P18).
+ *
+ * NO EDIT AND NO VOID, because the table is append-only. A follow-up typed
+ * wrong is corrected the way a wrong stage event is: by recording what really
+ * happened next. There is no quantity here to get wrong by a factor of ten,
+ * which is the reason job_work_receipt is soft-deletable and this is not.
+ *
+ * The reply names the consequence rather than confirming the click: a promise
+ * moves the date lateness is measured against, and the person should be told
+ * which date that now is — otherwise the consignment silently leaves the chase
+ * list and looks like it was forgotten.
+ */
+export async function followUpAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkWriter();
+
+    const parsed = parseFollowUp(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+    const v = parsed.data;
+
+    const consignment = await getJobWork(v.jobWorkOutId);
+    if (!consignment) return fail("That consignment is no longer in the register.");
+    if (consignment.isClosed) {
+      return fail("That consignment is already back in full — there is nothing to chase.");
+    }
+
+    await auditedInsert(actor, jobWorkFollowup, {
+      jobWorkOutId: v.jobWorkOutId,
+      // IST, like sentAt and receivedAt: Vercel runs in UTC and would otherwise
+      // record every call five and a half hours early.
+      chasedAt: new Date(`${v.chasedAt}+05:30`),
+      note: v.note,
+      promisedBack: v.promisedBack,
+    });
+
+    revalidate();
+
+    return ok(
+      v.promisedBack
+        ? `Follow-up recorded. ${consignment.vendorName} now promises it back by ${v.promisedBack} — it will drop off the chase list until that day passes.`
+        : `Follow-up recorded against ${consignment.challanNo}. No date promised, so it stays on the chase list.`,
+    );
+  } catch (error) {
+    return fail(actionError(error, "Could not record that follow-up."));
+  }
+}
+
+/**
  * Voids a return.
  *
  * Non-negotiable 7: the row stays, struck through, with who voided it and when.
@@ -185,6 +242,56 @@ export async function voidReceiptAction(_prev: FormState, formData: FormData): P
 /* -------------------------------------------------------------------------- */
 /* The vendor master                                                           */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Changes how long silence is allowed to run before a chase is due (P18).
+ *
+ * ADMIN ONLY, and it exists because the figure is MINE AND UNVERIFIED. Seven
+ * days was an estimate; the last two thresholds invented in this system — the
+ * petty cash cap and its confirm level — were both wrong, and both were only
+ * corrected because somebody who knows the factory gave a real number. This
+ * puts that correction ten seconds away instead of one deploy away.
+ *
+ * The view reads it through app_setting_int(), so the register, the chase list
+ * and the dashboard tile all change together. There is no second copy.
+ */
+export async function saveChaseWindowAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireAccess("admin", "write");
+
+    const parsed = chaseWindowSchema.safeParse(formData.get("chaseAfterDays"));
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+
+    const next = parsed.data;
+    if (next === (await getChaseAfterDays())) return ok("No change.");
+
+    const [row] = await db
+      .select({ id: appSetting.id })
+      .from(appSetting)
+      .where(eq(appSetting.key, CHASE_AFTER_SETTING_KEY))
+      .limit(1);
+
+    if (!row) return fail("The chase-window setting row is missing. Re-run the migrations.");
+
+    await auditedUpdate({ id: actor.id, role: actor.role }, appSetting, row.id, {
+      value: String(next),
+    });
+
+    revalidatePath("/admin/settings");
+    revalidatePath("/job-work-out");
+    revalidatePath("/dashboard");
+    return ok(
+      next === 0
+        ? "Anything still out with no promised date will now be chased from the day it leaves."
+        : `Chase window set to ${next} ${next === 1 ? "day" : "days"}.`,
+    );
+  } catch (error) {
+    return fail(actionError(error, "Could not save the setting."));
+  }
+}
 
 /**
  * Adds a vendor.

@@ -1089,3 +1089,28 @@ to do and not mine. The forms, the confirm dialog on an over-delivery and the IS
 
 Worth ten minutes the first time a real consignment goes out: record it, receive part of it back,
 and check the figures say what the paperwork says.
+
+---
+
+## Opened by P18 (22 Dec 2026)
+
+**The chase window is still an estimate.** `job_work_chase_after_days` is 7 and nobody has measured
+it. It is tunable from Admin → Settings and labelled unverified on that screen, so this is cheap to
+close — it needs one sentence from whoever deals with the laminators about how long is reasonable
+before a call. Until then the register will ask for calls slightly too early, which is the safe
+direction.
+
+**Nobody has used the chase form.** Twenty-nine tests, a production build and a probe against the
+real database say the arithmetic and the refusals are right; no person has typed into it. The first
+real chase is the test that matters — record a call, then record a second one with a promised date,
+and watch the consignment leave the list and come back when the date passes.
+
+**No per-vendor chase record.** The register can say what is out with Shree right now and how often
+this consignment has been chased. It cannot yet say *which vendor promises and misses most*, which
+is the question that would actually change who gets the work. The rows now exist to answer it
+(`promises` versus deliveries per vendor); the report does not.
+
+**The register still has no notification of any kind.** Deliberate — see DECISIONS — but if a daily
+figure in somebody's hand ever matters more than a figure on a screen they open, that is an outbound
+channel decision (email or WhatsApp) and should be taken once for the whole system, not for this
+feature. The declined weekly OTD digest is the other half of the same decision.

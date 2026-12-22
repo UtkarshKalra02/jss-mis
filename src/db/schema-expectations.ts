@@ -485,6 +485,57 @@ export const SCHEMA_EXPECTATIONS: {
                and not tgisinternal`,
   },
   {
+    // P18. The chase history. Without it the register renders, because every
+    // chase column in the view comes through a LEFT JOIN and degrades to zero —
+    // which is the worst failure available: a screen that says "never chased"
+    // about everything and looks like it is working.
+    what: "job_work_followup",
+    since: "0060_job_work_followup",
+    sql: sql`select 1 from information_schema.tables
+             where table_name = 'job_work_followup'`,
+  },
+  {
+    // The columns the chase list and the dashboard tile read. Named one by one
+    // for the reason the 0059 entry above gives: this asks Postgres whether it
+    // can RESOLVE them, so a view rebuilt from an older definition is caught.
+    what: "the chase columns on v_job_work_outstanding",
+    since: "0060_job_work_followup",
+    expect: "selectable",
+    sql: sql`select needs_chase, effective_due, days_late, chases, promises,
+                    last_chased_at, last_promised_back
+             from v_job_work_outstanding where false`,
+  },
+  {
+    // Append-only. A follow-up records that a conversation happened and there
+    // is no quantity in it to mistype, so unlike a receipt it is never voided —
+    // the trigger is what makes that true rather than merely intended.
+    what: "the job_work_followup append-only trigger",
+    since: "0060_job_work_followup",
+    sql: sql`select 1 from pg_trigger
+             where tgname = 'job_work_followup_append_only_trg'
+               and not tgisinternal`,
+  },
+  {
+    // Same reasoning as job_work_receipt_after_sent: a cross-table rule a CHECK
+    // cannot express. Without it the register would accept a phone call made
+    // before the material left the building.
+    what: "the job_work_followup_after_sent trigger",
+    since: "0060_job_work_followup",
+    sql: sql`select 1 from pg_trigger
+             where tgname = 'job_work_followup_after_sent_trg'
+               and not tgisinternal`,
+  },
+  {
+    // The chase window. Its absence is not fatal — app_setting_int() falls back
+    // to the same 7 the TypeScript accessor does — but it would silently remove
+    // ADMIN's ability to change the figure, which is the whole reason it is a
+    // setting and not a constant.
+    what: "the job_work_chase_after_days setting",
+    since: "0060_job_work_followup",
+    sql: sql`select 1 from app_setting
+             where key = 'job_work_chase_after_days' and deleted_at is null`,
+  },
+  {
     // Seed data, checked for the same reason as BINDING above: a database
     // missing these renders a stage list that is quietly three short.
     what: "the three finishing stages",

@@ -242,3 +242,80 @@ export type JobWorkOut = typeof jobWorkOut.$inferSelect;
 export type NewJobWorkOut = typeof jobWorkOut.$inferInsert;
 export type JobWorkReceipt = typeof jobWorkReceipt.$inferSelect;
 export type NewJobWorkReceipt = typeof jobWorkReceipt.$inferInsert;
+
+/* -------------------------------------------------------------------------- */
+/* job_work_followup                                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The chasing (section P18).
+ *
+ * P17 could say a consignment was late. It could not say whether anybody had
+ * done anything about it, which meant a consignment nobody had touched in three
+ * weeks looked exactly like one chased this morning — both merely "overdue".
+ * Utkarsh asked for follow-up updates, timely; this is the record of them.
+ *
+ * APPEND-ONLY, unlike `jobWorkReceipt` above. The distinction is the one that
+ * table's own comment draws: a receipt carries a QUANTITY and there is no
+ * "record the opposite" for 400 sheets that were really 4,000, so a void that
+ * leaves the wrong row struck through is the honest correction. A follow-up
+ * carries no quantity — it records that a conversation happened. The remedy for
+ * a wrong one is the remedy for a wrong stage event: record what really
+ * happened next. So this follows stage_event and design_approval_event.
+ *
+ * THE PROMISE MOVES, AND THE HISTORY KEEPS THE SLIPPAGE. `promisedBack` on the
+ * newest follow-up that carries one supersedes `jobWorkOut.expectedBack` as the
+ * date lateness is measured against — a vendor who promised Tuesday, was rung
+ * on Wednesday and then promised Friday is due on Friday. The original stays
+ * where it is, so "promised three times, slipped three times" is still
+ * readable; it simply stops being what the screen calls late.
+ *
+ * WHEN A CHASE IS DUE is computed in `v_job_work_outstanding`, not here, and
+ * reads `job_work_chase_after_days` from app_setting. See the migration header:
+ * that figure is UNVERIFIED and deliberately tunable, because the last two
+ * thresholds invented in this system were both wrong.
+ */
+export const jobWorkFollowup = pgTable(
+  "job_work_followup",
+  {
+    ...baseColumns(),
+
+    jobWorkOutId: uuid()
+      .notNull()
+      .references(() => jobWorkOut.id),
+
+    /**
+     * When the chase HAPPENED, not when it was typed. Same reasoning as
+     * jobWorkOut.sentAt: somebody rings at 11am and records it at 6pm, and
+     * "last chased" is a claim about the call.
+     */
+    chasedAt: timestamp({ withTimezone: true }).notNull(),
+
+    /**
+     * What they said. REQUIRED — a follow-up with nothing in it cannot be told
+     * apart from not having rung at all, which is the single distinction this
+     * table exists to make.
+     */
+    note: text().notNull(),
+
+    /**
+     * The new date they gave, if they gave one. Nullable because the commonest
+     * outcome of a chase is no answer, and recording a date nobody offered
+     * would turn "they did not pick up" into "they promised Tuesday" (A2).
+     */
+    promisedBack: date(),
+  },
+  (t) => [
+    index("job_work_followup_out_idx").on(t.jobWorkOutId),
+    index("job_work_followup_chased_at_idx").on(t.chasedAt.desc()),
+
+    check("job_work_followup_note_not_blank", sql`btrim(${t.note}) <> ''`),
+    check(
+      "job_work_followup_promise_not_past",
+      sql`${t.promisedBack} is null or ${t.promisedBack} >= (${t.chasedAt} at time zone 'Asia/Kolkata')::date`,
+    ),
+  ],
+);
+
+export type JobWorkFollowup = typeof jobWorkFollowup.$inferSelect;
+export type NewJobWorkFollowup = typeof jobWorkFollowup.$inferInsert;

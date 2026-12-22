@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Factory,
   MessageSquareQuote,
+  PhoneCall,
   Target,
   Timer,
   TrendingUp,
@@ -42,6 +43,7 @@ import {
 } from "@/modules/dashboard/queries";
 import { taskCountsFor } from "@/modules/delegation/queries";
 import { dispatchPlanFor, type DispatchPlanLine } from "@/modules/planning/queries";
+import { chaseCount } from "@/modules/job-work-out/queries";
 import { getAtRiskWindowDays } from "@/modules/stages/queries";
 
 export const metadata: Metadata = { title: "Dashboard · JSS MIS" };
@@ -73,6 +75,7 @@ export default async function DashboardPage() {
   const showTasks = can(user.role, "delegation");
   const canSeeItems = can(user.role, "item_tracker");
   const canSeeDispatch = can(user.role, "dispatch");
+  const showChasing = can(user.role, "job_work_out");
 
   /*
    * "Dispatched this month" is a RUPEE figure, and Utkarsh limited it to the
@@ -101,6 +104,7 @@ export default async function DashboardPage() {
     output,
     consumption,
     active,
+    chasing,
   ] = await Promise.all([
     otdSummary(),
     workloadCounts(),
@@ -146,6 +150,12 @@ export default async function DashboardPage() {
     monthlyOutput(),
     materialConsumption(),
     activeOrders(),
+    /*
+     * P18. An AGGREGATE, not chaseList() — the register's rows are fifty wide
+     * and this tile needs two numbers. Gated on job_work_out so the tile and
+     * the screen it links to are visible to exactly the same people.
+     */
+    showChasing ? chaseCount() : Promise.resolve({ needsChase: 0, oldestDaysLate: null }),
   ]);
 
   /*
@@ -256,6 +266,30 @@ export default async function DashboardPage() {
                 "None overdue"
               ) : (
                 "Nothing outstanding"
+              )
+            }
+          />
+        ) : null}
+
+        {/*
+          Work sent outside that is waiting on a phone call (P18). AN EXCEPTION
+          METRIC, so unlike the pending-tasks tile beside it this one hides at
+          zero: "nothing to chase" is the normal state of a well-run week, and a
+          permanent 0 trains people to stop reading the row (G9).
+        */}
+        {showChasing && chasing.needsChase > 0 ? (
+          <MetricCard
+            label="Sent outside, needs chasing"
+            icon={PhoneCall}
+            value={String(chasing.needsChase)}
+            href="/job-work-out"
+            sub={
+              chasing.oldestDaysLate && chasing.oldestDaysLate > 0 ? (
+                <span className="text-overdue font-medium">
+                  worst is {chasing.oldestDaysLate}d past due
+                </span>
+              ) : (
+                "due back now"
               )
             }
           />

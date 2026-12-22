@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
-import { jobWorkReceipt, vendor } from "@/db/schema";
+import { jobWorkFollowup, jobWorkReceipt, vendor } from "@/db/schema";
 
 /**
  * Reads for the register of work sent outside (section P17).
@@ -44,6 +44,16 @@ export type JobWorkRow = {
   isClosed: boolean;
   daysOut: number | null;
   isOverdue: boolean;
+
+  /* P18 — the chasing. */
+  chases: number;
+  promises: number;
+  lastChasedAt: string | null;
+  lastPromisedBack: string | null;
+  /** The promise as it stands now: the newest chase's date, else expectedBack, else sent + the setting. */
+  effectiveDue: string | null;
+  daysLate: number | null;
+  needsChase: boolean;
 };
 
 /**
@@ -60,7 +70,8 @@ export async function jobWorkRegister(runner: Runner = db, limit = 200): Promise
   const rows = await runner.execute<Record<string, unknown>>(sql`
     select *
     from v_job_work_outstanding
-    order by is_closed asc,
+    order by needs_chase desc,
+             is_closed asc,
              sent_at asc,
              challan_no asc
     limit ${limit}
@@ -166,6 +177,114 @@ export async function vendorLoad(runner: Runner = db): Promise<VendorLoad[]> {
   }));
 }
 
+/* -------------------------------------------------------------------------- */
+/* P18 — the chasing                                                           */
+/* -------------------------------------------------------------------------- */
+
+export const CHASE_AFTER_SETTING_KEY = "job_work_chase_after_days";
+
+/**
+ * Days of silence before a consignment with no promised date is due a chase.
+ *
+ * UNVERIFIED — 7 is an estimate, not a measurement, which is why it lives in
+ * app_setting and not in a constant here: ADMIN can correct it without a
+ * deploy. The fallback matches the default baked into the view's
+ * app_setting_int() call, so a missing row degrades identically in SQL and in
+ * TypeScript — the arrangement getAtRiskWindowDays established.
+ */
+export async function getChaseAfterDays(runner: Runner = db): Promise<number> {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select value from app_setting
+    where key = ${CHASE_AFTER_SETTING_KEY} and deleted_at is null
+    limit 1
+  `);
+  const parsed = Number(rows.rows[0]?.value);
+  return Number.isFinite(parsed) ? parsed : 7;
+}
+
+export type FollowUpRow = {
+  id: string;
+  chasedAt: string;
+  note: string;
+  promisedBack: string | null;
+};
+
+/**
+ * The chase history for one consignment, newest first.
+ *
+ * NO VOIDED ROWS TO WORRY ABOUT, unlike receiptsFor above: the table is
+ * append-only, so every row here happened and stays. That is the difference
+ * between a record of a conversation and a record of a quantity.
+ */
+export async function followUpsFor(
+  jobWorkOutId: string,
+  runner: Runner = db,
+): Promise<FollowUpRow[]> {
+  const rows = await runner
+    .select({
+      id: jobWorkFollowup.id,
+      chasedAt: jobWorkFollowup.chasedAt,
+      note: jobWorkFollowup.note,
+      promisedBack: jobWorkFollowup.promisedBack,
+    })
+    .from(jobWorkFollowup)
+    .where(eq(jobWorkFollowup.jobWorkOutId, jobWorkOutId))
+    .orderBy(desc(jobWorkFollowup.chasedAt));
+
+  return rows.map((r) => ({
+    id: r.id,
+    chasedAt: r.chasedAt instanceof Date ? r.chasedAt.toISOString() : String(r.chasedAt),
+    note: r.note,
+    promisedBack: r.promisedBack === null ? null : String(r.promisedBack),
+  }));
+}
+
+/**
+ * What needs ringing, worst first.
+ *
+ * SORTED BY HOW LATE, NOT BY HOW LONG IT HAS BEEN OUT, and the two are
+ * different once promises exist: a consignment out for three weeks against a
+ * month-long promise is not late at all, and one out for four days against a
+ * two-day promise is. Lateness against the standing promise is the thing worth
+ * acting on, so it leads.
+ */
+export async function chaseList(runner: Runner = db, limit = 50): Promise<JobWorkRow[]> {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select *
+    from v_job_work_outstanding
+    where needs_chase
+    order by days_late desc,
+             sent_at asc,
+             challan_no asc
+    limit ${limit}
+  `);
+
+  return rows.rows.map(toRow);
+}
+
+/**
+ * One number for the dashboard: how many consignments are waiting on a call.
+ *
+ * Its own aggregate rather than chaseList().length, because the dashboard runs
+ * every panel in one parallel round and must not pull fifty rows to show a
+ * count — the same reasoning every other tile on that screen follows.
+ */
+export async function chaseCount(runner: Runner = db): Promise<{ needsChase: number; oldestDaysLate: number | null }> {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select count(*)::int        as needs_chase,
+           max(days_late)::int  as oldest_days_late
+    from v_job_work_outstanding
+    where needs_chase
+  `);
+  const r = rows.rows[0] ?? {};
+  return {
+    needsChase: Number(r.needs_chase ?? 0),
+    oldestDaysLate: r.oldest_days_late === null || r.oldest_days_late === undefined
+      ? null
+      : Number(r.oldest_days_late),
+  };
+}
+
 function toRow(r: Record<string, unknown>): JobWorkRow {
   const iso = (v: unknown) =>
     v === null || v === undefined ? null : v instanceof Date ? v.toISOString() : String(v);
@@ -193,6 +312,14 @@ function toRow(r: Record<string, unknown>): JobWorkRow {
     isClosed: r.is_closed === true,
     daysOut: r.days_out === null ? null : Number(r.days_out),
     isOverdue: r.is_overdue === true,
+
+    chases: Number(r.chases ?? 0),
+    promises: Number(r.promises ?? 0),
+    lastChasedAt: iso(r.last_chased_at),
+    lastPromisedBack: iso(r.last_promised_back),
+    effectiveDue: iso(r.effective_due),
+    daysLate: r.days_late === null || r.days_late === undefined ? null : Number(r.days_late),
+    needsChase: r.needs_chase === true,
   };
 }
 

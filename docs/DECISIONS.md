@@ -7413,3 +7413,99 @@ labelled unverified in the source and sits deliberately far above anything this 
 anywhere. CC11 is the reason for that caution: a cap invented as a typo guard refused real money for
 weeks and bent the record around itself. If this one ever refuses a real consignment it is wrong by
 the same mistake, and it is one line.
+
+---
+
+## P18 — chasing work that is out (22 Dec 2026)
+
+Utkarsh, on the Sent Outside register: *"It should give follow up updates as well timely."*
+
+### What was actually missing
+
+P17 could say a consignment was **late**. It could not say whether anyone had done anything about
+it. From the screen, a consignment nobody had touched in three weeks looked exactly like one chased
+this morning — both merely "overdue". The register listed facts and asked for nothing.
+
+### The three load-bearing choices
+
+**A chase is a history, not a field.** `job_work_followup` holds one row per call: when it was made,
+what they said, and the new date they gave if they gave one. This is the third time in this project
+that a status turned out to need a history — artwork approval in P14 and job returns in P17 were the
+first two — and the test is always the same: does the thing happen more than once? A laminator gets
+rung four times about one consignment, and "last chased" alone throws away the three calls that
+explain why.
+
+**The promise moves; the slippage stays readable.** `promised_back` on the newest follow-up that
+carries one supersedes `job_work_out.expected_back` as the date lateness is measured against. A
+vendor who promised Tuesday, was rung on Wednesday and then promised Friday is due on **Friday**.
+The original date stays exactly where it was and `is_overdue` still reports against it, unchanged
+from 0059 — so "promised 14 Dec, now says 23 Dec, promised 3 times" survives on the screen. Only
+what the chase list acts on moves.
+
+**`needs_chase` is not "overdue and nobody rang".** It is computed in the view across four states
+that look alike from outside:
+
+| state | chased? | due date | chase due? |
+|---|---|---|---|
+| never rung, past the window | no | sent + window | **yes** |
+| rung, no answer | yes, recently | unchanged | no — for the window's length |
+| rung, promised a future date | yes | the promise | no |
+| rung, promised a date that has passed | yes | the passed promise | **yes** |
+
+So recording a chase quietens it, a promise quietens it until the promised day arrives, and an
+unanswered call buys only the window's worth of silence. A vendor who keeps promising keeps
+reappearing, which is the behaviour the feature exists for.
+
+### The window is a SETTING, and that is the point
+
+`job_work_chase_after_days` defaults to **7** and is **UNVERIFIED** — my estimate, not a
+measurement. Nobody has said how long a laminator may reasonably sit on a consignment.
+
+It is a row in `app_setting` rather than a constant **because of CC11**. A cap invented as a typo
+guard refused real money for weeks; the threshold that replaced it was invented too, and was only
+right once Utkarsh gave a measured figure. The lesson taken here is not "ask more questions" but
+"make the guess cheap to correct": ADMIN changes it in Admin → Settings, the view reads it through
+`app_setting_int()`, and the register, the chase list and the dashboard tile all move together. The
+fallback is baked into SQL and TypeScript identically, so a missing row degrades the same way in
+both — the arrangement `getAtRiskWindowDays` established.
+
+Zero is allowed and means "chase everything from the day it leaves".
+
+### Append-only, unlike the receipts beside it
+
+`job_work_receipt` is soft-deletable; `job_work_followup` is not, and the distinction is the one
+P17 already drew. A receipt carries a **quantity**, and there is no "record the opposite" for 400
+sheets that were really 4,000 — so a void that leaves the wrong figure visible and struck through is
+the honest correction. A follow-up records that a **conversation** happened. The remedy for a wrong
+one is the remedy for a wrong stage event: record what really happened next. So it follows
+`stage_event` and `design_approval_event`, under the same `forbid_mutation()` trigger.
+
+### A bug the database caught and TypeScript could not
+
+The first version of the view compared `last_promise_at = last_chased_at`. On a consignment that had
+been rung but never given a date, `last_promise_at` is NULL, `NULL = timestamp` is NULL, and the
+whole OR chain evaluated to NULL — so `needs_chase` came back neither true nor false, and the screen
+would have rendered nothing at all for exactly the state the feature was built to surface. A probe
+against the real dev database found it; nothing in the type system would have, because the column is
+typed `boolean` and Postgres happily returns NULL for it. It is now `IS NOT DISTINCT FROM`, and
+`tests/job-work-followup.test.ts` asserts the raw column is **not null** rather than only that it is
+false, which is the assertion that would have failed.
+
+### What is deliberately not here
+
+**No notification.** Nothing is emailed, messaged or pushed, because this system has no outbound
+channel and building one for this would be a bigger decision than the feature. "Timely" is served
+by the figure appearing where people already look: the register opens with it, and the dashboard
+carries a tile. The tile **hides at zero**, unlike the pending-tasks tile beside it — "nothing to
+chase" is the normal state of a good week, and a permanent 0 trains people to stop reading the row.
+
+**No automatic chasing.** The cron that recomputes PO status could equally mark consignments as
+chased on a schedule; it does not, because a follow-up asserts that somebody spoke to somebody, and
+a row the system wrote itself would be a lie of exactly the kind this table exists to prevent.
+
+**No edit and no void**, per the append-only choice above.
+
+### Unverified
+
+`job_work_chase_after_days` = **7 days**, as above. The one figure in this feature that is mine
+rather than the factory's.

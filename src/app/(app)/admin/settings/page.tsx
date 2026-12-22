@@ -4,7 +4,9 @@ import Link from "next/link";
 import { requireAccess } from "@/auth/guard";
 import { AdcWindowForm } from "@/components/materials/adc-window-form";
 import { GsmToleranceForm } from "@/components/materials/gsm-tolerance-form";
+import { ChaseWindowForm } from "@/components/job-work-out/chase-window-form";
 import { AtRiskWindowForm, AutoCloseBelowForm } from "@/components/stages/settings-form";
+import { getChaseAfterDays } from "@/modules/job-work-out/queries";
 import { getAdcWindowDays, getGsmTolerancePct } from "@/modules/materials/queries";
 import { getAtRiskWindowDays, getAutoCloseBelow } from "@/modules/stages/queries";
 
@@ -13,12 +15,14 @@ export const metadata: Metadata = { title: "Settings · JSS MIS" };
 export default async function AdminSettingsPage() {
   await requireAccess("admin", "write");
 
-  const [atRiskWindowDays, autoCloseBelow, gsmTolerancePct, adcWindowDays] = await Promise.all([
-    getAtRiskWindowDays(),
-    getAutoCloseBelow(),
-    getGsmTolerancePct(),
-    getAdcWindowDays(),
-  ]);
+  const [atRiskWindowDays, autoCloseBelow, gsmTolerancePct, adcWindowDays, chaseAfterDays] =
+    await Promise.all([
+      getAtRiskWindowDays(),
+      getAutoCloseBelow(),
+      getGsmTolerancePct(),
+      getAdcWindowDays(),
+      getChaseAfterDays(),
+    ]);
 
   return (
     <div>
@@ -48,6 +52,12 @@ export default async function AdminSettingsPage() {
 
       <section className="mt-4 rounded-lg border p-4">
         <AdcWindowForm current={adcWindowDays} />
+      </section>
+
+      {/* P18. Last, because it is the newest and the least settled: unlike the
+          four above it, nobody has yet given a measured figure for it. */}
+      <section className="mt-4 rounded-lg border p-4">
+        <ChaseWindowForm current={chaseAfterDays} />
       </section>
 
       <p className="text-muted-foreground mt-6 max-w-prose text-[13px]">
