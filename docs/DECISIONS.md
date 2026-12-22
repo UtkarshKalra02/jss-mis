@@ -7863,3 +7863,92 @@ own screen, and "One form, one way" (per-field errors, a shared Field, required
 marks derived from the schemas) is still unbuilt in BACKLOG from 8 Dec. This
 change fixed the path somebody was actually standing on. It is not a system-wide
 answer, and should not be read as one.
+
+---
+
+## CC12 — the Job Work In server error, and "+ New" on the other masters
+
+23 Dec 2026. Utkarsh: "Apply the + New treatment to the other masters too also
+fix server error."
+
+### The server error
+
+`cardsForPicker` hand-typed `status in ('Planned', 'Released', 'On Hold')` into
+a raw ``sql`` `` template. **'Released' is not a `job_card_status.`** The real
+values are Planned, In Process, On Hold, Completed, Cancelled. Postgres rejected
+the whole statement, so the function threw on every call — and because the Job
+Work In page calls it for anyone with write access, that page was a server error
+for ADMIN, PLANNER, ACCOUNTS, FLOOR and DATA_ENTRY_FULL.
+
+**Nothing caught it and nothing could have.** 1,155 tests, typecheck, lint and
+the production health probe all passed. A ``sql`` `` template is a string as far
+as tsc is concerned, and `cardsForPicker` had **no test of any kind** — it was
+written and shipped without ever being executed.
+
+Three things changed, in increasing order of how much they matter:
+
+1. The query is rewritten through the Drizzle query builder. `inArray(jobCard.status, …)` makes the same mistake a **compile error**.
+2. `OPEN_JOB_CARD_STATUSES` is exported from `job-cards/queries` and imported wherever "open cards" is meant. The second copy of the list was the wrong one; now there is one copy.
+3. **`tests/queries-smoke.test.ts`** calls every query that can be called with no arguments and asserts it does not throw. It proves nothing about whether an answer is *right* — that is what the real tests are for — but a query that cannot run at all can no longer reach production unnoticed. Verified by reintroducing a broken predicate and watching it fail, naming the function.
+
+The smoke test lists `items` explicitly with the call the screen makes, rather
+than exempting the module: "items has no zero-arg query" would otherwise read as
+"items is covered", which is exactly the silent pass the test exists to refuse.
+
+### Redirects were being swallowed in four modules
+
+Found while chasing the above. `requireAccess()` signs an expired or
+unauthorised session out by calling `redirect()`, and **`redirect()` works by
+throwing**. `job-work-in`, `job-work-out`, `petty-cash` and `enquiries` had not
+one `unstable_rethrow` between them across 30 catch blocks, so an expired
+session showed a flat "could not do that" on the screen the person was already
+stuck on, with no way to tell it from a real refusal. All 30 now rethrow.
+
+### "+ New" on the other masters
+
+The pattern is Busy's and Tally's: **make the master from the field that needs
+it.** `QuickAddPanel` in `components/ui/quick-add.tsx` now holds the plumbing —
+the separate `<form>` (a form inside a form is invalid HTML and browsers drop
+the inner one), the effect keyed on the state object rather than on the callback
+parents recreate each render, and rendering `message` as well as `error`.
+
+What it deliberately does **not** do is decide the minimum fields. That is a
+judgement per master, and burying it in a shared component is how a shared
+component starts lying about one of its callers.
+
+| Master | Where | Decision |
+|---|---|---|
+| Job work party | Arrival form | Done 22 Dec |
+| **Material** | **Goods receipt** | **Built.** Four fields: name, unit, category, type |
+| **Vendor (job work out)** | **Send Out** | **Built.** Name, phone |
+| Client | PO, enquiry, design | **Already done, and better.** `ClientPicker` is a typed field with fuzzy matching that creates on the fly (K20a) |
+| Machine | — | **Not built.** No create action and no master screen anywhere; see BACKLOG |
+
+**Materials: the receipt only, not issue or adjustment.** You cannot issue or
+adjust a material you have never received, so a `+ New` on those screens would
+make a row with no stock and look as though it had worked. The receipt is where
+a material legitimately enters.
+
+**The material quick-add asks for the unit and never defaults it.** A wrong unit
+does not fail — it silently records 500 kilos as 500 sheets, and every later
+quantity inherits that. The SKU is built from the category and type codes, so
+neither of those can be guessed either.
+
+**The vendor quick-add reuses `addVendorAction`.** It only needed to hand the new
+row's id back, which the master screen ignores. A second write path for the same
+table is how two sets of rules start disagreeing about what a vendor is.
+
+**The receipt's panel remembers which line asked.** With four lines typed,
+landing a new material in the wrong row is worse than not selecting at all,
+because it silently changes a line somebody had already finished.
+
+Two things tsc caught in the row handed back to the picker, both worth recording
+because neither would have failed loudly: `closingStock` is a **string** (the
+column is numeric and Drizzle hands numerics back as strings), and `unit` had to
+be the enum union rather than `string`. Nothing in that row is invented — a
+material created a second ago genuinely has no size, gsm or finish, and
+genuinely has no stock.
+
+The Send Out form's "no vendors yet, add one below" early return is gone. It
+used to mean leaving the screen; the panel is now on it, so an empty list is a
+prompt rather than a dead end.

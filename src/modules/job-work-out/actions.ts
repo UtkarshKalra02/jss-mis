@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { db } from "@/db";
@@ -48,9 +49,19 @@ export type FormState = {
   ok: boolean;
   error: string | null;
   message?: string;
+  /**
+   * The id of a row this action just created, so a quick-add panel can select
+   * it in the field the clerk was already standing in.
+   */
+  createdId?: string;
 };
 
-const ok = (message?: string): FormState => ({ ok: true, error: null, message });
+const ok = (message?: string, createdId?: string): FormState => ({
+  ok: true,
+  error: null,
+  message,
+  createdId,
+});
 const fail = (error: string): FormState => ({ ok: false, error });
 
 function revalidate() {
@@ -73,6 +84,16 @@ async function requireJobWorkWriter(): Promise<Actor> {
  * costing number is. A failed insert must not burn a challan number: a gap in
  * JW-2026-#### is a document somebody will go looking for, and it would never
  * be found because it never existed.
+ */
+/*
+ * unstable_rethrow IN EVERY CATCH (23 Dec 2026).
+ *
+ * requireAccess() signs an expired or unauthorised session out by calling
+ * redirect(), and redirect() works by THROWING. A catch that swallows it turns
+ * "your session ended, log in again" into a flat "could not do that" on the
+ * screen the person is already stuck on, with no way to tell the two apart.
+ * Found while chasing the Job Work In server error; these four modules had not
+ * one rethrow between them.
  */
 export async function sendOutAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
@@ -113,6 +134,7 @@ export async function sendOutAction(_prev: FormState, formData: FormData): Promi
     revalidate();
     return ok(`${challanNo} — ${Number(v.sentQty).toLocaleString("en-IN")} ${v.unit} sent out.`);
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that consignment."));
   }
 }
@@ -162,6 +184,7 @@ export async function receiveAction(_prev: FormState, formData: FormData): Promi
           : `${back.toLocaleString("en-IN")} ${consignment.unit} received, which is ${Math.abs(balance).toLocaleString("en-IN")} MORE than went out. Check the figures.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that return."));
   }
 }
@@ -210,6 +233,7 @@ export async function followUpAction(_prev: FormState, formData: FormData): Prom
         : `Follow-up recorded against ${consignment.challanNo}. No date promised, so it stays on the chase list.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that follow-up."));
   }
 }
@@ -235,6 +259,7 @@ export async function voidReceiptAction(_prev: FormState, formData: FormData): P
     revalidate();
     return ok("Return voided. It stays on the record, struck through.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not void that return."));
   }
 }
@@ -289,6 +314,7 @@ export async function saveChaseWindowAction(
         : `Chase window set to ${next} ${next === 1 ? "day" : "days"}.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save the setting."));
   }
 }
@@ -309,7 +335,7 @@ export async function addVendorAction(_prev: FormState, formData: FormData): Pro
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
-    await auditedInsert(actor, vendor, {
+    const created = await auditedInsert(actor, vendor, {
       name: v.name,
       phone: v.phone,
       contact: v.contact,
@@ -317,8 +343,14 @@ export async function addVendorAction(_prev: FormState, formData: FormData): Pro
     });
 
     revalidate();
-    return ok(`${v.name} added.`);
+    /*
+     * The id travels back so a quick-add panel beside the "Where it went" box
+     * can select the vendor it just made (23 Dec 2026). The vendor master
+     * screen ignores it, which costs nothing.
+     */
+    return ok(`${v.name} added.`, created.id);
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not add that vendor."));
   }
 }

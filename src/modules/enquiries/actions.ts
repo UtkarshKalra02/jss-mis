@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { eq } from "drizzle-orm";
 
 import { requireAccess } from "@/auth/guard";
@@ -94,6 +95,16 @@ function lostFieldsFor(
     : { lostReason: null, lostNotes: null };
 }
 
+/*
+ * unstable_rethrow IN EVERY CATCH (23 Dec 2026).
+ *
+ * requireAccess() signs an expired or unauthorised session out by calling
+ * redirect(), and redirect() works by THROWING. A catch that swallows it turns
+ * "your session ended, log in again" into a flat "could not do that" on the
+ * screen the person is already stuck on, with no way to tell the two apart.
+ * Found while chasing the Job Work In server error; these four modules had not
+ * one rethrow between them.
+ */
 export async function createEnquiryAction(
   _prev: FormState,
   form: FormData,
@@ -155,6 +166,7 @@ export async function createEnquiryAction(
     refreshed(row.id);
     return ok(`${row.enquiryNo} recorded.`, `/enquiries/${row.id}`);
   } catch (error) {
+    unstable_rethrow(error);
     // Its message is written for the person at the desk and names the
     // candidates, so it is passed through rather than flattened into
     // "something went wrong" by actionError.
@@ -213,6 +225,7 @@ export async function updateEnquiryAction(
     refreshed(v.id);
     return ok("Enquiry updated.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not update that enquiry."));
   }
 }
@@ -259,6 +272,7 @@ export async function setEnquiryStatusAction(
         : `Marked ${v.status}.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not change that status."));
   }
 }
@@ -301,6 +315,7 @@ export async function assignEnquiryOwnerAction(
     refreshed(id);
     return ok("Enquiry reassigned.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not reassign that enquiry."));
   }
 }
@@ -344,6 +359,7 @@ export async function linkPurchaseOrderAction(
     refreshed(enquiryId);
     return ok("Purchase order linked.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not link that purchase order."));
   }
 }
@@ -365,6 +381,7 @@ export async function unlinkPurchaseOrderAction(
     refreshed(enquiryId);
     return ok("Purchase order unlinked.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not unlink that purchase order."));
   }
 }
@@ -391,6 +408,7 @@ export async function removeEnquiryAction(
     refreshed(id);
     return ok("Enquiry removed.", "/enquiries");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not remove that enquiry."));
   }
 }

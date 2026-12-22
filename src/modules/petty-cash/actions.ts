@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { auditedInsert, auditedRestore, auditedSoftDelete, type Actor } from "@/db/audit";
@@ -63,6 +64,16 @@ function revalidate() {
  * somebody gives the column a default. Saying the null out loud is what makes
  * the CHECK's two branches both reachable from here.
  */
+/*
+ * unstable_rethrow IN EVERY CATCH (23 Dec 2026).
+ *
+ * requireAccess() signs an expired or unauthorised session out by calling
+ * redirect(), and redirect() works by THROWING. A catch that swallows it turns
+ * "your session ended, log in again" into a flat "could not do that" on the
+ * screen the person is already stuck on, with no way to tell the two apart.
+ * Found while chasing the Job Work In server error; these four modules had not
+ * one rethrow between them.
+ */
 export async function addPettyCashEntryAction(
   _prev: FormState,
   formData: FormData,
@@ -90,6 +101,7 @@ export async function addPettyCashEntryAction(
         : `₹${v.amount} recorded as spent.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save that entry."));
   }
 }
@@ -129,6 +141,7 @@ export async function voidPettyCashEntryAction(
     revalidate();
     return ok("Entry voided. It stays on the sheet, struck through, and leaves the balance.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not void that entry."));
   }
 }
@@ -159,6 +172,7 @@ export async function restorePettyCashEntryAction(
     revalidate();
     return ok("Entry put back. It counts towards the balance again.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not put that entry back."));
   }
 }

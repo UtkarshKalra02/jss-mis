@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { QuickAddVendor } from "@/components/job-work-out/quick-add-vendor";
 import { sendOutAction, type FormState } from "@/modules/job-work-out/actions";
 import { materialUnits } from "@/modules/job-work-out/validation";
 
@@ -55,6 +56,17 @@ export function SendOutForm({
   const [state, action] = useActionState(sendOutAction, initialState);
   const [qty, setQty] = useState("");
 
+  /*
+   * The vendor box is controlled so a vendor made from "+ New" can be selected
+   * the moment it exists (23 Dec 2026). `justAdded` holds the new row until
+   * revalidation hands this component a fresh `vendors` list — without it the
+   * select would carry an id that matches no <option> and show blank, which
+   * looks exactly like the save having failed.
+   */
+  const [vendorId, setVendorId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [justAdded, setJustAdded] = useState<{ id: string; name: string } | null>(null);
+
   useEffect(() => {
     if (state.ok) setQty("");
   }, [state]);
@@ -73,17 +85,29 @@ export function SendOutForm({
     );
   }
 
-  if (vendors.length === 0) {
-    return (
-      <p className="text-muted-foreground text-[13px]">
-        No vendors yet. Add one below before recording a consignment — a challan has to say
-        who it went to.
-      </p>
-    );
-  }
+  /*
+   * No early return for an empty vendor list any more. It used to say "add one
+   * below", which meant leaving this screen; now the panel is right here, so an
+   * empty list is a prompt rather than a dead end.
+   */
+  const knownVendors = justAdded && !vendors.some((v) => v.id === justAdded.id)
+    ? [{ id: justAdded.id, name: justAdded.name, phone: null }, ...vendors]
+    : vendors;
 
   return (
-    <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="space-y-3">
+      {adding ? (
+        <QuickAddVendor
+          onAdded={(id, label) => {
+            setJustAdded({ id, name: label.replace(/ added\.$/, "") });
+            setVendorId(id);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : null}
+
+      <form action={action} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <div className="grid gap-1.5 sm:col-span-2 lg:col-span-1">
         <Label htmlFor="jw-item">Item going out</Label>
         <select id="jw-item" name="poItemId" required className={selectClass} defaultValue="">
@@ -115,17 +139,35 @@ export function SendOutForm({
 
       <div className="grid gap-1.5">
         <Label htmlFor="jw-vendor">Where it went</Label>
-        <select id="jw-vendor" name="vendorId" required className={selectClass} defaultValue="">
-          <option value="" disabled>
-            Choose a vendor…
-          </option>
-          {vendors.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.name}
-              {v.phone ? ` · ${v.phone}` : ""}
+        <div className="flex items-center gap-2">
+          <select
+            id="jw-vendor"
+            name="vendorId"
+            required
+            className={selectClass}
+            value={vendorId}
+            onChange={(e) => setVendorId(e.target.value)}
+          >
+            <option value="" disabled>
+              {knownVendors.length === 0 ? "No vendors yet — add one" : "Choose a vendor…"}
             </option>
-          ))}
-        </select>
+            {knownVendors.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name}
+                {v.phone ? ` · ${v.phone}` : ""}
+              </option>
+            ))}
+          </select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setAdding(true)}
+            disabled={adding}
+          >
+            + New
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-1.5">
@@ -188,7 +230,8 @@ export function SendOutForm({
         {state.ok && state.message ? (
           <p className="text-[13px] text-emerald-700 dark:text-emerald-400">{state.message}</p>
         ) : null}
-      </div>
-    </form>
+        </div>
+      </form>
+    </div>
   );
 }

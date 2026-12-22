@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
-import { jobWorkInReturn, jobWorkParty, jobWorkPartyFollowup } from "@/db/schema";
+import { jobCard, jobWorkInReturn, jobWorkParty, jobWorkPartyFollowup } from "@/db/schema";
+import { OPEN_JOB_CARD_STATUSES } from "@/modules/job-cards/queries";
 
 /**
  * Reads for job work coming in (section P19).
@@ -401,19 +402,37 @@ export async function cardsFor(jobWorkInId: string, runner: Runner = db) {
 }
 
 /** Job cards a consignment could be attached to — open ones, newest first. */
+/**
+ * The open job cards a consignment can be attached to.
+ *
+ * THE QUERY BUILDER, NOT A RAW TEMPLATE. The first version of this hand-typed
+ * `status in ('Planned', 'Released', 'On Hold')` into a sql`` template, and
+ * 'Released' is not a job_card_status — the real values are Planned, In
+ * Process, On Hold, Completed, Cancelled. Postgres rejected the whole
+ * statement, so this threw on every call, and because the Job Work In page
+ * calls it for anyone who can write, that page was a server error for ADMIN,
+ * PLANNER, ACCOUNTS, FLOOR and DATA_ENTRY_FULL. Typecheck could not see it:
+ * a sql`` template is a string to tsc. Through `inArray` the same mistake is a
+ * compile error, and the status list is imported rather than retyped.
+ */
 export async function cardsForPicker(runner: Runner = db, limit = 100) {
-  const rows = await runner.execute<Record<string, unknown>>(sql`
-    select jc.id, jc.jc_no, jc.status, jc.planned_date
-      from job_card jc
-     where jc.deleted_at is null and jc.status in ('Planned', 'Released', 'On Hold')
-     order by jc.planned_date desc nulls last, jc.jc_no desc
-     limit ${limit}
-  `);
-  return rows.rows.map((r) => ({
-    id: String(r.id),
-    jcNo: String(r.jc_no),
+  const rows = await runner
+    .select({
+      id: jobCard.id,
+      jcNo: jobCard.jcNo,
+      status: jobCard.status,
+      plannedDate: jobCard.plannedDate,
+    })
+    .from(jobCard)
+    .where(and(isNull(jobCard.deletedAt), inArray(jobCard.status, OPEN_JOB_CARD_STATUSES)))
+    .orderBy(sql`${jobCard.plannedDate} desc nulls last`, desc(jobCard.jcNo))
+    .limit(limit);
+
+  return rows.map((r) => ({
+    id: r.id,
+    jcNo: r.jcNo,
     status: String(r.status),
-    plannedDate: r.planned_date === null ? null : String(r.planned_date),
+    plannedDate: r.plannedDate === null ? null : String(r.plannedDate),
   }));
 }
 

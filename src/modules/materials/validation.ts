@@ -138,6 +138,35 @@ export function refineBundles(
   }
 }
 
+/**
+ * The least a material can be created with, from a goods receipt (23 Dec 2026).
+ *
+ * A SCHEMA, not checks inline in the action, so these rules are testable
+ * without an authenticated session — the convention the rest of this module
+ * already follows.
+ *
+ * FOUR FIELDS, because none of them can be guessed. The SKU is built from the
+ * category and type codes, and the unit decides what every later quantity
+ * MEANS: a unit that is wrong does not fail, it silently records 500 kilos as
+ * 500 sheets. Size, GSM, colour, finish and reorder levels are all genuinely
+ * optional and wait for the material's own screen.
+ */
+export const quickMaterialSchema = z.object({
+  name: z.string().trim().min(1, "Give the material a name.").max(200, "That name is too long."),
+  categoryId: z.uuid({ message: "Choose a category." }),
+  typeId: z.uuid({ message: "Choose a material type." }),
+  unit: z.enum(materialUnitEnum.enumValues, { message: "Choose the unit it is counted in." }),
+});
+
+export function parseQuickMaterial(formData: FormData) {
+  return quickMaterialSchema.safeParse({
+    name: formData.get("name"),
+    categoryId: formData.get("categoryId"),
+    typeId: formData.get("typeId"),
+    unit: formData.get("unit"),
+  });
+}
+
 export const grnLineSchema = z
   .object({
     materialId: z.uuid({ message: "Choose the material." }),

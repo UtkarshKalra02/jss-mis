@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { GrnForm } from "@/components/materials/grn-form";
-import { listMaterialOptions } from "@/modules/materials/queries";
+import { listCategories, listMaterialOptions, listTypes } from "@/modules/materials/queries";
 
 export const metadata: Metadata = { title: "Receive material · JSS MIS" };
 
@@ -14,7 +14,16 @@ export default async function ReceivePage({
 }) {
   await requireAccess("material", "write");
   const { material } = await searchParams;
-  const materials = await listMaterialOptions();
+  /*
+   * Categories and types are fetched so a material can be created from the
+   * receipt itself: the SKU is built from their codes, so neither can be
+   * guessed. Two small reference tables, loaded alongside the material list.
+   */
+  const [materials, categories, types] = await Promise.all([
+    listMaterialOptions(),
+    listCategories(),
+    listTypes(),
+  ]);
 
   /*
    * 5xl, not 4xl: a line here carries seven columns, and at 4xl the two
@@ -32,7 +41,12 @@ export default async function ReceivePage({
         One vendor document per receipt. Every line becomes a batch that issues draw from.
       </p>
       <div className="mt-8">
-        <GrnForm materials={materials} presetMaterialId={material} />
+        <GrnForm
+          materials={materials}
+          categories={categories}
+          types={types}
+          presetMaterialId={material}
+        />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 "use server";
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -24,6 +24,7 @@ import {
   materialIssue,
   materialType,
 } from "@/db/schema";
+import { materialUnitEnum } from "@/db/schema/enums";
 import { actionError } from "@/lib/action-error";
 import { todayIST } from "@/lib/dates";
 import { allocateNumber } from "@/lib/numbering";
@@ -43,6 +44,7 @@ import {
   grnSchema,
   issueSchema,
   materialSchema,
+  parseQuickMaterial,
   type MaterialInput,
 } from "./validation";
 
@@ -59,13 +61,44 @@ export type FormState = {
   error: string | null;
   message?: string;
   redirectTo?: string;
+  /**
+   * The id of a row this action just created, so a quick-add panel can select
+   * it in the field the clerk was already standing in. Set only by the
+   * quick-add actions; everything else leaves it undefined.
+   */
+  createdId?: string;
+  /**
+   * The new material as the receipt form's picker needs to display it, so the
+   * row is selectable before revalidation lands. Shaped to match
+   * listMaterialOptions(), which is what that picker is fed.
+   */
+  createdMaterial?: {
+    id: string;
+    sku: string;
+    name: string;
+    categoryName: string;
+    typeName: string;
+    typeId: string;
+    size: string | null;
+    gsm: number | null;
+    finish: string | null;
+    unit: (typeof materialUnitEnum.enumValues)[number];
+    /**
+     * A STRING, because the column is numeric and Drizzle hands numerics back
+     * as strings — tsc caught this being written as a number. A material that
+     * exists but has never been received has "0", not 0, and the receipt being
+     * typed is what will give it some.
+     */
+    closingStock: string;
+  };
 };
 
-const ok = (message?: string, redirectTo?: string): FormState => ({
+const ok = (message?: string, redirectTo?: string, createdId?: string): FormState => ({
   ok: true,
   error: null,
   message,
   redirectTo,
+  createdId,
 });
 const fail = (error: string): FormState => ({ ok: false, error });
 
@@ -158,6 +191,101 @@ export async function allocateSku(tx: Tx, categoryId: string, typeId: string): P
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${prefix}))`);
   const existing = await skusUnderPrefix(prefix, tx);
   return formatSku(prefix, nextSkuNumber(existing, prefix));
+}
+
+/**
+ * Adds a material WITHOUT LEAVING THE GOODS RECEIPT (23 Dec 2026).
+ *
+ * Utkarsh: "Apply the + New treatment to the other masters too." A tempo
+ * arrives with board nobody has entered, and the alternative was to abandon a
+ * half-typed receipt, find the materials screen, fill in a form with reorder
+ * levels and remarks on it, and come back to retype the lot.
+ *
+ * FOUR FIELDS, because a material genuinely cannot exist without them: the SKU
+ * is built from the category and type codes, so neither can be guessed, and the
+ * unit decides what every later quantity MEANS. Getting the unit wrong does not
+ * fail — it silently records 500 kilos as 500 sheets — so it is asked here
+ * rather than defaulted.
+ *
+ * Size, GSM, colour, finish, reorder levels and remarks are all left for the
+ * material's own screen. None of them stops a receipt being recorded today.
+ */
+export async function quickAddMaterialAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireStoreWriter();
+
+    const parsed = parseQuickMaterial(formData);
+    if (!parsed.success) return fail(firstIssue(parsed.error));
+    const { name, categoryId, typeId, unit } = parsed.data;
+
+    const { created, categoryName, typeName } = await db.transaction(async (tx) => {
+      const sku = await allocateSku(tx, categoryId, typeId);
+      const row = await auditedInsert(
+        actor,
+        material,
+        {
+          sku,
+          name,
+          categoryId,
+          typeId,
+          unit,
+          isActive: true,
+        },
+        tx,
+      );
+      const [cat] = await tx
+        .select({ name: materialCategory.name })
+        .from(materialCategory)
+        .where(eq(materialCategory.id, categoryId))
+        .limit(1);
+      const [typ] = await tx
+        .select({ name: materialType.name })
+        .from(materialType)
+        .where(eq(materialType.id, typeId))
+        .limit(1);
+      return { created: row, categoryName: cat?.name ?? "", typeName: typ?.name ?? "" };
+    });
+
+    revalidatePath("/materials");
+    revalidatePath("/materials/receive");
+    revalidatePath("/store");
+
+    /*
+     * The whole pickable row travels back, not just the id.
+     *
+     * The receipt form's picker shows sku, name, category, type, size, gsm,
+     * finish, unit and stock. Handed only an id it would show a blank row until
+     * revalidation caught up, which looks exactly like the save having failed.
+     * Nothing here is invented: a material created a second ago genuinely has
+     * no size, gsm or finish and genuinely has no stock — the receipt being
+     * typed is what will give it some.
+     */
+    return {
+      ok: true,
+      error: null,
+      message: `${created.sku} — ${created.name} added.`,
+      createdId: created.id,
+      createdMaterial: {
+        id: created.id,
+        sku: created.sku,
+        name: created.name,
+        categoryName,
+        typeName,
+        typeId,
+        size: null,
+        gsm: null,
+        finish: null,
+        unit: created.unit,
+        closingStock: "0",
+      },
+    };
+  } catch (error) {
+    unstable_rethrow(error);
+    return fail(actionError(error, "Could not add the material."));
+  }
 }
 
 export async function createMaterialAction(

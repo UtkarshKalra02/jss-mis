@@ -32,6 +32,23 @@ type Runner = typeof db | Tx;
 
 const LIVE = isNull(jobCard.deletedAt);
 
+/**
+ * A card the floor could still be working from.
+ *
+ * Completed and Cancelled are history, and burying this week's six cards under
+ * two years of them is the failure the Item Tracker's open-only default exists
+ * to prevent (F22).
+ *
+ * ONE LIST, EXPORTED, because the second copy of it was wrong. On 23 Dec 2026
+ * the job-work card picker was written with a hand-typed
+ * `status in ('Planned', 'Released', 'On Hold')` — and 'Released' is not a
+ * job_card_status. Postgres rejected the whole query, so Job Work In threw a
+ * server error for every role that can write to it. A raw sql`` template is
+ * invisible to tsc; `inArray(jobCard.status, …)` is not. Anything that needs
+ * "open cards" imports this and goes through the query builder.
+ */
+export const OPEN_JOB_CARD_STATUSES = ["Planned", "In Process", "On Hold"] as const;
+
 export type JobCardDetail = {
   id: string;
   jcNo: string;
@@ -451,15 +468,7 @@ export async function searchJobCards(
     sql`${jobCard.status}::text ilike ${like}`,
   ]);
 
-  /*
-   * "Open" here means a card the floor could still be working from. A
-   * completed or cancelled card is history, and burying this week's six cards
-   * under two years of them is the failure the Item Tracker's open-only
-   * default exists to prevent (F22).
-   */
-  const openOnly = opts.openOnly
-    ? inArray(jobCard.status, ["Planned", "In Process", "On Hold"])
-    : undefined;
+  const openOnly = opts.openOnly ? inArray(jobCard.status, OPEN_JOB_CARD_STATUSES) : undefined;
 
   return db
     .select({

@@ -1207,3 +1207,45 @@ should use the tick-box pattern instead.
 prompted to, so parties created at the gate will keep their allotted codes. That
 is probably fine and is being left deliberately — but if staff start wanting
 real codes, the prompt belongs on the party screen, not in the hurry.
+
+---
+
+## Machines have no master screen at all — NOT BUILT
+
+Raised 23 Dec 2026, while applying "+ New" to the other masters.
+
+`machine` is picked on the job card, run sheet and gang release forms, and
+`machineOptions()` reads it. But there is **no create action, no edit action and
+no screen anywhere** — the rows are seeded and can only be changed by a
+migration.
+
+So a `+ New` for machines is not the small wiring job the others were: it needs
+a master screen, a create action, a role decision about who may add one, and a
+view on whether `sequence` and `is_active` are things anybody should be editing
+from the browser.
+
+Probably correct to leave alone. A press is bought once every few years, not
+received at the gate with a tempo waiting, so the case that justified the other
+quick-adds does not apply. Worth doing the first time somebody actually needs a
+machine that is not in the list — and then as a proper screen, not a panel.
+
+## "+ New" is on the receipt only, for materials
+
+Deliberate, recorded so it does not read as an oversight. Issue and adjustment
+both operate on material already in stock, and you cannot issue or adjust
+something you have never received. A quick-add on those screens would create a
+row with no stock and look as though it had worked.
+
+If a reason appears to create a material from an issue — a correction, say — it
+needs thinking about rather than copying the receipt's panel across.
+
+## Every other picker is still a plain select or search
+
+`QuickAddPanel` makes the next one cheap, but these were left alone because
+nothing yet says they bite:
+
+  - `stage` — seeded reference data, same situation as machines.
+  - `material_category` and `material_type` — needed BY the material quick-add,
+    so a nested quick-add. Possible, not obviously wanted.
+  - `grn.vendor` is still free text (carried from the P17 note): typos become
+    separate vendors and no per-vendor question about purchases can be answered.

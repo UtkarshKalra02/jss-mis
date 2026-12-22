@@ -2,6 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { db } from "@/db";
@@ -95,6 +96,16 @@ async function requireJobWorkInWriter(): Promise<Actor> {
 }
 
 /** Records their material arriving. */
+/*
+ * unstable_rethrow IN EVERY CATCH (23 Dec 2026).
+ *
+ * requireAccess() signs an expired or unauthorised session out by calling
+ * redirect(), and redirect() works by THROWING. A catch that swallows it turns
+ * "your session ended, log in again" into a flat "could not do that" on the
+ * screen the person is already stuck on, with no way to tell the two apart.
+ * Found while chasing the Job Work In server error; these four modules had not
+ * one rethrow between them.
+ */
 export async function receiveInAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
     const actor = await requireJobWorkInWriter();
@@ -155,6 +166,7 @@ export async function receiveInAction(_prev: FormState, formData: FormData): Pro
       `${created.challanNo} recorded: ${Number(v.receivedQty).toLocaleString("en-IN")} ${v.unit} in for ${n === 1 ? "one process" : `${n} processes`}.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that arrival."));
   }
 }
@@ -195,6 +207,7 @@ export async function returnOutAction(_prev: FormState, formData: FormData): Pro
           : `${back.toLocaleString("en-IN")} ${job.unit} back, which is ${Math.abs(balance).toLocaleString("en-IN")} MORE than arrived. Check the figures.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that return."));
   }
 }
@@ -212,6 +225,7 @@ export async function voidReturnAction(_prev: FormState, formData: FormData): Pr
     revalidate();
     return ok("Return voided. It stays on the record, struck through.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not void that return."));
   }
 }
@@ -254,6 +268,7 @@ export async function billingAction(_prev: FormState, formData: FormData): Promi
     }
     return ok("Billing cleared on this consignment.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save the billing details."));
   }
 }
@@ -298,6 +313,7 @@ export async function paymentFollowUpAction(
         : `Follow-up recorded against ${party.name}. No date given, so they stay on the list.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not record that follow-up."));
   }
 }
@@ -336,6 +352,7 @@ export async function createPartyAction(
     revalidate();
     return ok(`${created.name} added, paying in ${created.paymentTermsDays} days.`);
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not add that party."));
   }
 }
@@ -393,6 +410,7 @@ export async function quickAddPartyAction(
     revalidate();
     return ok(`${created.name} added as ${created.code}.`, created.id);
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not add that party."));
   }
 }
@@ -417,6 +435,7 @@ export async function updatePartyAction(
     revalidate();
     return ok(`${v.name} saved.`);
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save that party."));
   }
 }
@@ -452,6 +471,7 @@ export async function setPartyActiveAction(
         : `${party.name} is no longer active. Their consignments and bills are untouched.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save that."));
   }
 }
@@ -488,6 +508,7 @@ export async function addProcessAction(
     revalidate();
     return ok("Process added.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not add that process."));
   }
 }
@@ -514,6 +535,7 @@ export async function removeProcessAction(
     revalidate();
     return ok("Process removed.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not remove that process."));
   }
 }
@@ -559,6 +581,7 @@ export async function attachToCardAction(
     revalidatePath(`/job-cards/${v.jobCardId}`);
     return ok("Added to the job card.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not add it to that card."));
   }
 }
@@ -579,6 +602,7 @@ export async function detachFromCardAction(
     revalidate();
     return ok("Taken off the job card.");
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not take it off that card."));
   }
 }
@@ -616,6 +640,7 @@ export async function savePaymentChaseWindowAction(
         : `Payment follow-up interval set to ${next} ${next === 1 ? "day" : "days"}.`,
     );
   } catch (error) {
+    unstable_rethrow(error);
     return fail(actionError(error, "Could not save the setting."));
   }
 }

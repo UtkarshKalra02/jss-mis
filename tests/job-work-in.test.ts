@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { SYSTEM_ACTOR, auditedInsert, auditedSoftDelete, type Tx } from "@/db/audit";
@@ -14,6 +14,7 @@ import {
 import { allocateNumber } from "@/lib/numbering";
 import {
   cardsFor,
+  cardsForPicker,
   getJobWorkIn,
   getPaymentChaseAfterDays,
   jobWorkInRegister,
@@ -837,6 +838,81 @@ describe("a job card for their material", () => {
       tx,
     );
   }
+
+  /*
+   * THE TEST THAT WAS MISSING, AND WHAT IT COST.
+   *
+   * cardsForPicker shipped on 22 Dec 2026 with no test of any kind. It
+   * hand-typed `status in ('Planned', 'Released', 'On Hold')` into a raw sql``
+   * template; 'Released' is not a job_card_status, so Postgres rejected the
+   * whole statement and the function threw on EVERY call. The Job Work In page
+   * calls it for anybody with write access, so that page was a server error for
+   * ADMIN, PLANNER, ACCOUNTS, FLOOR and DATA_ENTRY_FULL — while 1,155 tests,
+   * typecheck, lint and the production health probe all passed, because a
+   * sql`` template is just a string to tsc and nothing executed this one.
+   *
+   * Utkarsh found it by opening the screen.
+   */
+  it(
+    "offers the open cards and leaves out the finished ones",
+    async () => {
+      await inRollback(async (tx) => {
+        const planned = await makeCard(tx);
+        const inProcess = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCard,
+          { jcNo: uniq("JC-TEST-"), status: "In Process" },
+          tx,
+        );
+        const held = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCard,
+          { jcNo: uniq("JC-TEST-"), status: "On Hold", holdReason: "waiting on paper" },
+          tx,
+        );
+        const done = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCard,
+          { jcNo: uniq("JC-TEST-"), status: "Completed" },
+          tx,
+        );
+        const dead = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCard,
+          { jcNo: uniq("JC-TEST-"), status: "Cancelled" },
+          tx,
+        );
+
+        const offered = await cardsForPicker(tx, 500);
+        const nos = offered.map((c) => c.jcNo);
+
+        // A card the floor could still work from.
+        expect(nos).toContain(planned.jcNo);
+        expect(nos).toContain(inProcess.jcNo);
+        expect(nos).toContain(held.jcNo);
+
+        // History. Attaching a party's material to it would say nothing true.
+        expect(nos).not.toContain(done.jcNo);
+        expect(nos).not.toContain(dead.jcNo);
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "does not offer a card that was deleted",
+    async () => {
+      await inRollback(async (tx) => {
+        const card = await makeCard(tx);
+        expect((await cardsForPicker(tx, 500)).map((c) => c.jcNo)).toContain(card.jcNo);
+
+        await tx.update(jobCard).set({ deletedAt: new Date() }).where(eq(jobCard.id, card.id));
+
+        expect((await cardsForPicker(tx, 500)).map((c) => c.jcNo)).not.toContain(card.jcNo);
+      });
+    },
+    TIMEOUT,
+  );
 
   it(
     "puts a consignment on a job card with no PO item behind it",

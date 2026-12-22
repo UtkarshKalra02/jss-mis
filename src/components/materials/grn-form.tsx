@@ -9,9 +9,14 @@ import { Label } from "@/components/ui/label";
 import { todayIST } from "@/lib/dates";
 import { createGrnAction, type FormState } from "@/modules/materials/actions";
 import { isPaperish } from "@/modules/materials/paper";
-import type { MaterialOption } from "@/modules/materials/queries";
+import type {
+  CategoryOption,
+  MaterialOption,
+  TypeOption,
+} from "@/modules/materials/queries";
 
 import { MaterialPicker } from "./material-picker";
+import { QuickAddMaterial } from "./quick-add-material";
 import { Feedback, Submit, inputClass, useRedirectOnSuccess } from "./form-bits";
 
 const initialState: FormState = { ok: false, error: null };
@@ -68,9 +73,13 @@ const blank = (materialId = ""): Line => ({
  */
 export function GrnForm({
   materials,
+  categories,
+  types,
   presetMaterialId,
 }: {
   materials: MaterialOption[];
+  categories: CategoryOption[];
+  types: TypeOption[];
   /** From ?material=…, so "Receive more" on a material's page starts filled. */
   presetMaterialId?: string;
 }) {
@@ -78,6 +87,31 @@ export function GrnForm({
   useRedirectOnSuccess(state);
   const id = useId();
   const [lines, setLines] = useState<Line[]>([blank(presetMaterialId)]);
+
+  /*
+   * THE RECEIPT IS WHERE A MATERIAL LEGITIMATELY ENTERS (23 Dec 2026).
+   *
+   * A tempo arrives with board nobody has entered, and the alternative was to
+   * abandon a half-typed receipt with seven columns already filled, go to the
+   * materials screen, and come back to retype the lot.
+   *
+   * `addingFor` holds the KEY OF THE LINE that asked, so the new material lands
+   * in the row the person was standing in rather than the first one — with four
+   * lines typed, selecting into the wrong one is worse than not selecting at
+   * all, because it silently changes a line they had already finished.
+   *
+   * Deliberately NOT on the issue and adjustment forms: you cannot issue or
+   * adjust a material you have never received, so a + New there would make
+   * something with no stock and look like it had worked.
+   */
+  const [addingFor, setAddingFor] = useState<string | null>(null);
+  const [extraMaterials, setExtraMaterials] = useState<MaterialOption[]>([]);
+
+  /** The fresh row, until revalidation hands this component the real list. */
+  const pickable = [
+    ...extraMaterials.filter((m) => !materials.some((x) => x.id === m.id)),
+    ...materials,
+  ];
 
   /**
    * Bundles and sheets-per-bundle, with the quantity kept in step.
@@ -104,8 +138,24 @@ export function GrnForm({
     setLines((rows) => rows.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
 
   return (
-    <form action={formAction} className="space-y-6">
-      <section className="rounded-lg border p-4">
+    <div className="space-y-4">
+      {/* BESIDE the receipt form, never inside it: a form within a form is
+          invalid HTML and the browser drops the inner one silently. */}
+      {addingFor !== null ? (
+        <QuickAddMaterial
+          categories={categories}
+          types={types}
+          onAdded={(created) => {
+            setExtraMaterials((rows) => [created, ...rows]);
+            patch(addingFor, "materialId", created.id);
+            setAddingFor(null);
+          }}
+          onCancel={() => setAddingFor(null)}
+        />
+      ) : null}
+
+      <form action={formAction} className="space-y-6">
+        <section className="rounded-lg border p-4">
         <h2 className="text-sm font-medium">Receipt</h2>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
@@ -185,14 +235,32 @@ export function GrnForm({
 
                   <div className="min-w-0">
                     <Label className="mb-1 block text-[11px] md:hidden">Material</Label>
-                    <MaterialPicker
-                      name="materialId"
-                      materials={materials}
-                      value={line.materialId}
-                      onChange={(v) => patch(line.key, "materialId", v)}
-                      label={`Material, line ${i + 1}`}
-                      scope={PAPER_SCOPE}
-                    />
+                    <div className="flex items-start gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <MaterialPicker
+                          name="materialId"
+                          materials={pickable}
+                          value={line.materialId}
+                          onChange={(v) => patch(line.key, "materialId", v)}
+                          label={`Material, line ${i + 1}`}
+                          scope={PAPER_SCOPE}
+                        />
+                      </div>
+                      {/* Per line, because the panel fills the line that asked.
+                          With four lines typed, landing a new material in the
+                          wrong row silently changes one somebody had finished. */}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0"
+                        onClick={() => setAddingFor(line.key)}
+                        disabled={addingFor !== null}
+                        title="Add a material that is not in the list"
+                      >
+                        + New
+                      </Button>
+                    </div>
                   </div>
 
                   {/*
@@ -301,8 +369,9 @@ export function GrnForm({
         </Button>
       </section>
 
-      <Feedback state={state} />
-      <Submit label="Record receipt" />
-    </form>
+        <Feedback state={state} />
+        <Submit label="Record receipt" />
+      </form>
+    </div>
   );
 }
