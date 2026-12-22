@@ -83,6 +83,19 @@ export const SERIES = {
   // a party sends in. One series for both would interleave two documents that
   // move in opposite directions and leave each with gaps nobody can explain.
   JWI: { padding: 4, yearScoped: true, label: "Job work received" },
+  /*
+   * Job-work PARTY codes, for the quick-add on the arrival form (23 Dec 2026).
+   *
+   * NOT year-scoped, for the DSN reason below: a party is a company, and a
+   * company outlives a financial year. JWP0001 should be the same party in 2031
+   * as it is today, where JWI0001 is a document and rightly starts again each
+   * April.
+   *
+   * The full party form still takes a typed code. This is the one allocated
+   * when somebody is standing at the gate with a lorry and the party is not on
+   * the list yet.
+   */
+  JWP: { padding: 4, yearScoped: false, label: "Job work party" },
   RCP: { padding: 4, yearScoped: true, label: "Receipt" },
   DSN: { padding: 5, yearScoped: false, label: "Design" },
 

@@ -379,8 +379,8 @@ export async function processesFor(jobWorkInId: string, runner: Runner = db) {
  */
 export async function cardsFor(jobWorkInId: string, runner: Runner = db) {
   const rows = await runner.execute<Record<string, unknown>>(sql`
-    select jc.id, jc.jc_no, jc.status, jc.planned_date, jci.planned_qty,
-           m.name as machine_name
+    select jci.id as line_id, jc.id, jc.jc_no, jc.status, jc.planned_date,
+           jci.planned_qty, m.name as machine_name
       from job_card_item jci
       join job_card jc on jc.id = jci.job_card_id and jc.deleted_at is null
       left join machine m on m.id = jc.machine_id
@@ -388,6 +388,9 @@ export async function cardsFor(jobWorkInId: string, runner: Runner = db) {
      order by jc.planned_date nulls last, jc.jc_no
   `);
   return rows.rows.map((r) => ({
+    // The CARD LINE, which is what gets taken off — not the card itself. Taking
+    // a consignment off a card must never touch the card.
+    lineId: String(r.line_id),
     id: String(r.id),
     jcNo: String(r.jc_no),
     status: String(r.status),
@@ -443,3 +446,40 @@ export async function processStages(runner: Runner = db) {
   return rows.rows.map((r) => ({ code: String(r.code), name: String(r.name) }));
 }
 
+/**
+ * The consignments on one job card (0062) — the mirror of `cardsFor`.
+ *
+ * `jobCardItems()` in the job-cards module is restricted to PO-item lines, so
+ * without this a card covering a party's material would render and print with
+ * an empty item band. That was the state for the hours between 0062 landing and
+ * the attach control being built.
+ */
+export async function consignmentsOnCard(jobCardId: string, runner: Runner = db) {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select jci.id as line_id, jci.planned_qty,
+           j.id, j.challan_no, j.description, j.received_qty, j.unit, j.their_challan_no,
+           p.code as party_code, p.name as party_name,
+           v.balance_qty, v.is_complete, v.processes
+      from job_card_item jci
+      join job_work_in j on j.id = jci.job_work_in_id and j.deleted_at is null
+      join job_work_party p on p.id = j.party_id
+      left join v_job_work_in_status v on v.id = j.id
+     where jci.job_card_id = ${jobCardId} and jci.deleted_at is null
+     order by jci.created_at
+  `);
+  return rows.rows.map((r) => ({
+    lineId: String(r.line_id),
+    id: String(r.id),
+    challanNo: String(r.challan_no),
+    description: String(r.description),
+    receivedQty: Number(r.received_qty),
+    unit: String(r.unit),
+    theirChallanNo: r.their_challan_no === null ? null : String(r.their_challan_no),
+    partyCode: String(r.party_code),
+    partyName: String(r.party_name),
+    plannedQty: r.planned_qty === null ? null : Number(r.planned_qty),
+    balanceQty: r.balance_qty === null ? null : Number(r.balance_qty),
+    isComplete: r.is_complete === true,
+    processes: r.processes === null ? null : String(r.processes),
+  }));
+}

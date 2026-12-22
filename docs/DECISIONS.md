@@ -7709,3 +7709,157 @@ been incoherent. It is now a master of its own, so ORDER_DESK drops to `read`: t
 parties up, and the people who bill them maintain the list. DATA_ENTRY_FULL keeps `write`, because
 a party's lorry arriving before anybody has set them up is exactly the case that role exists for.
 ACCOUNTS keeps `write` — Pradeep may still add a party himself, which was his own decision.
+
+---
+
+## The attach control, and the 404 that 0062 shipped with (22 Dec 2026)
+
+> "add the button to put a consignment on a card"
+
+0062 gave `job_card_item` a second anchor, a CHECK requiring exactly one, seven
+tests and two server actions. It gave nobody a way to reach any of it. This is
+the control, and finding where to put it turned up a bug that had been live on
+production for a few hours.
+
+### THE BUG: a job-work card could not be fetched at all
+
+`getJobCard` inner-joined `job_card_item → po_item → purchase_order → client`.
+A card line anchored to a consignment has `po_item_id IS NULL`, so that chain
+matched nothing and the query returned **no row**. `/job-cards/[id]` would have
+404'd and the printed sheet with it — on exactly the card the feature exists to
+create.
+
+**Nothing caught it, and nothing could have.** Every test, the health probe and
+the production verification all passed, because none of them could create such a
+card: there was no button. The rules were right and unreachable, and a rule
+nobody can reach is not yet a feature. A test now creates one and fetches it.
+
+The fix is a left join, and everything downstream of `po_item` is nullable in
+`JobCardDetail` as a result. That is the type talking honestly about a shape the
+database already permitted. A `nulls last` in the ordering keeps a MIXED card —
+some PO items, some consignments — printing its PO header whatever order things
+were attached in; without it, attaching the consignment first would silently
+cost the card its client band, which is the case the second new test covers.
+
+### The printed sheet gets a different band, not the same band with blanks
+
+A card with no order behind it has no client, no item code, no purchase order
+and no committed date. Printing the ordinary band with four empty cells reads as
+**missing data** rather than as work of a different kind, and an operator would
+go looking for what is not there. So a job-work card prints its own band — party,
+their challan, what arrived, the process, the quantity received — and every card
+carrying a consignment also gets a block saying the material is not ours, with
+"Return their material on our challan when the process is done. Do not issue it
+to stock."
+
+Quantities printed are what ARRIVED, not what was ordered, because nobody
+ordered it.
+
+### Said out loud where it will be read
+
+Both the attach form and the card screen state that a job-work card does not
+reach Stage Update or the planning board. Utkarsh chose "card only, no stages";
+a limit recorded only in a commit message is a limit somebody discovers at the
+press.
+
+Only OPEN cards are offered. Attaching work to a Completed or Cancelled card is
+a way of losing it.
+
+### A pre-existing behaviour this surfaced, verified rather than assumed
+
+Removing a card's last line makes `getJobCard` return null, so `/job-cards/[id]`
+404s while the card record itself survives. A probe confirmed **the same happens
+to an ordinary PO-item card** — a card has always been defined by its items, so
+this predates 0062 and is not something the second anchor introduced. A test now
+asserts it, so that whoever changes those semantics can see which screens change
+with them. Changing them is a separate decision and is in BACKLOG, not folded in
+here.
+
+### Paper reservations
+
+`jobRef` on the material-issue screen was the item's name, which a job-work card
+does not have. It falls back to the card number rather than an empty string: that
+field is matched against reservations, and a blank would match everything
+reserved under no name at all.
+
+---
+
+## "Make it work like an ERP system" — masters from the field that needs them (23 Dec 2026)
+
+> "How do you even add the party in this? And how do you pick multiple processes.
+> Make it work like an ERP System please"
+
+Two questions with the same answer, and the answer was that I had shipped
+controls nobody could find or operate. Both faults are recorded here rather than
+quietly fixed, because each had passed tests, typecheck, lint and a production
+verification: none of those can tell you a control is undiscoverable.
+
+### 1. Adding a party meant abandoning what you were typing
+
+The form existed — at the BOTTOM of a different screen, below the whole party
+list. So a clerk recording material that had just arrived, who found the party
+missing from the dropdown, had to leave the arrival form, go to Job Work
+Parties, scroll past every existing party, fill in eleven fields, come back and
+retype everything. With a lorry at the gate.
+
+**The fix is the idiom he already knows.** In Busy and Tally you create a master
+from inside the voucher, in the field that wants it. So the party box now has a
+**+ New** beside it: name, optionally phone and payment terms, and the party is
+created and selected without the form being left. Everything else about a party
+— GSTIN, address, contact, notes — waits for the party's own screen, because
+none of it is needed to record that material arrived.
+
+**The code is allotted, not typed.** `JWP-0001`, from a new number series. The
+full form still takes a code somebody chose, since a code staff recognise is
+worth having, but demanding one at the gate makes a person invent a naming
+scheme while a driver waits. `JWP` is deliberately **not year-scoped**, unlike
+`JWI`: a document rightly restarts each April, a company does not, and `JWP-0001`
+must still mean the same party in 2031. A test pins that, because the difference
+is one boolean and invisible until the first April.
+
+The party screen also got an **+ Add a party** link in its header pointing at
+the form that was always there. That is the cheap half of the fix. The real half
+is that the screen is no longer on the path at all when somebody is in a hurry.
+
+### 2. The process picker needed a Ctrl-click nobody discovers
+
+It was `<select multiple>`. It LOOKS like an ordinary dropdown, and clicking a
+second process silently replaces the first. Somebody who had not been told the
+trick could not record two processes at all — on the feature whose entire point,
+three hours earlier, was "multiple processes can also be done for job work".
+
+Now they are **tick boxes**, numbered as they are ticked, with the sequence
+shown back as it builds: `Lamination → Pasting`.
+
+**The order is carried by hidden inputs, not by the checkboxes.** Checkboxes
+submit in DOM order, so reading their state would have thrown away the order
+somebody chose and made laminate-then-paste identical to paste-then-laminate.
+Two tests pin it, one per direction.
+
+One thing the change COST, and it is why a test was added for it: the old
+multi-select carried `required`, which the browser enforced. Tick boxes cannot,
+so the schema is now the only thing standing between an empty tick list and a
+consignment nobody knows what to do with.
+
+### 3. The processes were frozen the moment you pressed save
+
+`addProcessAction` and `removeProcessAction` shipped with 0062 and nothing
+rendered them. "They also want it pasted" is an ordinary thing for a party to
+say three days in, and a system that cannot take that amendment sends the work
+back onto paper — which is the whole thing this is meant to replace.
+
+Each consignment still in the building now lists its processes with a way to add
+and remove. The NEXT number in the sequence is offered as the default position,
+because a process added later is usually done last, but it stays editable and
+may be left blank — recording "no agreed position" rather than asserting one.
+Amendable only while the material is here: once it has all gone back, the list
+is a record of what was done.
+
+### What this did NOT do
+
+The same two faults almost certainly exist elsewhere. Every other master in the
+system — clients, materials, machines, vendors — is still created only on its
+own screen, and "One form, one way" (per-field errors, a shared Field, required
+marks derived from the schemas) is still unbuilt in BACKLOG from 8 Dec. This
+change fixed the path somebody was actually standing on. It is not a system-wide
+answer, and should not be read as one.

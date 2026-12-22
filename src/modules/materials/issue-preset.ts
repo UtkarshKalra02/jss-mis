@@ -14,7 +14,12 @@ export type IssuePreset = {
 export type IssueCard = {
   id: string;
   jcNo: string;
-  itemName: string;
+  /**
+   * NULLABLE SINCE 0062: a card covering only a party's consignment has no PO
+   * item and therefore no item name. It is a label on the issue screen, not a
+   * key, so the screen falls back to the card number.
+   */
+  itemName: string | null;
   materialId: string | null;
   paperQty: number | null;
   paperBundle: string | null;
@@ -44,6 +49,11 @@ export function issuePresetFromCard(card: IssueCard, fallbackMaterialId?: string
     department: "Offset Printing",
     // The job by name, so paper reserved for it under that name is offered
     // first (P3). The item's name is what the store calls the job.
-    jobRef: card.itemName,
+    //
+    // A card covering only a party's consignment has no item name (0062), so it
+    // falls back to the card number. Not an empty string: `jobRef` is matched
+    // against reservations, and a blank would match everything reserved under
+    // no name at all.
+    jobRef: card.itemName ?? card.jcNo,
   };
 }

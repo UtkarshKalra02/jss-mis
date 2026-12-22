@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { QuickAddParty } from "@/components/job-work-in/quick-add-party";
 import { receiveInAction, type FormState } from "@/modules/job-work-in/actions";
 import { materialUnits } from "@/modules/job-work-in/validation";
 
@@ -44,72 +45,148 @@ export function ReceiveInForm({
   const [description, setDescription] = useState("");
   const [qty, setQty] = useState("");
 
+  /*
+   * The party is CONTROLLED so a party added from this screen can be selected
+   * the moment it exists. `justAdded` carries one the server made after this
+   * page was rendered, so it can be offered before the revalidated list arrives.
+   */
+  const [partyId, setPartyId] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [justAdded, setJustAdded] = useState<{ id: string; label: string } | null>(null);
+
+  /*
+   * PICKED IN ORDER. Checkboxes submit in DOM order, not click order, so the
+   * sequence somebody chose would be lost — laminate-then-paste and
+   * paste-then-laminate would arrive identical. The ticks are for reading; the
+   * hidden inputs below carry the real answer, emitted in the order picked.
+   */
+  const [picked, setPicked] = useState<string[]>([]);
+
   useEffect(() => {
     if (state.ok) {
       setDescription("");
       setQty("");
+      setPicked([]);
     }
   }, [state]);
+
+  const toggle = (code: string) =>
+    setPicked((cur) => (cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code]));
+
+  const nameOf = (code: string) => stages.find((s) => s.code === code)?.name ?? code;
 
   const nowIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 16);
 
   return (
-    <form action={action} className="space-y-3">
+    <div className="space-y-3">
+      {adding ? (
+        <QuickAddParty
+          onAdded={(id, label) => {
+            setJustAdded({ id, label });
+            setPartyId(id);
+            setAdding(false);
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : null}
+
+      <form action={action} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="jwi-client">Party</Label>
-          <select
-            id="jwi-client"
-            name="partyId"
-            required
-            defaultValue=""
-            className="border-input bg-background h-9 rounded-md border px-3 text-[13px]"
-          >
-            <option value="" disabled>
-              Choose a party…
-            </option>
-            {/* Their own master since 0062, not the client list. Inactive
-                parties are still offered, because material comes back from one
-                long after they stop sending new work. */}
-            {parties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.code} — {p.name}
-                {p.isActive ? "" : " (inactive)"}
+          <Label htmlFor="jwi-client">
+            Party <span className="text-destructive">*</span>
+          </Label>
+          <div className="flex items-center gap-2">
+            <select
+              id="jwi-client"
+              name="partyId"
+              required
+              value={partyId}
+              onChange={(e) => setPartyId(e.target.value)}
+              className="border-input bg-background h-9 min-w-0 flex-1 rounded-md border px-3 text-[13px]"
+            >
+              <option value="" disabled>
+                {parties.length === 0 && !justAdded ? "No parties yet — add one" : "Choose a party…"}
               </option>
-            ))}
-          </select>
+              {/* Their own master since 0062, not the client list. Inactive
+                  parties are still offered, because material comes back from one
+                  long after they stop sending new work. */}
+              {parties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name}
+                  {p.isActive ? "" : " (inactive)"}
+                </option>
+              ))}
+              {/* One added from this screen, before the refreshed list lands. */}
+              {justAdded && !parties.some((p) => p.id === justAdded.id) ? (
+                <option value={justAdded.id}>{justAdded.label}</option>
+              ) : null}
+            </select>
+
+            {/* THE ANSWER TO "how do you even add the party in this?" — here,
+                beside the field that wants one. */}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setAdding((v) => !v)}
+            >
+              {adding ? "Close" : "+ New"}
+            </Button>
+          </div>
         </div>
 
-        <div className="grid gap-1.5">
-          <Label htmlFor="jwi-stage">
-            Processes <span className="text-muted-foreground">(pick one or more)</span>
+        <div className="grid gap-1.5 sm:col-span-2">
+          <Label>
+            Processes <span className="text-destructive">*</span>{" "}
+            <span className="text-muted-foreground">(tick them in the order they are done)</span>
           </Label>
           {/*
-            A MULTI-SELECT SINCE 0062. It was a single dropdown for three hours,
-            until Utkarsh said "multiple processes can also be done for job
-            work" — a party sends printed board for lamination AND die-cutting
-            AND pasting, and one dropdown could name only the first.
+            TICK BOXES, NOT A MULTI-SELECT (23 Dec 2026).
 
-            The order picked is the order recorded, because somebody choosing
-            laminate-then-paste means that sequence. The server reads this with
-            getAll(), not get(): get() would keep the first and silently drop
-            the rest, which is the kind of bug that only shows up on the second
-            process.
+            Utkarsh: "And how do you pick multiple processes." It was a
+            <select multiple>, which needs a Ctrl-click nobody discovers — the
+            control looked like an ordinary dropdown and silently kept only
+            whatever was clicked last. A person who had not been told the trick
+            could not record two processes at all.
+
+            The order is the order ticked, because somebody choosing laminate
+            then paste means that sequence; it is shown back as it builds so the
+            sequence is visible before saving rather than after.
           */}
-          <select
-            id="jwi-stage"
-            name="stageCodes"
-            required
-            multiple
-            size={Math.min(stages.length, 6)}
-            className="border-input bg-background rounded-md border px-3 py-2 text-[13px]"
-          >
-            {stages.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.name}
-              </option>
-            ))}
-          </select>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border px-3 py-2">
+            {stages.map((s) => {
+              const at = picked.indexOf(s.code);
+              return (
+                <label
+                  key={s.code}
+                  className="flex cursor-pointer items-center gap-1.5 text-[13px] select-none"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-4"
+                    checked={at !== -1}
+                    onChange={() => toggle(s.code)}
+                  />
+                  {at !== -1 ? (
+                    <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
+                  ) : null}
+                  {s.name}
+                </label>
+              );
+            })}
+          </div>
+
+          {/* What the server actually reads: getAll("stageCodes"), in order. */}
+          {picked.map((code) => (
+            <input key={code} type="hidden" name="stageCodes" value={code} />
+          ))}
+
+          <p className="text-muted-foreground min-h-[1.2em] text-[13px]">
+            {picked.length === 0
+              ? "Nothing ticked yet."
+              : picked.map((c) => nameOf(c)).join(" → ")}
+          </p>
         </div>
 
         <div className="grid gap-1.5">
@@ -186,7 +263,8 @@ export function ReceiveInForm({
             {state.message}
           </p>
         ) : null}
-      </div>
-    </form>
+        </div>
+      </form>
+    </div>
   );
 }

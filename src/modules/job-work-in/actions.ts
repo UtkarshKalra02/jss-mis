@@ -64,9 +64,23 @@ export type FormState = {
   ok: boolean;
   error: string | null;
   message?: string;
+  /**
+   * The id of a record this action just created.
+   *
+   * Added 23 Dec 2026 so a master can be made FROM THE FIELD THAT NEEDS IT and
+   * then selected, the way Busy and Tally let you create a master inside a
+   * voucher. Without it the form could create a party and then not know which
+   * one it had made, so somebody would still have to find it in the dropdown.
+   */
+  createdId?: string;
 };
 
-const ok = (message?: string): FormState => ({ ok: true, error: null, message });
+const ok = (message?: string, createdId?: string): FormState => ({
+  ok: true,
+  error: null,
+  message,
+  createdId,
+});
 const fail = (error: string): FormState => ({ ok: false, error });
 
 function revalidate() {
@@ -321,6 +335,63 @@ export async function createPartyAction(
 
     revalidate();
     return ok(`${created.name} added, paying in ${created.paymentTermsDays} days.`);
+  } catch (error) {
+    return fail(actionError(error, "Could not add that party."));
+  }
+}
+
+/**
+ * Adds a party from the arrival form, with only a name (23 Dec 2026).
+ *
+ * Utkarsh: "How do you even add the party in this?" — and the answer was that
+ * you abandoned what you were typing, went to another screen, scrolled to the
+ * bottom, filled in eleven fields, and came back to start again. A lorry does
+ * not wait for that.
+ *
+ * THE CODE IS ALLOCATED, NOT TYPED. The full form still takes a code somebody
+ * chose, because a code staff recognise is worth having; but requiring one at
+ * the gate makes a person invent a naming scheme while a driver stands there.
+ * JWP0001 is a real code they can change later from the party's own screen.
+ *
+ * Everything else — GSTIN, address, contact, notes — is left for later. This
+ * exists so the consignment can be recorded now, which is the only thing that
+ * cannot wait.
+ */
+export async function quickAddPartyAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireAccess("job_work_party", "write");
+
+    const name = String(formData.get("name") ?? "").trim();
+    if (name.length === 0) return fail("Give the party a name.");
+    if (name.length > 200) return fail("That name is too long.");
+
+    const phone = String(formData.get("contactPhone") ?? "").trim();
+    const termsRaw = String(formData.get("paymentTermsDays") ?? "").trim();
+    const terms = termsRaw === "" ? 30 : Number(termsRaw.replace(/,/g, ""));
+    if (!Number.isInteger(terms) || terms < 0 || terms > 365) {
+      return fail("Payment terms must be a whole number of days, up to 365.");
+    }
+
+    const created = await db.transaction(async (tx) => {
+      const code = await allocateNumber(tx, "JWP");
+      return auditedInsert(
+        { id: actor.id, role: actor.role },
+        jobWorkParty,
+        {
+          code,
+          name,
+          contactPhone: phone === "" ? null : phone,
+          paymentTermsDays: terms,
+        },
+        tx,
+      );
+    });
+
+    revalidate();
+    return ok(`${created.name} added as ${created.code}.`, created.id);
   } catch (error) {
     return fail(actionError(error, "Could not add that party."));
   }

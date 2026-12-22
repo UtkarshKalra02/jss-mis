@@ -1160,11 +1160,20 @@ limit bites, `stage_event.po_item_id` would need the same two-anchor treatment `
 and `v_po_item_status` would need auditing — the safety-by-construction property holds for job cards
 only because those joins are inner.
 
-**No screen puts a consignment on a job card yet.** `attachToCardAction`, `detachFromCardAction`,
-`cardsFor` and `cardsForPicker` are written and tested; the register shows the card COUNT but has no
-control to attach one. The next sitting should add it to the consignment row, and show the
-consignment on the job card's own screen and printed sheet — the printed card currently lists PO
-items only, so a job-work card would print with an empty item band.
+**DONE 22 Dec 2026 — the attach control exists.** Left here with its outcome
+because the gap was recorded as a gap: the register now has an "Add to card"
+picker, the card screen lists its consignments, and the printed sheet gives them
+their own band. Building it surfaced a 404 on any job-work card, written up in
+DECISIONS.
+
+**A card with no live lines 404s on its detail screen, PRE-EXISTING.** Remove a
+card's last item — PO item or consignment, it makes no difference — and
+`getJobCard` returns null while the card record survives, so `/job-cards/[id]`
+404s. Verified against an ordinary PO-item card, so this is not something 0062's
+second anchor introduced; a card has always been defined by its items. A test
+pins the behaviour. Fixing it means deciding what an empty card IS, and whether
+its detail screen should render a card with nothing on it — a product question,
+not a refactor.
 
 **The printed job card has no idea about consignments.** Related to the above and worse, because it
 is the artefact the floor actually holds. `jobCardItems()` is restricted to PO-item lines, so a card
@@ -1175,3 +1184,26 @@ it.
 
 **Party codes are typed, like client codes.** Consistent, but two people naming parties on the same
 afternoon will collide and only find out on save.
+
+---
+
+## After the ERP pass of 23 Dec 2026
+
+**Every other master is still create-on-its-own-screen.** Clients, materials,
+machines and job-work vendors all have the fault that was just fixed for
+parties: if the one you need is missing, you leave what you are typing. The
+`+ New` pattern on the arrival form is the template — a quick-add action that
+allots a code, a small panel beside the picker, and the created id handed back
+through `FormState.createdId`. Worth doing wherever a picker can come up empty
+mid-task; the goods-receipt vendor field is the next most likely to bite, and it
+is still free text.
+
+**Nothing else in the system uses a multi-select**, checked at the time, so the
+Ctrl-click fault was confined to this one control. If one is ever added, it
+should use the tick-box pattern instead.
+
+**A party's code cannot be changed from the quick-add path.** An allotted
+`JWP-0001` can be edited afterwards from the party's own screen, but nobody is
+prompted to, so parties created at the gate will keep their allotted codes. That
+is probably fine and is being left deliberately — but if staff start wanting
+real codes, the prompt belongs on the party screen, not in the hurry.

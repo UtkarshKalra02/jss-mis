@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { BillingForm } from "@/components/job-work-in/billing-form";
 import { ReceiveInForm } from "@/components/job-work-in/receive-in-form";
+import { AttachToCardForm, DetachFromCard } from "@/components/job-work-in/card-link-form";
+import { ProcessList } from "@/components/job-work-in/process-form";
 import { ReturnForm, VoidReturn } from "@/components/job-work-in/return-form";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import {
+  cardsFor,
+  cardsForPicker,
   jobWorkInRegister,
   partiesForPicker,
   processStages,
+  processesFor,
   returnsFor,
   unbilledJobs,
   type JobWorkInRow,
@@ -55,11 +61,12 @@ export default async function JobWorkInPage() {
   const mayWrite = can(user.role, "job_work_in", "write");
   const mayBill = can(user.role, "job_work_billing", "write");
 
-  const [register, unbilled, parties, stages] = await Promise.all([
+  const [register, unbilled, parties, stages, openCards] = await Promise.all([
     jobWorkInRegister(),
     unbilledJobs(),
     mayWrite ? partiesForPicker() : Promise.resolve([]),
     mayWrite ? processStages() : Promise.resolve([]),
+    mayWrite ? cardsForPicker() : Promise.resolve([]),
   ]);
 
   const here = register.filter((r) => !r.isComplete);
@@ -67,6 +74,32 @@ export default async function JobWorkInPage() {
 
   const histories = new Map(
     await Promise.all(register.map(async (r) => [r.id, await returnsFor(r.id)] as const)),
+  );
+
+  /*
+   * Only fetched for consignments that actually carry a card, so a register of
+   * two hundred rows does not become two hundred extra queries for the usual
+   * case of no card at all.
+   */
+  const cards = new Map(
+    await Promise.all(
+      register
+        .filter((r) => r.jobCards > 0)
+        .map(async (r) => [r.id, await cardsFor(r.id)] as const),
+    ),
+  );
+
+  /*
+   * Only for the consignments still in the building. A party's processes can be
+   * amended while their material is here; once it has all gone back, the list
+   * is a record of what was done and the register's own summary says it.
+   */
+  const processes = new Map(
+    await Promise.all(
+      register
+        .filter((r) => !r.isComplete)
+        .map(async (r) => [r.id, await processesFor(r.id)] as const),
+    ),
   );
 
   return (
@@ -120,17 +153,51 @@ export default async function JobWorkInPage() {
         </h2>
 
         {here.length === 0 ? (
-          <p className="text-muted-foreground text-[13px]">
-            No party&apos;s material is with us at the moment.
-          </p>
+          <div className="text-muted-foreground space-y-1 text-[13px]">
+            <p>No party&apos;s material is with us at the moment.</p>
+            {/* SAYS WHERE TO START. An empty screen that only reports emptiness
+                leaves somebody guessing which of two screens comes first. */}
+            {mayWrite ? (
+              <p>
+                Record an arrival below — if the party is not on the list yet, use{" "}
+                <span className="font-medium">+ New</span> beside the party box, or set them up in
+                full under{" "}
+                <Link href="/job-work-parties" className="underline">
+                  Job work parties
+                </Link>
+                .
+              </p>
+            ) : null}
+          </div>
         ) : (
           <ul className="space-y-4">
             {here.map((r) => (
               <li key={r.id} className="rounded-lg border p-4">
                 <Consignment row={r} />
+                {/* Amendable while the material is here (23 Dec 2026): the
+                    actions shipped with 0062 and nothing rendered them, so the
+                    processes were frozen at the moment of saving. */}
+                <ProcessList
+                  jobWorkInId={r.id}
+                  rows={processes.get(r.id) ?? []}
+                  stages={stages}
+                  mayWrite={mayWrite}
+                />
+                <Cards
+                  rows={cards.get(r.id) ?? []}
+                  challanNo={r.challanNo}
+                  mayWrite={mayWrite}
+                />
                 {mayWrite ? (
                   <div className="mt-4 border-t pt-4">
                     <ReturnForm jobWorkInId={r.id} balanceQty={r.balanceQty} unit={r.unit} />
+                  </div>
+                ) : null}
+                {/* The control that was missing when 0062 shipped: the rules and
+                    the action existed, but nothing could reach them. */}
+                {mayWrite ? (
+                  <div className="mt-4 border-t pt-4">
+                    <AttachToCardForm jobWorkInId={r.id} cards={openCards} />
                   </div>
                 ) : null}
                 <Returns rows={histories.get(r.id) ?? []} unit={r.unit} mayWrite={mayWrite} />
@@ -160,6 +227,10 @@ export default async function JobWorkInPage() {
             {gone.map((r) => (
               <li key={r.id} className="rounded-lg border p-4">
                 <Consignment row={r} />
+                {/* Read-only here: the work is done and the card ran. Showing it
+                    is how somebody answers "which card did that go on?" months
+                    later. */}
+                <Cards rows={cards.get(r.id) ?? []} challanNo={r.challanNo} mayWrite={false} />
                 <Returns rows={histories.get(r.id) ?? []} unit={r.unit} mayWrite={mayWrite} />
                 {mayBill ? (
                   <div className="mt-4 border-t pt-4">
@@ -301,5 +372,52 @@ function Returns({
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * The job cards covering a consignment (0062).
+ *
+ * SAYS WHAT A CARD DOES NOT DO, once, where somebody will read it: a job-work
+ * card prints and is worked from, but never reaches Stage Update or the
+ * planning board. Utkarsh chose "card only, no stages", and a limit that is
+ * only in the commit message is a limit somebody discovers at the press.
+ */
+function Cards({
+  rows,
+  challanNo,
+  mayWrite,
+}: {
+  rows: Awaited<ReturnType<typeof cardsFor>>;
+  challanNo: string;
+  mayWrite: boolean;
+}) {
+  if (rows.length === 0) return null;
+
+  return (
+    <ul className="mt-3 space-y-1 border-t pt-3">
+      {rows.map((c) => (
+        <li key={c.lineId} className="flex flex-wrap items-center gap-x-3 text-[13px]">
+          <Link href={`/job-cards/${c.id}`} className="font-mono font-medium hover:underline">
+            {c.jcNo}
+          </Link>
+          <Badge variant="secondary">{c.status}</Badge>
+          {c.plannedDate ? (
+            <span className="text-muted-foreground">
+              planned {formatDate(c.plannedDate.slice(0, 10))}
+            </span>
+          ) : null}
+          {c.machineName ? <span className="text-muted-foreground">{c.machineName}</span> : null}
+          {c.plannedQty !== null ? (
+            <span className="text-muted-foreground">
+              {c.plannedQty.toLocaleString("en-IN")} to run
+            </span>
+          ) : null}
+          {mayWrite ? (
+            <DetachFromCard lineId={c.lineId} jcNo={c.jcNo} challanNo={challanNo} />
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

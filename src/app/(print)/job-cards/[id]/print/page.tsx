@@ -14,6 +14,7 @@ import {
   type PrintedFabricationLine,
 } from "@/modules/fabrication/queries";
 import { getJobCard, jobCardItems } from "@/modules/job-cards/queries";
+import { consignmentsOnCard } from "@/modules/job-work-in/queries";
 import { gangInfoFor, getPressRun } from "@/modules/press-runs/queries";
 import { paperCount, paperQuantityLine, partsLine } from "@/modules/job-cards/paper";
 import { resolvedSheet } from "@/modules/press-runs/sheet";
@@ -71,6 +72,13 @@ export default async function JobCardPrintPage({
    */
   const run = card.pressRunId ? await getPressRun(card.pressRunId) : null;
   const items = await jobCardItems(id);
+  /*
+   * A card may cover a party's consignment (0062). `jobCardItems` returns
+   * PO-item lines only, so a job-work card printed with an EMPTY JOB BAND until
+   * this was added — the worst place in the system for a blank, because the
+   * sheet is what the floor holds.
+   */
+  const consignments = await consignmentsOnCard(id);
 
   const sheet = resolvedSheet(
     card,
@@ -126,32 +134,65 @@ export default async function JobCardPrintPage({
         {/* ---------------------------------------------------------------- */}
         {/* The job                                                           */}
         {/* ---------------------------------------------------------------- */}
-        <section className="print-avoid-break print-box mt-2">
-          <Row>
-            <Cell label="Client" value={`${card.clientCode} — ${card.clientName}`} grow />
-            <Cell label="Item code" value={card.itemCode} />
-          </Row>
-          <Row>
-            <Cell label="Job name" value={card.itemName} grow />
-            <Cell label="Design" value={card.designCode} />
-          </Row>
-          <Row last>
-            <Cell
-              label="Purchase order"
-              value={
-                card.clientPoNo
-                  ? `${card.poInternalNo}  (client PO ${card.clientPoNo})`
-                  : card.poAwaited
-                    ? `${card.poInternalNo}  (${PO_AWAITED_TEXT})`
-                    : card.poInternalNo
-              }
-              grow
-            />
-            <Cell label="Committed" value={formatCommittedDate(card.committedDate)} />
-            <Cell label="Ordered" value={formatQty(card.orderedQty)} />
-            <Cell label="To run" value={formatQty(card.plannedQty)} strong />
-          </Row>
-        </section>
+        {/*
+          A CARD WITH NO ORDER BEHIND IT PRINTS A DIFFERENT BAND (0062).
+          Not the same band with blanks in it: there is no client, no item code,
+          no purchase order and no committed date, because the goods are a
+          party's own and nobody ordered them from us. Printing the ordinary
+          band with four empty cells would read as missing data rather than as
+          work of a different kind, and an operator would go looking for it.
+        */}
+        {card.poItemId ? (
+          <section className="print-avoid-break print-box mt-2">
+            <Row>
+              <Cell label="Client" value={`${card.clientCode} — ${card.clientName}`} grow />
+              <Cell label="Item code" value={card.itemCode} />
+            </Row>
+            <Row>
+              <Cell label="Job name" value={card.itemName} grow />
+              <Cell label="Design" value={card.designCode} />
+            </Row>
+            <Row last>
+              <Cell
+                label="Purchase order"
+                value={
+                  card.clientPoNo
+                    ? `${card.poInternalNo}  (client PO ${card.clientPoNo})`
+                    : card.poAwaited
+                      ? `${card.poInternalNo}  (${PO_AWAITED_TEXT})`
+                      : card.poInternalNo
+                }
+                grow
+              />
+              <Cell label="Committed" value={formatCommittedDate(card.committedDate)} />
+              <Cell label="Ordered" value={formatQty(card.orderedQty)} />
+              <Cell label="To run" value={formatQty(card.plannedQty)} strong />
+            </Row>
+          </section>
+        ) : consignments.length > 0 ? (
+          <section className="print-avoid-break print-box mt-2">
+            <Row>
+              <Cell
+                label="Job work for"
+                value={`${consignments[0]!.partyCode} — ${consignments[0]!.partyName}`}
+                grow
+              />
+              <Cell label="Their challan" value={consignments[0]!.theirChallanNo ?? "—"} />
+            </Row>
+            <Row>
+              <Cell label="What arrived" value={consignments[0]!.description} grow />
+              <Cell label="Our challan" value={consignments[0]!.challanNo} />
+            </Row>
+            <Row last>
+              <Cell label="Process" value={consignments[0]!.processes ?? "—"} grow />
+              <Cell
+                label="Received"
+                value={`${formatQty(consignments[0]!.receivedQty)} ${consignments[0]!.unit}`}
+              />
+              <Cell label="To run" value={formatQty(card.plannedQty)} strong />
+            </Row>
+          </section>
+        ) : null}
 
         {/* ---------------------------------------------------------------- */}
         {/* The other jobs on this card (J25)                                 */}
@@ -176,6 +217,38 @@ export default async function JobCardPrintPage({
                 <Cell label="To run" value={formatQty(i.plannedQty)} strong />
               </div>
             ))}
+          </section>
+        ) : null}
+
+        {/* ---------------------------------------------------------------- */}
+        {/* A party's material on this card (0062)                            */}
+        {/* ---------------------------------------------------------------- */}
+        {/* THE MATERIAL IS NOT OURS, and the sheet says so where the operator
+            will see it. Every consignment is listed — including the first when
+            the card also covers PO items, because in that case the band above
+            describes the ordered job and this material would otherwise appear
+            nowhere at all. Quantities are what ARRIVED, not what was ordered,
+            since nobody ordered it. */}
+        {consignments.length > 0 ? (
+          <section className="print-avoid-break print-box mt-2">
+            <h2 className="print-section-title px-2 pt-1.5">
+              Job work — a party&apos;s own material
+              {card.poItemId ? null : " (this card is job work only)"}
+            </h2>
+
+            {(card.poItemId ? consignments : consignments.slice(1)).map((c, n) => (
+              <div key={c.lineId} className="flex border-t border-neutral-400">
+                <Cell label={`${n + 1}. Party`} value={`${c.partyCode} — ${c.partyName}`} />
+                <Cell label="What arrived" value={c.description} grow />
+                <Cell label="Process" value={c.processes ?? "—"} />
+                <Cell label="Received" value={`${formatQty(c.receivedQty)} ${c.unit}`} strong />
+              </div>
+            ))}
+
+            <p className="border-t border-neutral-400 px-2 py-1 text-[9pt]">
+              Return their material on our challan when the process is done. Do not issue it to
+              stock.
+            </p>
           </section>
         ) : null}
 

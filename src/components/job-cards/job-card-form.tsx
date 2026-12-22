@@ -182,7 +182,11 @@ export function JobCardForm({
 }: {
   mode: "release" | "edit";
   poItemId?: string;
-  itemCode: string;
+  /**
+   * NULLABLE SINCE 0062. A card whose only line is a party's consignment has no
+   * PO item, so no item code — the heading falls back to the card number.
+   */
+  itemCode: string | null;
   pendingQty?: number;
   card?: JobCardPlanValues;
   /**

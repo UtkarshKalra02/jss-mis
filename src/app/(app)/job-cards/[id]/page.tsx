@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { CardItems } from "@/components/job-cards/card-items";
+import { DetachFromCard } from "@/components/job-work-in/card-link-form";
 import { ExecutionForm } from "@/components/job-cards/execution-form";
 import { JobCardForm } from "@/components/job-cards/job-card-form";
 import {
@@ -26,6 +27,7 @@ import {
   machineOptions,
   releasableItems,
 } from "@/modules/job-cards/queries";
+import { consignmentsOnCard } from "@/modules/job-work-in/queries";
 import { getGsmTolerancePct, issuesForJobCard, listPaperOptions } from "@/modules/materials/queries";
 import { getPressRun } from "@/modules/press-runs/queries";
 import { PaperSheetFigures } from "@/components/job-cards/paper-sheet-figures";
@@ -58,7 +60,14 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
   const card = await getJobCard(id);
   if (!card) notFound();
 
-  const [items, addable] = await Promise.all([jobCardItems(id), releasableItems("")]);
+  const [items, addable, consignments] = await Promise.all([
+    jobCardItems(id),
+    releasableItems(""),
+    // A card may cover a party's consignment instead of, or as well as, PO
+    // items (0062). jobCardItems() returns PO-item lines only, so without this
+    // a job-work card renders with nothing on it.
+    consignmentsOnCard(id),
+  ]);
 
   const [vocabulary, cardFab, tooling, machines, papers, gsmTolerance, paperIssues] =
     await Promise.all([
@@ -108,17 +117,30 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="max-w-4xl">
-      <Link
-        href={`/items/${card.poItemId}`}
-        className="text-muted-foreground text-[13px] hover:underline"
-      >
-        ← {card.itemCode}
-      </Link>
+      {/*
+        A card covering only a party's consignment has no PO item to go back to
+        (0062), so the link points at the register instead. It said
+        "← undefined" and 404'd before the type was made honest.
+      */}
+      {card.poItemId ? (
+        <Link
+          href={`/items/${card.poItemId}`}
+          className="text-muted-foreground text-[13px] hover:underline"
+        >
+          ← {card.itemCode}
+        </Link>
+      ) : (
+        <Link href="/job-work-in" className="text-muted-foreground text-[13px] hover:underline">
+          ← Job work in
+        </Link>
+      )}
 
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="page-title tabular-nums">{card.jcNo}</h1>
-          <span className="text-[15px]">{card.itemName}</span>
+          <span className="text-[15px]">
+            {card.itemName ?? consignments[0]?.description ?? "Job work"}
+          </span>
           <span
             className={cn(
               "text-[13px]",
@@ -195,6 +217,51 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
         addable={addable.filter((a) => !items.some((i) => i.poItemId === a.poItemId))}
         canWrite={canWrite}
       />
+
+      {/* A party's material on this card (0062). */}
+      {consignments.length > 0 ? (
+        <section className="mt-6 rounded-lg border p-4">
+          <h2 className="mb-3 text-sm font-medium">
+            Job work on this card ({consignments.length})
+          </h2>
+          <ul className="space-y-2">
+            {consignments.map((c) => (
+              <li key={c.lineId} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <Link
+                  href="/job-work-in"
+                  className="font-mono text-[13px] font-medium hover:underline"
+                >
+                  {c.challanNo}
+                </Link>
+                <span className="text-[13px]">{c.partyName}</span>
+                <span className="text-[13px]">{c.description}</span>
+                {c.processes ? (
+                  <span className="text-muted-foreground text-[13px]">{c.processes}</span>
+                ) : null}
+                <span className="text-muted-foreground text-[13px]">
+                  {c.receivedQty.toLocaleString("en-IN")} {c.unit} in
+                </span>
+                {c.theirChallanNo ? (
+                  <span className="text-muted-foreground text-[13px]">
+                    their {c.theirChallanNo}
+                  </span>
+                ) : null}
+                {canWrite ? (
+                  <DetachFromCard
+                    lineId={c.lineId}
+                    jcNo={card.jcNo}
+                    challanNo={c.challanNo}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          <p className="text-muted-foreground mt-3 text-[13px]">
+            Their material, not ours. It does not move through Stage Update — what has come back is
+            recorded on the Job Work In register.
+          </p>
+        </section>
+      ) : null}
 
       {/* The check list from the paper card's top-left corner (J11). */}
       <div className="mt-6 flex flex-wrap items-baseline gap-4 rounded-lg border px-4 py-3 text-[13px]">

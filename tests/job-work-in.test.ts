@@ -23,7 +23,9 @@ import {
   processesFor,
   returnsFor,
   unbilledJobs,
+  consignmentsOnCard,
 } from "@/modules/job-work-in/queries";
+import { getJobCard, getJobCardRecord, jobCardItems } from "@/modules/job-cards/queries";
 import {
   billingSchema,
   paymentFollowUpSchema,
@@ -869,6 +871,143 @@ describe("a job card for their material", () => {
   );
 
   it(
+    "FETCHES a card whose only line is a consignment — the 404 bug",
+    async () => {
+      /*
+       * THE BUG 0062 SHIPPED WITH, and the reason this test exists at all.
+       *
+       * getJobCard inner-joined job_card_item -> po_item -> purchase_order ->
+       * client. A card anchored only to a consignment has a NULL po_item_id, so
+       * that chain matched nothing and the query returned NO ROW: /job-cards/
+       * [id] and the printed sheet both 404'd, on exactly the card the feature
+       * exists to create.
+       *
+       * Nothing caught it when 0062 went to production, because nothing could
+       * create such a card until there was a button. The rules were right and
+       * unreachable.
+       */
+      await inRollback(async (tx) => {
+        const party = await makeParty(tx);
+        const job = await makeJobWithProcesses(tx, party.id, ["LAMINATION"]);
+        const card = await makeCard(tx);
+        await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCardItem,
+          { jobCardId: card.id, jobWorkInId: job.id, plannedQty: 8_000 },
+          tx,
+        );
+
+        const fetched = await getJobCard(card.id, tx);
+        expect(fetched).not.toBeNull();
+        expect(fetched!.jcNo).toBe(card.jcNo);
+
+        // No order behind it — not "unknown", genuinely none.
+        expect(fetched!.poItemId).toBeNull();
+        expect(fetched!.clientCode).toBeNull();
+        expect(fetched!.itemName).toBeNull();
+        expect(fetched!.purchaseOrderId).toBeNull();
+
+        // And the screens find the consignment to render in its place.
+        const on = await consignmentsOnCard(card.id, tx);
+        expect(on).toHaveLength(1);
+        expect(on[0]!.partyName).toBe(party.name);
+        expect(on[0]!.challanNo).toBe(job.challanNo);
+        expect(on[0]!.processes).toBe("Lamination");
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "a MIXED card still prints its PO header, whatever order things were added in",
+    async () => {
+      /*
+       * A card covering an ordered job AND a party's board must keep its client
+       * band. Without `nulls last` in getJobCard the row chosen is whichever was
+       * inserted first, so attaching the consignment BEFORE the PO item would
+       * have silently cost the card its client name.
+       *
+       * The consignment is attached first here on purpose — that is the order
+       * that used to break it.
+       */
+      await inRollback(async (tx) => {
+        const party = await makeParty(tx);
+        const job = await makeJobWithProcesses(tx, party.id, ["PASTING"]);
+        const card = await makeCard(tx);
+
+        await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCardItem,
+          { jobCardId: card.id, jobWorkInId: job.id },
+          tx,
+        );
+        const [po] = await tx.execute<{ id: string }>(sql`
+          select id from po_item where deleted_at is null limit 1
+        `).then((r) => r.rows);
+        await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCardItem,
+          { jobCardId: card.id, poItemId: po!.id },
+          tx,
+        );
+
+        const fetched = await getJobCard(card.id, tx);
+        expect(fetched!.poItemId).toBe(po!.id);
+        expect(fetched!.clientCode).not.toBeNull();
+
+        // Both kinds of line are on the card, each from its own query.
+        expect(await jobCardItems(card.id, tx)).toHaveLength(1);
+        expect(await consignmentsOnCard(card.id, tx)).toHaveLength(1);
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "taking a consignment off a card leaves the card and the consignment alone",
+    async () => {
+      await inRollback(async (tx) => {
+        const party = await makeParty(tx);
+        const job = await makeJobWithProcesses(tx, party.id, ["UV"]);
+        const card = await makeCard(tx);
+        const line = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCardItem,
+          { jobCardId: card.id, jobWorkInId: job.id },
+          tx,
+        );
+
+        const before = await cardsFor(job.id, tx);
+        expect(before[0]!.lineId).toBe(line.id);
+
+        await auditedSoftDelete(SYSTEM_ACTOR, jobCardItem, line.id, tx);
+
+        expect(await cardsFor(job.id, tx)).toHaveLength(0);
+        expect(await consignmentsOnCard(card.id, tx)).toHaveLength(0);
+
+        // THE CARD SURVIVES, and so does the consignment — taking work off a
+        // card must never destroy either.
+        expect(await getJobCardRecord(card.id, tx)).not.toBeNull();
+        expect((await getJobWorkIn(job.id, tx))!.jobCards).toBe(0);
+        expect((await getJobWorkIn(job.id, tx))!.challanNo).toBe(job.challanNo);
+
+        /*
+         * But getJobCard — the detail view — returns null for a card with no
+         * live lines at all, so /job-cards/[id] 404s.
+         *
+         * PRE-EXISTING, AND VERIFIED AS SUCH rather than assumed: the same
+         * happens to an ordinary card when its last PO item is removed, because
+         * getJobCard inner-joins job_card_item and a card has always been
+         * defined by its items. Asserted here so that if somebody changes those
+         * semantics, this says which screens start behaving differently.
+         */
+        expect(await getJobCard(card.id, tx)).toBeNull();
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
     "refuses a card line with no anchor at all",
     async () => {
       await inRollback(async (tx) => {
@@ -1205,6 +1344,66 @@ describe("what the database will not accept", () => {
 /* The forms                                                                   */
 /* -------------------------------------------------------------------------- */
 
+describe("adding a party at the gate", () => {
+  it(
+    "allots a party code that is NOT year-scoped",
+    async () => {
+      /*
+       * The quick-add allots JWP0001 rather than making somebody invent a code
+       * while a driver waits. Not year-scoped, unlike the JWI document series:
+       * a party is a company and outlives a financial year, so JWP0001 must
+       * still mean the same company next April.
+       */
+      await inRollback(async (tx) => {
+        const first = await allocateNumber(tx, "JWP", "2026-12-23");
+        const second = await allocateNumber(tx, "JWP", "2026-12-23");
+        const n = (code: string) => Number(code.split("-").at(-1));
+
+        expect(first).toMatch(/^JWP-\d{4}$/);
+        expect(second).not.toBe(first);
+        expect(n(second)).toBe(n(first) + 1);
+
+        /*
+         * A date in the NEXT financial year must CONTINUE the same series, not
+         * restart it, and must carry no year segment. A year-scoped prefix
+         * would produce JWP-27-0001 here and start the count again — which is
+         * right for JWI, a document, and wrong for a company.
+         */
+        const across = await allocateNumber(tx, "JWP", "2027-06-01");
+        expect(across).toMatch(/^JWP-\d{4}$/);
+        expect(n(across)).toBe(n(second) + 1);
+      });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "an allotted code satisfies the uniqueness the full form enforces",
+    async () => {
+      await inRollback(async (tx) => {
+        const code = await allocateNumber(tx, "JWP", "2026-12-23");
+        await auditedInsert(
+          SYSTEM_ACTOR,
+          jobWorkParty,
+          { code, name: uniq("Gate Party "), paymentTermsDays: 30 },
+          tx,
+        );
+
+        const r = await expectFailure(tx, async (sp) => {
+          await sp.execute(sql`
+            insert into job_work_party (code, name, payment_terms_days)
+            values (${code}, ${uniq("Clash ")}, 30)
+          `);
+        });
+        expect(r.threw).toBe(true);
+      });
+    },
+    TIMEOUT,
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+
 describe("the forms", () => {
   const party = "11111111-1111-4111-8111-111111111111";
   const job = "22222222-2222-4222-8222-222222222222";
@@ -1222,6 +1421,50 @@ describe("the forms", () => {
         theirChallanNo: "SP/412",
       }).success,
     ).toBe(true);
+  });
+
+  it("KEEPS THE ORDER the processes were ticked in", () => {
+    /*
+     * The form's whole reason for tracking a picked ORDER rather than reading
+     * checkbox state. Checkboxes submit in DOM order, so without the hidden
+     * inputs these two would arrive identical and "laminate then paste" would
+     * become whatever order the stage list happens to be in.
+     */
+    const a = receiveInSchema.safeParse({
+      partyId: party,
+      description: "board",
+      stageCodes: ["PASTING", "LAMINATION"],
+      receivedAt: "2026-12-22T10:00",
+      receivedQty: "100",
+      unit: "Sheet",
+    });
+    expect(a.success).toBe(true);
+    expect(a.data!.stageCodes).toEqual(["PASTING", "LAMINATION"]);
+
+    const b = receiveInSchema.safeParse({
+      partyId: party,
+      description: "board",
+      stageCodes: ["LAMINATION", "PASTING"],
+      receivedAt: "2026-12-22T10:00",
+      receivedQty: "100",
+      unit: "Sheet",
+    });
+    expect(b.data!.stageCodes).toEqual(["LAMINATION", "PASTING"]);
+  });
+
+  it("refuses an arrival with no process ticked", () => {
+    // The old multi-select carried `required`, which the browser enforced. Tick
+    // boxes do not, so the schema is now the only thing standing between an
+    // empty tick list and a consignment nobody knows what to do with.
+    const r = receiveInSchema.safeParse({
+      partyId: party,
+      description: "board",
+      stageCodes: [],
+      receivedAt: "2026-12-22T10:00",
+      receivedQty: "100",
+      unit: "Sheet",
+    });
+    expect(r.success).toBe(false);
   });
 
   it("refuses an arrival with no description", () => {

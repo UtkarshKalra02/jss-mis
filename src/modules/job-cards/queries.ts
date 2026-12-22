@@ -81,23 +81,34 @@ export type JobCardDetail = {
   runDate: string | null;
   runMachine: string | null;
 
-  poItemId: string;
-  itemCode: string;
-  itemName: string;
-  orderedQty: number;
+  /*
+   * ALL NULLABLE SINCE 0062, because a card line may be anchored to a party's
+   * consignment instead of a PO item. On a card whose only line is a
+   * consignment there is no order, no client and no item code — not "unknown",
+   * genuinely none — and the screens say so rather than printing an empty band
+   * where a client name belongs.
+   *
+   * This is the type talking honestly about a shape the database now permits.
+   * It was `string` and inner-joined until the attach control was built, which
+   * meant such a card could not be fetched at all.
+   */
+  poItemId: string | null;
+  itemCode: string | null;
+  itemName: string | null;
+  orderedQty: number | null;
   committedDate: string | null;
-  itemStatus: string;
+  itemStatus: string | null;
 
-  purchaseOrderId: string;
-  poInternalNo: string;
+  purchaseOrderId: string | null;
+  poInternalNo: string | null;
   clientPoNo: string | null;
   /** N1: the order has no client PO number yet. Printed as such. */
   poAwaited: boolean;
-  poDate: string;
+  poDate: string | null;
 
-  clientId: string;
-  clientCode: string;
-  clientName: string;
+  clientId: string | null;
+  clientCode: string | null;
+  clientName: string | null;
 
   designId: string | null;
   designCode: string | null;
@@ -206,15 +217,35 @@ export async function getJobCard(
      * comes from `jobCardItems()`.
      */
     .innerJoin(jobCardItem, and(eq(jobCardItem.jobCardId, jobCard.id), isNull(jobCardItem.deletedAt)))
-    .innerJoin(poItem, eq(poItem.id, jobCardItem.poItemId))
-    .innerJoin(purchaseOrder, eq(purchaseOrder.id, poItem.purchaseOrderId))
-    .innerJoin(client, eq(client.id, purchaseOrder.clientId))
+    /*
+     * LEFT, NOT INNER, SINCE 0062 — and this was a real bug for the hours
+     * between 0062 landing and the attach control being built.
+     *
+     * A card line may now be anchored to a party's consignment instead of a PO
+     * item, so po_item_id can be NULL. Inner-joined, a card whose ONLY line is
+     * a consignment returned no row at all: /job-cards/[id] would have 404'd
+     * and the printed sheet with it, on exactly the card this feature exists to
+     * create. Nothing caught it because nothing could create such a card until
+     * there was a button to do it.
+     *
+     * Everything downstream of po_item is nullable as a result, and both
+     * screens fall back to the consignment's party and description.
+     */
+    .leftJoin(poItem, eq(poItem.id, jobCardItem.poItemId))
+    .leftJoin(purchaseOrder, eq(purchaseOrder.id, poItem.purchaseOrderId))
+    .leftJoin(client, eq(client.id, purchaseOrder.clientId))
     .leftJoin(design, eq(design.id, poItem.designId))
     .leftJoin(material, eq(material.id, jobCard.materialId))
     .leftJoin(pressRun, eq(pressRun.id, jobCard.pressRunId))
     .leftJoin(machine, eq(machine.id, jobCard.machineId))
     .where(and(eq(jobCard.id, id), LIVE))
-    .orderBy(asc(jobCardItem.createdAt))
+    /*
+     * A MIXED CARD — some PO items, some consignments — must still print its PO
+     * header. Without `nulls last` the row chosen is whichever was added first,
+     * so a card could lose its client band depending on the order somebody
+     * happened to attach things in.
+     */
+    .orderBy(sql`${jobCardItem.poItemId} nulls last`, asc(jobCardItem.createdAt))
     .limit(1);
 
   return row ?? null;

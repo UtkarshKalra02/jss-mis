@@ -36,18 +36,38 @@ export default async function JobWorkPartiesPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Job work parties</h1>
-        <p className="text-muted-foreground text-[13px]">
-          The parties who send us their own material for a process. Separate from clients: a company
-          that does both appears in each list, and nothing totals the two.
-        </p>
+      {/*
+        The add link sits in the HEADER as of 23 Dec 2026. The form was already
+        on this page and only at the bottom of it, under the whole list, which
+        is why Utkarsh asked "How do you even add the party in this?" — on a
+        screen with thirty parties the control is below the fold and looks like
+        it is not there. The anchor is the cheap half of the fix; the real half
+        is the + New beside the party box on the arrival form, so this screen
+        is not on the path at all when a lorry is waiting.
+      */}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight">Job work parties</h1>
+          <p className="text-muted-foreground text-[13px]">
+            The parties who send us their own material for a process. Separate from clients: a
+            company that does both appears in each list, and nothing totals the two.
+          </p>
+        </div>
+        {mayWrite ? (
+          <a
+            href="#add-a-party"
+            className="border-input hover:bg-accent shrink-0 rounded-md border px-3 py-1.5 text-[13px] font-medium"
+          >
+            + Add a party
+          </a>
+        ) : null}
       </header>
 
       {parties.length === 0 ? (
         <p className="text-muted-foreground text-[13px]">
           No parties yet. Add the first one below, then record their material arriving under Job
-          Work In.
+          Work In — or skip this screen entirely and use the + New button beside the party box on
+          the arrival form.
         </p>
       ) : (
         <section className="space-y-3">
@@ -85,7 +105,7 @@ export default async function JobWorkPartiesPage() {
       )}
 
       {mayWrite ? (
-        <section className="space-y-3">
+        <section className="space-y-3" id="add-a-party">
           <h2 className="text-sm font-semibold">Add a party</h2>
           <div className="rounded-lg border p-4">
             <PartyForm />
