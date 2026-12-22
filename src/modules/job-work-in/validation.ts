@@ -64,14 +64,33 @@ const optionalDate = z
 /** Material arriving from a party. */
 export const receiveInSchema = z
   .object({
-    clientId: z.string().uuid("Choose which party sent it."),
+    partyId: z.string().uuid("Choose the party whose material this is."),
     description: z
       .string()
       .trim()
-      .min(1, "Say what arrived — their material has no item code here.")
+      .min(1, "Say what arrived — their material has no item code to fall back on.")
       .max(300),
-    stageCode: z.string().trim().min(1, "Choose what is being done to it."),
+    /**
+     * MANY PROCESSES, NOT ONE (0062).
+     *
+     * Utkarsh, 22 Dec 2026: "multiple processes can also be done for job work."
+     * A party sends printed board for lamination AND die-cutting AND pasting,
+     * and a single stage_code could name only the first.
+     *
+     * At least one is required, because a consignment with no process does not
+     * say what we are meant to do with their material. Duplicates are stripped
+     * here rather than refused: the form is a multi-select and a double click
+     * is not a mistake worth a red sentence.
+     */
+    stageCodes: z
+      .array(z.string().trim().min(1))
+      .min(1, "Choose at least one process.")
+      .transform((v) => [...new Set(v)]),
     receivedAt: isoDateTime,
+    // The module's own helper, which strips the commas somebody types into a
+    // quantity. Replacing it with plain z.coerce.number(), which the first
+    // draft of this did, refuses "8,000" — and the register's own test fixture
+    // is written that way precisely because that is what people type.
     receivedQty: qty("the quantity"),
     unit: z.enum(materialUnits),
     promisedBack: optionalDate,
@@ -83,7 +102,7 @@ export const receiveInSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["promisedBack"],
-        message: "It cannot be promised back before it arrived.",
+        message: "We cannot promise their material back before it arrived.",
       });
     }
   });
@@ -92,19 +111,20 @@ export type ReceiveInInput = z.infer<typeof receiveInSchema>;
 
 export function parseReceiveIn(formData: FormData) {
   return receiveInSchema.safeParse({
-    clientId: formData.get("clientId"),
-    description: formData.get("description"),
-    stageCode: formData.get("stageCode"),
-    receivedAt: formData.get("receivedAt"),
-    receivedQty: formData.get("receivedQty"),
-    unit: formData.get("unit"),
-    promisedBack: formData.get("promisedBack") ?? undefined,
-    theirChallanNo: formData.get("theirChallanNo") ?? undefined,
-    remarks: formData.get("remarks") ?? undefined,
+    partyId: formData.get("partyId") ?? "",
+    description: formData.get("description") ?? "",
+    // getAll: the process picker is a multi-select, so one name carries many
+    // values. formData.get() would silently keep the first and drop the rest,
+    // which is the kind of bug that only shows up on the second process.
+    stageCodes: formData.getAll("stageCodes").map(String).filter((v) => v.length > 0),
+    receivedAt: formData.get("receivedAt") ?? "",
+    receivedQty: String(formData.get("receivedQty") ?? "").replace(QTY_NOISE, ""),
+    unit: formData.get("unit") ?? "Sheet",
+    promisedBack: formData.get("promisedBack") ?? "",
+    theirChallanNo: formData.get("theirChallanNo") ?? "",
   });
 }
 
-/** Material going back to them. */
 export const returnOutSchema = z.object({
   jobWorkInId: z.string().uuid(),
   returnedAt: isoDateTime,
@@ -183,7 +203,7 @@ export function parseBilling(formData: FormData) {
 /** One payment chase against a party. */
 export const paymentFollowUpSchema = z
   .object({
-    clientId: z.string().uuid(),
+    partyId: z.string().uuid(),
     chasedAt: isoDateTime,
     note: z
       .string()
@@ -204,7 +224,7 @@ export const paymentFollowUpSchema = z
 
 export function parsePaymentFollowUp(formData: FormData) {
   return paymentFollowUpSchema.safeParse({
-    clientId: formData.get("clientId"),
+    partyId: formData.get("partyId"),
     chasedAt: formData.get("chasedAt"),
     note: formData.get("note"),
     promisedPayBy: formData.get("promisedPayBy") ?? undefined,
@@ -212,18 +232,93 @@ export function parsePaymentFollowUp(formData: FormData) {
 }
 
 /** Flagging a party as one that sends material for job work. */
-export const partyFlagSchema = z.object({
-  clientId: z.string().uuid(),
-  doesJobWork: z
-    .union([z.literal("on"), z.literal("true"), z.literal("false"), z.literal("")])
-    .optional()
-    .transform((v) => v === "on" || v === "true"),
+/**
+ * A job-work party (0062), replacing the flag that used to sit on `client`.
+ *
+ * `code` is typed and uniqueness-checked in the action, exactly like
+ * client.code — the office already names parties the way it names clients.
+ *
+ * Payment terms matter more here than anywhere else in this module: the due
+ * date is billed_on + this number, which is what lets the dues screen say
+ * "24 days past terms" without the system holding a rupee figure.
+ */
+export const partySchema = z.object({
+  code: z.string().trim().min(1, "Give the party a code").max(30),
+  name: z.string().trim().min(1, "Give the party a name").max(200),
+  gstin: z.string().trim().max(20).optional().nullable(),
+  addressLine1: z.string().trim().max(200).optional().nullable(),
+  addressLine2: z.string().trim().max(200).optional().nullable(),
+  city: z.string().trim().max(100).optional().nullable(),
+  state: z.string().trim().max(100).optional().nullable(),
+  pincode: z.string().trim().max(10).optional().nullable(),
+  contactName: z.string().trim().max(120).optional().nullable(),
+  contactPhone: z.string().trim().max(40).optional().nullable(),
+  contactEmail: z.string().trim().max(200).optional().nullable(),
+  paymentTermsDays: z.coerce
+    .number({ message: "How many days do they get to pay?" })
+    .int()
+    .min(0, "Nobody pays in negative days")
+    .max(365, "More than a year is not a payment term"),
+  notes: z.string().trim().max(1000).optional().nullable(),
 });
 
-export function parsePartyFlag(formData: FormData) {
-  return partyFlagSchema.safeParse({
-    clientId: formData.get("clientId"),
-    doesJobWork: formData.get("doesJobWork") ?? undefined,
+export type PartyInput = z.infer<typeof partySchema>;
+
+function blankToNull(v: FormDataEntryValue | null): string | null {
+  const s = String(v ?? "").trim();
+  return s.length > 0 ? s : null;
+}
+
+export function parseParty(formData: FormData) {
+  return partySchema.safeParse({
+    code: formData.get("code") ?? "",
+    name: formData.get("name") ?? "",
+    gstin: blankToNull(formData.get("gstin")),
+    addressLine1: blankToNull(formData.get("addressLine1")),
+    addressLine2: blankToNull(formData.get("addressLine2")),
+    city: blankToNull(formData.get("city")),
+    state: blankToNull(formData.get("state")),
+    pincode: blankToNull(formData.get("pincode")),
+    contactName: blankToNull(formData.get("contactName")),
+    contactPhone: blankToNull(formData.get("contactPhone")),
+    contactEmail: blankToNull(formData.get("contactEmail")),
+    paymentTermsDays: formData.get("paymentTermsDays") ?? "30",
+    notes: blankToNull(formData.get("notes")),
+  });
+}
+
+/**
+ * Adding or removing one process on a consignment that already exists.
+ *
+ * Separate from receiveInSchema because the floor discovers a fourth process
+ * halfway through — "they also want it pasted" — and re-entering the whole
+ * consignment to record that would be absurd.
+ */
+export const processSchema = z.object({
+  jobWorkInId: z.string().uuid(),
+  stageCode: z.string().trim().min(1, "Which process?"),
+  seq: z.coerce.number().int().positive().optional().nullable(),
+});
+
+export function parseProcess(formData: FormData) {
+  const rawSeq = String(formData.get("seq") ?? "").trim();
+  return processSchema.safeParse({
+    jobWorkInId: formData.get("jobWorkInId") ?? "",
+    stageCode: formData.get("stageCode") ?? "",
+    seq: rawSeq.length > 0 ? rawSeq : null,
+  });
+}
+
+/** Putting a consignment onto a job card, or taking it off again (0062). */
+export const cardLinkSchema = z.object({
+  jobWorkInId: z.string().uuid(),
+  jobCardId: z.string().uuid("Choose a job card"),
+});
+
+export function parseCardLink(formData: FormData) {
+  return cardLinkSchema.safeParse({
+    jobWorkInId: formData.get("jobWorkInId") ?? "",
+    jobCardId: formData.get("jobCardId") ?? "",
   });
 }
 

@@ -43,22 +43,6 @@ export const client = pgTable(
     /** Drives invoice due date: invoice_date + payment_terms_days. */
     paymentTermsDays: integer().notNull().default(30),
 
-    /**
-     * This party sends us their own material for a process (section P19).
-     *
-     * ONE LIST WITH A FLAG, not a second party table, by decision (22 Dec
-     * 2026). A company that does regular printing AND job work stays one row,
-     * so their orders, their on-time record and their dues all total. A
-     * separate table would have made them two rows that nothing can add up —
-     * the identical failure `vendor` was created to fix for outside job work,
-     * except self-inflicted.
-     *
-     * NOT NULL DEFAULT false is a FACT and not an invention: no client has ever
-     * been marked as doing job work, because until now there was nowhere to say
-     * so. Same reasoning as purchase_order.is_job_work in 0050.
-     */
-    doesJobWork: boolean().notNull().default(false),
-
     /** Warn when exceeded, never block. Spec section 4.1. */
     creditLimit: numeric(MONEY),
 

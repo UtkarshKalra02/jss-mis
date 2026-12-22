@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   date,
   index,
@@ -13,94 +14,163 @@ import {
 
 import { baseColumns } from "./_shared";
 import { materialUnitEnum } from "./enums";
-import { client, stage } from "./reference";
+import { stage } from "./reference";
+
+/* -------------------------------------------------------------------------- */
+/* job_work_party                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The parties who send US material for a process (0062).
+ *
+ * ITS OWN MASTER, NOT A FLAG ON `client`. 0061 put these on the client table
+ * behind a `does_job_work` boolean, because a company doing both regular
+ * printing and job work would otherwise become two rows nothing can total. That
+ * trade-off was put to Utkarsh and he chose one list; three hours later he chose
+ * the other way — "the party shouldn't be existing clients please, make a
+ * separate for the inwards job work" — and the cost is unchanged and recorded
+ * in DECISIONS. A party who is also a client is two records, and no screen adds
+ * their printing to their job work.
+ *
+ * LEANER THAN `client` ON PURPOSE. No credit limit, no client_type, no enquiry
+ * history, no importer provenance: a party sends material and gets billed, and
+ * those columns would be present and forever null. What it keeps is the half
+ * somebody asks about — how to reach them, where the bill goes, how long they
+ * get to pay.
+ *
+ * `code` is TYPED, not generated, exactly like `client.code`. The office
+ * already names parties the way it names clients, and a generated scheme would
+ * be a second convention nobody asked for.
+ */
+export const jobWorkParty = pgTable(
+  "job_work_party",
+  {
+    ...baseColumns(),
+
+    code: text().notNull(),
+    name: text().notNull(),
+
+    gstin: text(),
+    addressLine1: text(),
+    addressLine2: text(),
+    city: text(),
+    state: text(),
+    pincode: text(),
+
+    contactName: text(),
+    contactPhone: text(),
+    contactEmail: text(),
+
+    /**
+     * Their own terms, no longer borrowed from a client row.
+     *
+     * The whole payment-chasing feature rests on this number: the due date is
+     * billed_on + this, computed in the view, which is what lets the system say
+     * "24 days past terms" WITHOUT holding a rupee figure that could disagree
+     * with Busy. Same default as client.payment_terms_days so the maths reads
+     * identically on both sides of the house.
+     */
+    paymentTermsDays: integer().notNull().default(30),
+
+    isActive: boolean().notNull().default(true),
+    notes: text(),
+  },
+  (t) => [
+    // PARTIAL, like every unique index in this schema (C5): a removed party's
+    // code can be used again, and that is an insert, not a resurrection.
+    uniqueIndex("job_work_party_code_key")
+      .on(t.code)
+      .where(sql`${t.deletedAt} is null`),
+
+    // Case-insensitive, like the vendor master (P17). "Shree Packaging" and
+    // "SHREE PACKAGING" are one party, and finding that out after six months
+    // of challans is how a master stops being a master.
+    uniqueIndex("job_work_party_name_key")
+      .on(sql`lower(trim(${t.name}))`)
+      .where(sql`${t.deletedAt} is null`),
+
+    index("job_work_party_active_idx")
+      .on(t.isActive)
+      .where(sql`${t.deletedAt} is null`),
+
+    check("job_work_party_name_not_blank", sql`length(trim(${t.name})) > 0`),
+    check("job_work_party_code_not_blank", sql`length(trim(${t.code})) > 0`),
+    // A 0-day party pays on billing, which is a real arrangement. Negative is
+    // not.
+    check("job_work_party_terms_non_negative", sql`${t.paymentTermsDays} >= 0`),
+  ],
+);
 
 /* -------------------------------------------------------------------------- */
 /* job_work_in                                                                 */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Job work coming IN — a party's material, our process (section P19).
+ * A consignment of a party's material, here for one or more processes (P19).
  *
  * THE THIRD THING IN THIS SYSTEM CALLED JOB WORK. Read this before adding a
- * fourth, because two of them already collided once:
+ * fourth, because two of them already collided once — P17's test file was very
+ * nearly written over the top of section Z's:
  *
  *   `purchase_order.isJobWork` (section Z) — an ORDER with no PO coming. A fact
  *       about paperwork.
  *   `jobWorkOut` (P17) — WE send material to a vendor and want it back.
- *   `jobWorkIn` (here, P19) — a PARTY sends US material and wants it back.
+ *   `jobWorkIn` (P19, here) — a PARTY sends material to US and wants it back.
  *
- * The flag and this table are deliberately NOT merged. One says "no PO is
- * coming for this order", the other says "their goods are physically on our
- * floor". Related, not the same.
+ * The first and the third overlap and are deliberately NOT merged: one says
+ * "no PO is coming for this order", the other says "their goods are physically
+ * on our floor".
  *
- * NO AMOUNTS, BY DECISION (22 Dec 2026). Asked whether payment tracking should
- * carry figures, Utkarsh chose dates and references only, so billing here is a
- * date and a bill number. Rule 5 keeps Busy the book of record: this register
- * can say a bill is twenty-four days past terms and can never say what it is
- * worth. The due date comes from `client.paymentTermsDays`, which already
- * exists, so no money has to be stored to answer the question that matters.
+ * NO AMOUNT, AND THERE WILL NOT BE ONE. Asked whether payment tracking should
+ * carry figures, Utkarsh chose dates and references, so brief rule 5 holds and
+ * Busy stays the book of record. `bill_ref` is a POINTER to Busy's document,
+ * never a copy of its contents. A test asserts that no column here contains
+ * amount, rate, value, total, taxable or gst — not as a style check, but as the
+ * record of why it must not.
  *
- * THE PARTY IS A CLIENT. One list with a flag (`client.doesJobWork`), not a
- * second party table — a company that does regular printing and job work stays
- * one row, so their history totals. A separate table would have made them two
- * rows nothing can add up, which is the exact failure the vendor master was
- * created to fix.
+ * THE PROCESS LIVES IN `jobWorkInProcess`, not here. It was a single
+ * `stage_code` for three hours, until Utkarsh said "multiple processes can also
+ * be done for job work". The column was DROPPED rather than kept beside the new
+ * table: two answers to one question, and every screen would have to choose
+ * which to believe.
  */
 export const jobWorkIn = pgTable(
   "job_work_in",
   {
     ...baseColumns(),
 
-    /**
-     * JWI-YYYY-NNNN — a fourth series, not CH, JW or GRN.
-     *
-     * CH numbers our dispatches, JW numbers goods we send out, GRN numbers
-     * material we bought. This numbers goods SOMEBODY ELSE OWNS sitting on our
-     * floor, which is none of those.
-     */
+    /** JWI-YYYY-NNNN, financial year scoped. */
     challanNo: text().notNull(),
 
-    clientId: uuid()
+    partyId: uuid()
       .notNull()
-      .references(() => client.id),
+      .references(() => jobWorkParty.id),
 
-    /** Their docket, so a clerk can match our record to what came with the lorry. */
+    /** Their docket number, so a clerk can find the paperwork they sent with it. */
     theirChallanNo: text(),
 
     /**
-     * DESCRIBED, NOT PICKED FROM A CATALOGUE.
+     * What arrived, TYPED rather than picked.
      *
-     * Their material is not one of our `poItem`s — we never ordered it and it
-     * has no item code here. A foreign key to `poItem` would have forced
-     * somebody to invent an order for goods that were never bought, which is
-     * the same mistake as inventing a PO number for a job-work order (section
-     * Z) and exactly what `isJobWork` exists to avoid.
+     * Their material has no item code here — we never ordered it — so there is
+     * nothing to choose from. NOT NULL and not blank, because a consignment
+     * with no description is a row nobody can match to the pallet it refers to.
      */
     description: text().notNull(),
 
-    stageCode: text()
-      .notNull()
-      .references(() => stage.code),
-
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     receivedQty: integer().notNull(),
-    unit: materialUnitEnum().notNull(),
+    unit: materialUnitEnum().notNull().default("Sheet"),
 
-    /**
-     * What we promised THEM. The mirror of `jobWorkOut.expectedBack`, nullable
-     * for the same reason: sometimes no day was agreed, and inventing one turns
-     * "we never said" into "we are late" (A2).
-     */
+    /** When we said they would get it back. Nullable: often nothing is agreed. */
     promisedBack: date(),
 
-    /* ---- Billing and payment: DATES AND REFERENCES ONLY ---- */
+    /* ---------------------------------------------------------------------- */
+    /* Money, as far as this system is allowed to know it                       */
+    /* ---------------------------------------------------------------------- */
 
-    /** The date the bill was raised in Busy. Paired with `billRef` by a CHECK. */
     billedOn: date(),
-    /** The bill number FROM BUSY. A reference to the record, never a copy of it. */
     billRef: text(),
-    /** When it was settled. Cannot precede `billedOn`, cannot exist without one. */
     paidOn: date(),
     paymentRef: text(),
 
@@ -110,30 +180,82 @@ export const jobWorkIn = pgTable(
     uniqueIndex("job_work_in_challan_key")
       .on(t.challanNo)
       .where(sql`${t.deletedAt} is null`),
-    index("job_work_in_client_idx").on(t.clientId),
+    index("job_work_in_party_idx").on(t.partyId),
     index("job_work_in_received_at_idx").on(t.receivedAt.desc()),
 
     check("job_work_in_qty_positive", sql`${t.receivedQty} > 0`),
-    check("job_work_in_description_not_blank", sql`btrim(${t.description}) <> ''`),
+    check("job_work_in_description_not_blank", sql`length(trim(${t.description})) > 0`),
+
+    // We cannot promise material back before it arrived.
     check(
       "job_work_in_promised_after_received",
-      sql`${t.promisedBack} is null or ${t.promisedBack} >= (${t.receivedAt} at time zone 'Asia/Kolkata')::date`,
+      sql`${t.promisedBack} is null
+          or ${t.promisedBack} >= ((${t.receivedAt} at time zone 'Asia/Kolkata')::date)`,
     ),
-    // A reference without a date, or a date without a reference, is half a
+
+    // Both halves of a pair or neither. A bill number with no date is half a
     // record that no screen can report on honestly.
     check(
       "job_work_in_bill_both_or_neither",
-      sql`(${t.billedOn} is null) = (${t.billRef} is null or btrim(${t.billRef}) = '')`,
+      sql`(${t.billedOn} is null) = (${t.billRef} is null)`,
     ),
-    // Money against no invoice is Busy's business, not this register's.
+    check(
+      "job_work_in_payment_both_or_neither",
+      sql`(${t.paidOn} is null) = (${t.paymentRef} is null)`,
+    ),
+    // Money against no invoice is Busy's business, not ours.
     check(
       "job_work_in_paid_needs_bill",
       sql`${t.paidOn} is null or (${t.billedOn} is not null and ${t.paidOn} >= ${t.billedOn})`,
     ),
-    check(
-      "job_work_in_payment_both_or_neither",
-      sql`(${t.paidOn} is null) = (${t.paymentRef} is null or btrim(${t.paymentRef}) = '')`,
-    ),
+  ],
+);
+
+/* -------------------------------------------------------------------------- */
+/* job_work_in_process                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What is being done to their material — one row per process (0062).
+ *
+ * Utkarsh, 22 Dec 2026: "multiple processes can also be done for job work." A
+ * party sends printed board for lamination AND die-cutting AND pasting, and a
+ * single stage_code could only name one of the three.
+ *
+ * SOFT-DELETABLE, unlike the payment chase log. A process added in error is a
+ * wrong statement about what we are doing, not a record of something that
+ * happened, so it is removable — and the removal is visible, like every other
+ * soft delete here.
+ *
+ * `seq` is the order the floor works them in. NULLABLE, because a party who
+ * sends sheets for lamination alone has no order to state, and defaulting it to
+ * 1 would assert a sequence nobody decided (the committed_date rule, F8).
+ */
+export const jobWorkInProcess = pgTable(
+  "job_work_in_process",
+  {
+    ...baseColumns(),
+
+    jobWorkInId: uuid()
+      .notNull()
+      .references(() => jobWorkIn.id, { onDelete: "cascade" }),
+
+    stageCode: text()
+      .notNull()
+      .references(() => stage.code),
+
+    seq: integer(),
+    notes: text(),
+  },
+  (t) => [
+    // One consignment cannot carry the same process twice. Partial, so a
+    // removed process can be added back.
+    uniqueIndex("job_work_in_process_key")
+      .on(t.jobWorkInId, t.stageCode)
+      .where(sql`${t.deletedAt} is null`),
+    index("job_work_in_process_stage_idx").on(t.stageCode),
+
+    check("job_work_in_process_seq_positive", sql`${t.seq} is null or ${t.seq} > 0`),
   ],
 );
 
@@ -142,16 +264,13 @@ export const jobWorkIn = pgTable(
 /* -------------------------------------------------------------------------- */
 
 /**
- * What went back to them, as a HISTORY (section P19).
+ * Their material going back, in however many lots it goes back in.
  *
- * Their eight thousand sheets go back in three lots over a fortnight, and one
- * date column cannot hold that — the long version of this argument is on
- * `jobWorkReceipt`, which faced the identical problem pointing the other way.
- *
- * SOFT-DELETABLE, not append-only, also for that table's reason: it carries a
- * QUANTITY, and there is no "record the opposite" for 400 sheets that were
- * really 4,000. A void that leaves the wrong figure visible and struck through
- * is the honest correction.
+ * SOFT-DELETABLE, and that is the difference between this and the chase log
+ * below. A return carries a QUANTITY, so a wrong one moves the balance and must
+ * be correctable; the correction is a void that stays on the record, struck
+ * through, with who did it and when. A chase carries only words, and the
+ * correction for wrong words is the next note.
  */
 export const jobWorkInReturn = pgTable(
   "job_work_in_return",
@@ -160,77 +279,69 @@ export const jobWorkInReturn = pgTable(
 
     jobWorkInId: uuid()
       .notNull()
-      .references(() => jobWorkIn.id),
+      .references(() => jobWorkIn.id, { onDelete: "cascade" }),
 
     returnedAt: timestamp({ withTimezone: true }).notNull(),
     returnedQty: integer().notNull(),
 
-    /** Our delivery challan for sending their goods back, if one was raised. */
+    /** Our challan, the one that went out with their goods. */
     ourChallanNo: text(),
-
     remarks: text(),
   },
   (t) => [
-    index("job_work_in_return_in_idx").on(t.jobWorkInId),
-    index("job_work_in_return_at_idx").on(t.returnedAt.desc()),
-
+    index("job_work_in_return_job_idx").on(t.jobWorkInId),
     check("job_work_in_return_qty_positive", sql`${t.returnedQty} > 0`),
   ],
 );
 
 /* -------------------------------------------------------------------------- */
-/* client_payment_followup                                                     */
+/* job_work_party_followup                                                     */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Chasing a party for money (section P19).
+ * One payment chase against a PARTY (P19, re-keyed by 0062).
  *
- * KEYED TO THE PARTY, NOT THE BILL, by decision (22 Dec 2026): "it should show
- * on accountant screen which party to follow up for payments." One phone call
- * covers everything they owe, and a log that made somebody record the same call
- * against three separate bills is a log that stops being kept.
+ * AGAINST THE PARTY, NOT THE BILL. One phone call settles everything a party
+ * owes. Keyed per bill, this would make somebody ring the same accounts
+ * department three times, or — far likelier — log one call against one bill and
+ * leave the other two looking unchased.
  *
- * APPEND-ONLY, like `jobWorkFollowup` and for the same reason: it records that
- * a conversation happened and carries no quantity to mistype by a factor of
- * ten. The correction for a wrong one is the next one.
- *
- * NOT SCOPED TO JOB WORK, although job work is why it exists. A payment chase
- * is a payment chase, and if regular invoices ever reach this system the table
- * is already the right shape. What it will never hold is an amount.
+ * APPEND-ONLY, by trigger. What somebody said on the phone is not editable
+ * afterwards.
  */
-export const clientPaymentFollowup = pgTable(
-  "client_payment_followup",
+export const jobWorkPartyFollowup = pgTable(
+  "job_work_party_followup",
   {
     ...baseColumns(),
 
-    clientId: uuid()
+    partyId: uuid()
       .notNull()
-      .references(() => client.id),
+      .references(() => jobWorkParty.id),
 
     chasedAt: timestamp({ withTimezone: true }).notNull(),
+
+    /** What they said. NOT NULL: a call with no note is a tally, not a record. */
     note: text().notNull(),
 
-    /**
-     * When THEY said they would pay. Nullable: the commonest outcome of ringing
-     * an accounts department is no commitment at all.
-     */
+    /** The date they gave, if they gave one. Nullable — most calls get nothing. */
     promisedPayBy: date(),
   },
   (t) => [
-    index("client_payment_followup_client_idx").on(t.clientId),
-    index("client_payment_followup_chased_at_idx").on(t.chasedAt.desc()),
-
-    check("client_payment_followup_note_not_blank", sql`btrim(${t.note}) <> ''`),
+    index("job_work_party_followup_party_idx").on(t.partyId, t.chasedAt.desc()),
+    check("job_work_party_followup_note_not_blank", sql`length(trim(${t.note})) > 0`),
+    // A promise to pay on a day that has already gone is a typo.
     check(
-      "client_payment_followup_promise_not_past",
-      sql`${t.promisedPayBy} is null or ${t.promisedPayBy} >= (${t.chasedAt} at time zone 'Asia/Kolkata')::date`,
+      "job_work_party_followup_promise_not_past",
+      sql`${t.promisedPayBy} is null
+          or ${t.promisedPayBy} >= ((${t.chasedAt} at time zone 'Asia/Kolkata')::date)`,
     ),
   ],
 );
 
+export type JobWorkParty = typeof jobWorkParty.$inferSelect;
+export type NewJobWorkParty = typeof jobWorkParty.$inferInsert;
 export type JobWorkIn = typeof jobWorkIn.$inferSelect;
 export type NewJobWorkIn = typeof jobWorkIn.$inferInsert;
+export type JobWorkInProcess = typeof jobWorkInProcess.$inferSelect;
 export type JobWorkInReturn = typeof jobWorkInReturn.$inferSelect;
-export type NewJobWorkInReturn = typeof jobWorkInReturn.$inferInsert;
-export type ClientPaymentFollowup = typeof clientPaymentFollowup.$inferSelect;
-export type NewClientPaymentFollowup = typeof clientPaymentFollowup.$inferInsert;
+export type JobWorkPartyFollowup = typeof jobWorkPartyFollowup.$inferSelect;

@@ -249,11 +249,12 @@ export const ACCESS: Matrix = {
      * line.
      */
     job_work_in: "read",
-    // Punit already has client: "write" — he can rename a client and change
-    // their payment terms. Withholding a single boolean ON THAT RECORD would
-    // have been incoherent. This resource exists to WIDEN Pradeep's access,
-    // who has client: "read", not to narrow anybody's.
-    job_work_party: "write",
+    // 0062 changed what this resource IS. It was one boolean on the client
+    // record, which is why it was write here — barring a role with
+    // client: "write" from ticking a box on that same record would have been
+    // incoherent. It is now a master of its own, so this is read: the order
+    // desk looks parties up, and the people who bill them maintain the list.
+    job_work_party: "read",
 
     /**
      * READ ONLY, since J14. Punit needs to see the cards raised against his
@@ -622,11 +623,11 @@ export const ACCESS: Matrix = {
     tooling: "write",
     job_work_out: "write",
     job_work_in: "write",
-    // Same reasoning as ORDER_DESK: this role has client: "write" already, so
-    // it cannot sensibly be barred from one boolean on the client record.
-    // job_work_billing is withheld, which is the line that matters — this role
-    // enters what the factory does and does not touch money, exactly as it is
-    // withheld invoice, receipt, ar_ledger, petty_cash and costing.
+    // 0062 changed what this resource IS, from a boolean on the client record
+    // to a master of its own. Write stays: this role enters what the factory
+    // does, and a party's lorry arriving before anybody has set them up is
+    // exactly the case it exists for. job_work_billing is still withheld, which
+    // is the line that matters — it enters work and does not touch money.
     job_work_party: "write",
     item_tracker: "read",
     job_planning: "write",

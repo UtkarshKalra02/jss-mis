@@ -51,7 +51,7 @@ export default async function DuesPage() {
 
   const histories = new Map(
     await Promise.all(
-      parties.map(async (p) => [p.clientId, await paymentFollowUpsFor(p.clientId)] as const),
+      parties.map(async (p) => [p.partyId, await paymentFollowUpsFor(p.partyId)] as const),
     ),
   );
 
@@ -82,16 +82,16 @@ export default async function DuesPage() {
           <ul className="space-y-4">
             {chaseNow.map((p) => (
               <li
-                key={p.clientId}
+                key={p.partyId}
                 className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40"
               >
                 <Party row={p} />
-                <Chases rows={histories.get(p.clientId) ?? []} />
+                <Chases rows={histories.get(p.partyId) ?? []} />
                 {mayChase ? (
                   <div className="mt-4 border-t border-amber-300 pt-4 dark:border-amber-900">
                     <PaymentFollowUpForm
-                      clientId={p.clientId}
-                      clientName={p.clientName}
+                      partyId={p.partyId}
+                      partyName={p.partyName}
                       chases={p.chases}
                       lastChasedAt={p.lastChasedAt}
                     />
@@ -116,14 +116,14 @@ export default async function DuesPage() {
           <h2 className="text-sm font-semibold">Outstanding, no call due ({rest.length})</h2>
           <ul className="space-y-4">
             {rest.map((p) => (
-              <li key={p.clientId} className="rounded-lg border p-4">
+              <li key={p.partyId} className="rounded-lg border p-4">
                 <Party row={p} />
-                <Chases rows={histories.get(p.clientId) ?? []} />
+                <Chases rows={histories.get(p.partyId) ?? []} />
                 {mayChase ? (
                   <div className="mt-4 border-t pt-4">
                     <PaymentFollowUpForm
-                      clientId={p.clientId}
-                      clientName={p.clientName}
+                      partyId={p.partyId}
+                      partyName={p.partyName}
                       chases={p.chases}
                       lastChasedAt={p.lastChasedAt}
                     />
@@ -142,21 +142,21 @@ function Party({ row: p }: { row: Awaited<ReturnType<typeof partyDues>>[number] 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <Link href={`/clients/${p.clientId}`} className="text-[13px] font-medium hover:underline">
-          {p.clientName}
+        <Link href={`/job-work-parties/${p.partyId}`} className="text-[13px] font-medium hover:underline">
+          {p.partyName}
         </Link>
-        <span className="text-muted-foreground font-mono text-[13px]">{p.clientCode}</span>
+        <span className="text-muted-foreground font-mono text-[13px]">{p.partyCode}</span>
         {p.contactPhone ? (
           <span className="text-muted-foreground text-[13px]">
             {p.contactName ? `${p.contactName} · ` : ""}
             {p.contactPhone}
           </span>
         ) : null}
-        {p.doesJobWork ? null : (
-          /* Appears here because they have job work outstanding, but nobody has
-             ticked them. Worth saying rather than silently inconsistent. */
-          <Badge variant="outline">not flagged as job-work</Badge>
-        )}
+        {/* The "not flagged as job-work" badge used to live here, back when a
+            party was a client with a tick. With a party master every row on
+            this screen is a party by definition, so there is nothing to flag
+            and nothing to warn about. */}
+        {p.isActive ? null : <Badge variant="outline">inactive</Badge>}
       </div>
 
       <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-[13px]">

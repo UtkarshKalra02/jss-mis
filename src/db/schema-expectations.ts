@@ -536,14 +536,72 @@ export const SCHEMA_EXPECTATIONS: {
              where key = 'job_work_chase_after_days' and deleted_at is null`,
   },
   {
-    // P19. The flag that makes the client list a party list. Its absence is the
-    // quietest failure here: every screen renders, the picker still works, and
-    // the job-work parties simply stop sorting to the top with no error
-    // anywhere.
-    what: "client.does_job_work",
-    since: "0061_job_work_in",
+    // 0062. The flag this replaced was checked here until Utkarsh chose a
+    // separate master over a tick on the client record. Inverted rather than
+    // deleted, for the reason the Pantone entry was: a database that still has
+    // the column is a database 0062 did not finish, and the party screen would
+    // be reading a table that does not exist.
+    what: "client.does_job_work is gone",
+    since: "0062_job_work_party_and_processes",
+    expect: "absent",
     sql: sql`select 1 from information_schema.columns
              where table_name = 'client' and column_name = 'does_job_work'`,
+  },
+  {
+    what: "job_work_party",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from information_schema.tables
+             where table_name = 'job_work_party'`,
+  },
+  {
+    // Many processes per consignment, which replaced job_work_in.stage_code.
+    what: "job_work_in_process",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from information_schema.tables
+             where table_name = 'job_work_in_process'`,
+  },
+  {
+    what: "job_work_in.party_id",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_work_in' and column_name = 'party_id'`,
+  },
+  {
+    // The single process column. Its presence beside the process table would be
+    // two answers to one question.
+    what: "job_work_in.stage_code is gone",
+    since: "0062_job_work_party_and_processes",
+    expect: "absent",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_work_in' and column_name = 'stage_code'`,
+  },
+  {
+    // A job card may cover a consignment (0062). Without this column the
+    // register's card count is always zero and nothing says why.
+    what: "job_card_item.job_work_in_id",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_card_item' and column_name = 'job_work_in_id'`,
+  },
+  {
+    // The CHECK that keeps the two anchors mutually exclusive. Without it a
+    // card line can point at nothing, which prints as a blank row on the sheet
+    // the floor works from.
+    what: "the job_card_item one-anchor rule",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from pg_constraint where conname = 'job_card_item_one_anchor'`,
+  },
+  {
+    // CARD ONLY, NO STAGES — Utkarsh's choice. Checked as a POSITIVE
+    // expectation, not left implicit: if somebody later makes this nullable to
+    // put consignments on the stage board, the probe says so, because
+    // v_po_item_status and the four views behind it assume every stage event
+    // has a PO item.
+    what: "stage_event.po_item_id is still NOT NULL",
+    since: "0062_job_work_party_and_processes",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'stage_event' and column_name = 'po_item_id'
+               and is_nullable = 'NO'`,
   },
   {
     what: "job_work_in and its returns",
@@ -553,10 +611,10 @@ export const SCHEMA_EXPECTATIONS: {
              group by 1 = 1 having count(*) = 2`,
   },
   {
-    what: "client_payment_followup",
-    since: "0061_job_work_in",
+    what: "job_work_party_followup",
+    since: "0062_job_work_party_and_processes",
     sql: sql`select 1 from information_schema.tables
-             where table_name = 'client_payment_followup'`,
+             where table_name = 'job_work_party_followup'`,
   },
   {
     // Named one by one so a view rebuilt from an older definition is caught.
@@ -565,7 +623,8 @@ export const SCHEMA_EXPECTATIONS: {
     since: "0061_job_work_in",
     expect: "selectable",
     sql: sql`select id, balance_qty, is_complete, days_in, is_late_back,
-                    needs_billing, payment_due_on, days_past_terms, payment_overdue
+                    needs_billing, payment_due_on, days_past_terms, payment_overdue,
+                    party_id, party_name, processes, process_count, job_cards
              from v_job_work_in_status where false`,
   },
   {
@@ -574,17 +633,18 @@ export const SCHEMA_EXPECTATIONS: {
     what: "v_job_work_party_dues",
     since: "0061_job_work_in",
     expect: "selectable",
-    sql: sql`select client_id, unbilled_jobs, unpaid_bills, overdue_bills,
-                    worst_days_past_terms, needs_payment_chase, last_chased_at
+    sql: sql`select party_id, party_name, is_active, unbilled_jobs, unpaid_bills,
+                    overdue_bills, worst_days_past_terms, needs_payment_chase,
+                    last_chased_at
              from v_job_work_party_dues where false`,
   },
   {
     // Append-only. A payment chase records that a conversation happened and
     // carries no quantity, so unlike a return it is never voided.
-    what: "the client_payment_followup append-only trigger",
-    since: "0061_job_work_in",
+    what: "the job_work_party_followup append-only trigger",
+    since: "0062_job_work_party_and_processes",
     sql: sql`select 1 from pg_trigger
-             where tgname = 'client_payment_followup_append_only_trg'
+             where tgname = 'job_work_party_followup_append_only_trg'
                and not tgisinternal`,
   },
   {

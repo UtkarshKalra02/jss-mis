@@ -1,8 +1,8 @@
-import { asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
-import { client, clientPaymentFollowup, jobWorkInReturn } from "@/db/schema";
+import { jobWorkInReturn, jobWorkParty, jobWorkPartyFollowup } from "@/db/schema";
 
 /**
  * Reads for job work coming in (section P19).
@@ -24,14 +24,18 @@ type Runner = typeof db | Tx;
 export type JobWorkInRow = {
   id: string;
   challanNo: string;
-  clientId: string;
-  clientName: string;
-  clientPhone: string | null;
+  partyId: string;
+  partyName: string;
+  partyCode: string;
+  contactPhone: string | null;
   paymentTermsDays: number;
   theirChallanNo: string | null;
   description: string;
-  stageCode: string;
-  stageName: string;
+  /** "Lamination → Die Cutting → Pasting", in the order the floor works them. */
+  processes: string | null;
+  processCount: number;
+  /** How many job cards cover this consignment (0062). */
+  jobCards: number;
   receivedAt: string;
   receivedQty: number;
   unit: string;
@@ -61,14 +65,16 @@ function toRow(r: Record<string, unknown>): JobWorkInRow {
   return {
     id: String(r.id),
     challanNo: String(r.challan_no),
-    clientId: String(r.client_id),
-    clientName: String(r.client_name),
-    clientPhone: r.client_phone === null ? null : String(r.client_phone),
+    partyId: String(r.party_id),
+    partyName: String(r.party_name),
+    partyCode: String(r.party_code),
+    contactPhone: r.contact_phone === null ? null : String(r.contact_phone),
     paymentTermsDays: Number(r.payment_terms_days),
     theirChallanNo: r.their_challan_no === null ? null : String(r.their_challan_no),
     description: String(r.description),
-    stageCode: String(r.stage_code),
-    stageName: String(r.stage_name),
+    processes: r.processes === null ? null : String(r.processes),
+    processCount: Number(r.process_count ?? 0),
+    jobCards: Number(r.job_cards ?? 0),
     receivedAt: iso(r.received_at)!,
     receivedQty: Number(r.received_qty),
     unit: String(r.unit),
@@ -169,12 +175,12 @@ export async function returnsFor(jobWorkInId: string, runner: Runner = db): Prom
 /* -------------------------------------------------------------------------- */
 
 export type PartyDues = {
-  clientId: string;
-  clientCode: string;
-  clientName: string;
+  partyId: string;
+  partyCode: string;
+  partyName: string;
   contactName: string | null;
   contactPhone: string | null;
-  doesJobWork: boolean;
+  isActive: boolean;
   paymentTermsDays: number;
   jobsInHand: number;
   unbilledJobs: number;
@@ -203,7 +209,7 @@ export async function partyDues(runner: Runner = db, limit = 200): Promise<Party
     order by needs_payment_chase desc,
              worst_days_past_terms desc nulls last,
              unbilled_jobs desc,
-             client_name asc
+             party_name asc
     limit ${limit}
   `);
 
@@ -212,12 +218,12 @@ export async function partyDues(runner: Runner = db, limit = 200): Promise<Party
   const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
   return rows.rows.map((r) => ({
-    clientId: String(r.client_id),
-    clientCode: String(r.client_code),
-    clientName: String(r.client_name),
+    partyId: String(r.party_id),
+    partyCode: String(r.party_code),
+    partyName: String(r.party_name),
     contactName: r.contact_name === null ? null : String(r.contact_name),
     contactPhone: r.contact_phone === null ? null : String(r.contact_phone),
-    doesJobWork: r.does_job_work === true,
+    isActive: r.is_active === true,
     paymentTermsDays: Number(r.payment_terms_days),
     jobsInHand: Number(r.jobs_in_hand),
     unbilledJobs: Number(r.unbilled_jobs),
@@ -258,19 +264,19 @@ export type PaymentFollowUpRow = {
 
 /** The payment chase history for one party, newest first. Append-only, so nothing is voided. */
 export async function paymentFollowUpsFor(
-  clientId: string,
+  partyId: string,
   runner: Runner = db,
 ): Promise<PaymentFollowUpRow[]> {
   const rows = await runner
     .select({
-      id: clientPaymentFollowup.id,
-      chasedAt: clientPaymentFollowup.chasedAt,
-      note: clientPaymentFollowup.note,
-      promisedPayBy: clientPaymentFollowup.promisedPayBy,
+      id: jobWorkPartyFollowup.id,
+      chasedAt: jobWorkPartyFollowup.chasedAt,
+      note: jobWorkPartyFollowup.note,
+      promisedPayBy: jobWorkPartyFollowup.promisedPayBy,
     })
-    .from(clientPaymentFollowup)
-    .where(eq(clientPaymentFollowup.clientId, clientId))
-    .orderBy(desc(clientPaymentFollowup.chasedAt));
+    .from(jobWorkPartyFollowup)
+    .where(eq(jobWorkPartyFollowup.partyId, partyId))
+    .orderBy(desc(jobWorkPartyFollowup.chasedAt));
 
   return rows.map((r) => ({
     id: r.id,
@@ -287,23 +293,125 @@ export async function paymentFollowUpsFor(
 /**
  * Parties for the picker.
  *
- * JOB-WORK PARTIES FIRST, then everybody else — rather than job-work parties
- * only. The flag is a convenience, not a gate: the first consignment from a new
- * party arrives before anybody thinks to tick a box, and a picker that hid them
- * would force somebody to go and edit the client before they could record goods
- * already sitting on the floor.
+ * ACTIVE PARTIES FIRST, then the rest.
+ *
+ * This used to read `client` and sort by a `does_job_work` flag. Utkarsh
+ * replaced that with a separate master on 22 Dec 2026, so the picker now reads
+ * the master itself and there is nothing to sort by except whether a party is
+ * still in business. Inactive parties are still listed, because material can
+ * come back from one long after they stopped sending new work.
  */
 export async function partiesForPicker(runner: Runner = db) {
   return runner
     .select({
-      id: client.id,
-      code: client.code,
-      name: client.name,
-      doesJobWork: client.doesJobWork,
+      id: jobWorkParty.id,
+      code: jobWorkParty.code,
+      name: jobWorkParty.name,
+      isActive: jobWorkParty.isActive,
+      paymentTermsDays: jobWorkParty.paymentTermsDays,
     })
-    .from(client)
-    .where(isNull(client.deletedAt))
-    .orderBy(desc(client.doesJobWork), asc(client.name));
+    .from(jobWorkParty)
+    .where(isNull(jobWorkParty.deletedAt))
+    .orderBy(desc(jobWorkParty.isActive), asc(jobWorkParty.name));
+}
+
+/** The party master, for its own screen. */
+export async function listParties(runner: Runner = db) {
+  return runner
+    .select()
+    .from(jobWorkParty)
+    .where(isNull(jobWorkParty.deletedAt))
+    .orderBy(asc(jobWorkParty.name));
+}
+
+export async function getParty(id: string, runner: Runner = db) {
+  const rows = await runner
+    .select()
+    .from(jobWorkParty)
+    .where(and(eq(jobWorkParty.id, id), isNull(jobWorkParty.deletedAt)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Code uniqueness, checked before the partial unique index has to say no. */
+export async function partyCodeTaken(
+  code: string,
+  exceptId?: string,
+  runner: Runner = db,
+): Promise<boolean> {
+  const rows = await runner
+    .select({ id: jobWorkParty.id })
+    .from(jobWorkParty)
+    .where(and(eq(jobWorkParty.code, code), isNull(jobWorkParty.deletedAt)));
+  return rows.some((r) => r.id !== exceptId);
+}
+
+/**
+ * The processes on one consignment, in the order the floor works them.
+ *
+ * Nulls last, so a process with no stated position sorts after the ones that
+ * have one rather than jumping to the front.
+ */
+export async function processesFor(jobWorkInId: string, runner: Runner = db) {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select p.id, p.stage_code, s.name as stage_name, p.seq, p.notes
+      from job_work_in_process p
+      join stage s on s.code = p.stage_code
+     where p.job_work_in_id = ${jobWorkInId} and p.deleted_at is null
+     order by p.seq nulls last, s.name
+  `);
+  return rows.rows.map((r) => ({
+    id: String(r.id),
+    stageCode: String(r.stage_code),
+    stageName: String(r.stage_name),
+    seq: r.seq === null ? null : Number(r.seq),
+    notes: r.notes === null ? null : String(r.notes),
+  }));
+}
+
+/**
+ * The job cards covering one consignment (0062).
+ *
+ * CARD ONLY, NO STAGES — asked how far a consignment should go into the
+ * production spine, Utkarsh chose the card without stage tracking. So this
+ * returns what the card says and what it plans, and there is no progress to
+ * report beyond the register's own arrived and returned dates.
+ */
+export async function cardsFor(jobWorkInId: string, runner: Runner = db) {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select jc.id, jc.jc_no, jc.status, jc.planned_date, jci.planned_qty,
+           m.name as machine_name
+      from job_card_item jci
+      join job_card jc on jc.id = jci.job_card_id and jc.deleted_at is null
+      left join machine m on m.id = jc.machine_id
+     where jci.job_work_in_id = ${jobWorkInId} and jci.deleted_at is null
+     order by jc.planned_date nulls last, jc.jc_no
+  `);
+  return rows.rows.map((r) => ({
+    id: String(r.id),
+    jcNo: String(r.jc_no),
+    status: String(r.status),
+    plannedDate: r.planned_date === null ? null : String(r.planned_date),
+    plannedQty: r.planned_qty === null ? null : Number(r.planned_qty),
+    machineName: r.machine_name === null ? null : String(r.machine_name),
+  }));
+}
+
+/** Job cards a consignment could be attached to — open ones, newest first. */
+export async function cardsForPicker(runner: Runner = db, limit = 100) {
+  const rows = await runner.execute<Record<string, unknown>>(sql`
+    select jc.id, jc.jc_no, jc.status, jc.planned_date
+      from job_card jc
+     where jc.deleted_at is null and jc.status in ('Planned', 'Released', 'On Hold')
+     order by jc.planned_date desc nulls last, jc.jc_no desc
+     limit ${limit}
+  `);
+  return rows.rows.map((r) => ({
+    id: String(r.id),
+    jcNo: String(r.jc_no),
+    status: String(r.status),
+    plannedDate: r.planned_date === null ? null : String(r.planned_date),
+  }));
 }
 
 export const PAYMENT_CHASE_SETTING_KEY = "payment_chase_after_days";

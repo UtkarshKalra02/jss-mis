@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
@@ -594,7 +594,9 @@ export async function releasableItemsByIds(
     .where(and(inArray(jobCardItem.poItemId, ids), isNull(jobCardItem.deletedAt), LIVE))
     .groupBy(jobCardItem.poItemId);
 
-  const byItem = new Map(counts.map((c) => [c.poItemId, Number(c.n)]));
+  const byItem = new Map(
+    counts.filter((c) => c.poItemId !== null).map((c) => [c.poItemId!, Number(c.n)]),
+  );
 
   return rows.map((r) => ({ ...r, cardCount: byItem.get(r.poItemId) ?? 0 }));
 }
@@ -607,10 +609,19 @@ export async function jobCardItemIds(
   const rows = await runner
     .select({ poItemId: jobCardItem.poItemId })
     .from(jobCardItem)
-    .where(and(eq(jobCardItem.jobCardId, jobCardId), isNull(jobCardItem.deletedAt)))
+    .where(
+      and(
+        eq(jobCardItem.jobCardId, jobCardId),
+        isNull(jobCardItem.deletedAt),
+        // A card may now also cover a party's consignment (0062), whose rows
+        // carry no po_item_id. Said explicitly rather than left to the type:
+        // this function promises PO items and must keep promising only those.
+        isNotNull(jobCardItem.poItemId),
+      ),
+    )
     .orderBy(asc(jobCardItem.createdAt));
 
-  return rows.map((r) => r.poItemId);
+  return rows.map((r) => r.poItemId!);
 }
 
 export type JobCardItemRow = {
@@ -636,7 +647,11 @@ export async function jobCardItems(
 ): Promise<JobCardItemRow[]> {
   return runner
     .select({
-      poItemId: jobCardItem.poItemId,
+      // From the VIEW, not from job_card_item. The column became nullable in
+      // 0062 when a card gained a second kind of anchor; the view's own id
+      // cannot be null, and the inner join below already restricts this query
+      // to PO-item lines, so reading it here is honest rather than an assertion.
+      poItemId: vPoItemStatus.poItemId,
       plannedQty: jobCardItem.plannedQty,
       itemCode: vPoItemStatus.itemCode,
       itemName: vPoItemStatus.itemName,

@@ -31,13 +31,13 @@ function Submit() {
  * and clears on success so one call cannot be banked twice.
  */
 export function PaymentFollowUpForm({
-  clientId,
-  clientName,
+  partyId,
+  partyName,
   chases,
   lastChasedAt,
 }: {
-  clientId: string;
-  clientName: string;
+  partyId: string;
+  partyName: string;
   chases: number;
   lastChasedAt: string | null;
 }) {
@@ -52,11 +52,11 @@ export function PaymentFollowUpForm({
 
   return (
     <form action={action} className="space-y-2">
-      <input type="hidden" name="clientId" value={clientId} />
+      <input type="hidden" name="partyId" value={partyId} />
 
       <p className="text-muted-foreground text-[13px]">
         {chases === 0
-          ? `Nobody has rung ${clientName} about payment yet.`
+          ? `Nobody has rung ${partyName} about payment yet.`
           : `Rung ${chases === 1 ? "once" : `${chases} times`}${
               lastChasedAt
                 ? `, last on ${new Date(lastChasedAt).toLocaleDateString("en-IN", {
@@ -70,9 +70,9 @@ export function PaymentFollowUpForm({
 
       <div className="grid gap-3 sm:grid-cols-4">
         <div className="grid gap-1.5">
-          <Label htmlFor={`pf-at-${clientId}`}>Rang at</Label>
+          <Label htmlFor={`pf-at-${partyId}`}>Rang at</Label>
           <Input
-            id={`pf-at-${clientId}`}
+            id={`pf-at-${partyId}`}
             name="chasedAt"
             type="datetime-local"
             required
@@ -81,9 +81,9 @@ export function PaymentFollowUpForm({
         </div>
 
         <div className="grid gap-1.5 sm:col-span-2">
-          <Label htmlFor={`pf-note-${clientId}`}>What they said</Label>
+          <Label htmlFor={`pf-note-${partyId}`}>What they said</Label>
           <Input
-            id={`pf-note-${clientId}`}
+            id={`pf-note-${partyId}`}
             name="note"
             required
             maxLength={500}
@@ -94,10 +94,10 @@ export function PaymentFollowUpForm({
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor={`pf-promise-${clientId}`}>
+          <Label htmlFor={`pf-promise-${partyId}`}>
             Will pay by <span className="text-muted-foreground">(if said)</span>
           </Label>
-          <Input id={`pf-promise-${clientId}`} name="promisedPayBy" type="date" />
+          <Input id={`pf-promise-${partyId}`} name="promisedPayBy" type="date" />
         </div>
       </div>
 

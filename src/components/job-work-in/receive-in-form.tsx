@@ -37,7 +37,7 @@ export function ReceiveInForm({
   parties,
   stages,
 }: {
-  parties: { id: string; code: string; name: string; doesJobWork: boolean }[];
+  parties: { id: string; code: string; name: string; isActive: boolean }[];
   stages: { code: string; name: string }[];
 }) {
   const [state, action] = useActionState(receiveInAction, initialState);
@@ -60,7 +60,7 @@ export function ReceiveInForm({
           <Label htmlFor="jwi-client">Party</Label>
           <select
             id="jwi-client"
-            name="clientId"
+            name="partyId"
             required
             defaultValue=""
             className="border-input bg-background h-9 rounded-md border px-3 text-[13px]"
@@ -68,30 +68,42 @@ export function ReceiveInForm({
             <option value="" disabled>
               Choose a party…
             </option>
-            {/* Job-work parties first, then everybody else — the flag is a
-                convenience, not a gate. The first load from a new party arrives
-                before anybody thinks to tick a box. */}
+            {/* Their own master since 0062, not the client list. Inactive
+                parties are still offered, because material comes back from one
+                long after they stop sending new work. */}
             {parties.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.doesJobWork ? "★ " : ""}
                 {p.code} — {p.name}
+                {p.isActive ? "" : " (inactive)"}
               </option>
             ))}
           </select>
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="jwi-stage">Process</Label>
+          <Label htmlFor="jwi-stage">
+            Processes <span className="text-muted-foreground">(pick one or more)</span>
+          </Label>
+          {/*
+            A MULTI-SELECT SINCE 0062. It was a single dropdown for three hours,
+            until Utkarsh said "multiple processes can also be done for job
+            work" — a party sends printed board for lamination AND die-cutting
+            AND pasting, and one dropdown could name only the first.
+
+            The order picked is the order recorded, because somebody choosing
+            laminate-then-paste means that sequence. The server reads this with
+            getAll(), not get(): get() would keep the first and silently drop
+            the rest, which is the kind of bug that only shows up on the second
+            process.
+          */}
           <select
             id="jwi-stage"
-            name="stageCode"
+            name="stageCodes"
             required
-            defaultValue=""
-            className="border-input bg-background h-9 rounded-md border px-3 text-[13px]"
+            multiple
+            size={Math.min(stages.length, 6)}
+            className="border-input bg-background rounded-md border px-3 py-2 text-[13px]"
           >
-            <option value="" disabled>
-              What are we doing to it…
-            </option>
             {stages.map((s) => (
               <option key={s.code} value={s.code}>
                 {s.name}

@@ -580,9 +580,39 @@ export const jobCardItem = pgTable(
       .notNull()
       .references(() => jobCard.id, { onDelete: "cascade" }),
 
-    poItemId: uuid()
-      .notNull()
-      .references(() => poItem.id),
+    /**
+     * The PO item this line covers — or NULL, when the line covers a party's
+     * consignment instead (0062).
+     *
+     * IT WAS NOT NULL UNTIL 22 DEC 2026, and that was spec section 3's spine
+     * rule: everything the floor does hangs off an order. 0061 kept a party's
+     * material out of job cards for exactly that reason, because a card for
+     * goods nobody ordered would have meant inventing a po_item — which
+     * pollutes every order report, the on-time measure and the client summary.
+     *
+     * That reasoning was right about the METHOD and wrong about the
+     * CONCLUSION. The floor still needs a sheet of paper telling it what to do
+     * with a party's board. So a second anchor sits beside this one and a CHECK
+     * requires EXACTLY ONE of them: a card line is either a line of an order or
+     * a consignment from a party, never both and never neither.
+     *
+     * WHY EVERY EXISTING REPORT IS SAFE: v_po_item_status and the four views
+     * behind it reach this table through po_item_id. A row whose po_item_id is
+     * NULL does not match those joins, so it is invisible to on-time delivery,
+     * the client summary and job opening BY CONSTRUCTION — not because each
+     * query was carefully updated. Nothing downstream needed changing.
+     */
+    poItemId: uuid().references(() => poItem.id),
+
+    /**
+     * The consignment this line covers, when it is not a PO item.
+     *
+     * Declared as a plain uuid rather than a typed reference to avoid a circular
+     * import: job-work-in.ts does not import production.ts, and production.ts
+     * importing it back would close the loop. The foreign key is real and lives
+     * in the migration.
+     */
+    jobWorkInId: uuid(),
 
     /** May be less than ordered_qty when a run is split. */
     plannedQty: integer(),
@@ -594,6 +624,20 @@ export const jobCardItem = pgTable(
       .on(t.jobCardId, t.poItemId)
       .where(sql`${t.deletedAt} is null`),
     index("job_card_item_po_item_idx").on(t.poItemId),
+
+    // The same uniqueness on the other anchor: a card cannot cover one
+    // consignment twice (0062).
+    uniqueIndex("job_card_item_job_work_in_key")
+      .on(t.jobCardId, t.jobWorkInId)
+      .where(sql`${t.deletedAt} is null and ${t.jobWorkInId} is not null`),
+    index("job_card_item_job_work_in_idx").on(t.jobWorkInId),
+
+    /**
+     * Exactly one anchor. Without this, a nullable po_item_id would let a card
+     * line point at nothing at all, which would render as a blank row on the
+     * printed card the floor works from.
+     */
+    check("job_card_item_one_anchor", sql`num_nonnulls(${t.poItemId}, ${t.jobWorkInId}) = 1`),
     check(
       "job_card_item_planned_qty_positive",
       sql`${t.plannedQty} is null or ${t.plannedQty} > 0`,

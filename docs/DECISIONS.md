@@ -7616,3 +7616,96 @@ judgements, and one setting serving both would mean neither could be tuned hones
 
 `MAX_QTY` = 10,000,000, copied from the outward register, still a typo guard rather than a
 measurement.
+
+---
+
+## 0062 — the party master, many processes, and a job card (22 Dec 2026)
+
+Three asks in one breath, hours after P19 shipped:
+
+> "The job work should be able to have a job card as well"
+> "the party shouldn't be existing clients please, make a separate for the inwards job work"
+> "multiple processes can also be done for job work"
+
+Two of them reverse decisions recorded earlier the same evening. Both reversals are his, both were
+made with the trade-off in front of him, and both are written here as decisions rather than left to
+look like drift.
+
+### Which "job work" — the question that had to be asked
+
+"Job work" names three things in this system and two of them have collided once already. Asked
+which one needed a card, Utkarsh confirmed **job work coming IN**. Worth recording why the question
+was not rhetorical: **section Z job work already has job cards and has had all along** —
+`supply.ts` even defaults paper supply to "Party" when releasing a card for one. Had that been his
+meaning, the answer would have been a bug hunt, not a feature.
+
+### A separate party master, reversing the flag
+
+0061 put job-work parties on `client` behind `does_job_work`, because a company doing both regular
+printing and job work would otherwise be two rows that nothing can total. That trade-off was put to
+him and he chose one list; three hours later he chose the other way.
+
+**The cost is unchanged and is the cost he accepted:** a party who is also a client is two records,
+and no screen adds their printing to their job work. `job_work_party` is a leaner table than
+`client` on purpose — no credit limit, no client type, no enquiry history, no importer provenance,
+because a party sends material and gets billed and those columns would be present and forever null.
+
+What went with the flag: the tick on the client screen, the `★` sorting in the party picker, and
+the "not flagged as job-work" badge on the accountant's screen. With a master, every row on that
+screen is a party by definition.
+
+**Nothing was at risk.** Checked read-only on both databases before a line was written:
+`job_work_in` 0 rows, returns 0, chases 0, flagged clients 0, no `JWI` series row. The register had
+shipped three hours earlier and nobody had used it, which is the only reason these tables were
+dropped and rebuilt rather than altered around their contents.
+
+### Many processes
+
+`job_work_in.stage_code` became `job_work_in_process`, one row per process, with a `seq` for the
+order the floor works them in. The column was **dropped rather than kept beside the new table**:
+two answers to one question, and every screen would have to choose which to believe.
+
+`seq` is nullable, because a process added halfway through — "they also want it pasted" — often has
+no agreed position, and defaulting it to 1 would assert a sequence nobody decided (the F8 rule).
+A test pins that a null `seq` sorts *after* the stated ones rather than jumping to the front.
+
+Soft-deletable, unlike the payment chase log: a process added in error is a wrong statement about
+what we are doing, not a record of something that happened.
+
+### A job card for a party's material — the spine rule bends, once
+
+This reverses 0061's reasoning, and the reversal is instructive. 0061 said a party's material must
+stay out of job cards because a card for goods nobody ordered would mean inventing a `po_item`,
+which pollutes every order report, the on-time measure and the client summary.
+
+**That was right about the method and wrong about the conclusion.** The floor still needs a sheet
+of paper telling it what to do with a party's board. So `job_card_item.po_item_id` became nullable,
+a `job_work_in_id` was added beside it, and a CHECK requires **exactly one**: a card line is either
+a line of an order or a consignment from a party, never both and never neither. The CHECK was
+tested both ways before anything was built on it.
+
+**Why every existing report is safe, and why that is structural rather than careful:**
+`v_po_item_status` and the four views behind it reach `job_card_item` and `stage_event` through
+`po_item_id`. A row whose `po_item_id` is NULL does not match those joins, so it is invisible to
+on-time delivery, the client summary and job opening **by construction** — not because each query
+was updated. A test asserts the leak count is zero, so that if somebody later makes those joins
+outer, the suite says what they have let into the OTD numbers.
+
+### Card only, no stages — a real limit, said out loud
+
+Asked how far a consignment should go into the production spine, Utkarsh chose **card only**.
+`stage_event.po_item_id` therefore stays NOT NULL, and that is checked as a POSITIVE health
+expectation rather than left implicit.
+
+**The consequence, stated rather than discovered:** one of these cards cannot be moved through
+Stage Update, and will not appear on the planning board. Progress stays on the register's own
+arrived and returned dates. A test asserts that a stage event with no PO item is still refused.
+
+### What `job_work_party` means as a resource changed
+
+It was one boolean on the client record, which is why ORDER_DESK and DATA_ENTRY_FULL held it as
+`write` — barring a role with `client: "write"` from ticking a box on that same record would have
+been incoherent. It is now a master of its own, so ORDER_DESK drops to `read`: the order desk looks
+parties up, and the people who bill them maintain the list. DATA_ENTRY_FULL keeps `write`, because
+a party's lorry arriving before anybody has set them up is exactly the case that role exists for.
+ACCOUNTS keeps `write` — Pradeep may still add a party himself, which was his own decision.

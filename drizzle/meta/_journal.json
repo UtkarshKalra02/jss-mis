@@ -435,6 +435,13 @@
       "when": 1797921751622,
       "tag": "0061_job_work_in",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797921751623,
+      "tag": "0062_job_work_party_and_processes",
+      "breakpoints": true
     }
   ]
 }

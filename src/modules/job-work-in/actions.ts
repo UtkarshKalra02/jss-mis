@@ -13,10 +13,12 @@ import {
 } from "@/db/audit";
 import {
   appSetting,
-  client,
-  clientPaymentFollowup,
+  jobCardItem,
   jobWorkIn,
+  jobWorkInProcess,
   jobWorkInReturn,
+  jobWorkParty,
+  jobWorkPartyFollowup,
 } from "@/db/schema";
 import { actionError } from "@/lib/action-error";
 import { allocateNumber } from "@/lib/numbering";
@@ -24,13 +26,17 @@ import { allocateNumber } from "@/lib/numbering";
 import {
   PAYMENT_CHASE_SETTING_KEY,
   getJobWorkIn,
+  getParty,
   getPaymentChaseAfterDays,
+  partyCodeTaken,
 } from "./queries";
 import {
   parseBilling,
+  parseCardLink,
   parseId,
-  parsePartyFlag,
+  parseParty,
   parsePaymentFollowUp,
+  parseProcess,
   parseReceiveIn,
   parseReturnOut,
   paymentChaseWindowSchema,
@@ -85,14 +91,13 @@ export async function receiveInAction(_prev: FormState, formData: FormData): Pro
 
     const created = await db.transaction(async (tx) => {
       const challanNo = await allocateNumber(tx, "JWI", v.receivedAt.slice(0, 10));
-      return auditedInsert(
+      const row = await auditedInsert(
         actor,
         jobWorkIn,
         {
           challanNo,
-          clientId: v.clientId,
+          partyId: v.partyId,
           description: v.description,
-          stageCode: v.stageCode,
           // IST, like every other timestamp this system records by hand: Vercel
           // runs in UTC and would otherwise log the lorry arriving five and a
           // half hours early.
@@ -101,15 +106,39 @@ export async function receiveInAction(_prev: FormState, formData: FormData): Pro
           unit: v.unit,
           promisedBack: v.promisedBack,
           theirChallanNo: v.theirChallanNo,
-          remarks: v.remarks,
         },
         tx,
       );
+
+      /*
+       * THE PROCESSES GO IN THE SAME TRANSACTION, deliberately.
+       *
+       * A consignment with no process does not say what we are meant to do with
+       * their material, and the schema requires at least one. Inserting the
+       * consignment first and the processes afterwards would leave a window —
+       * and on a failure, a permanent row — in exactly that state.
+       *
+       * `seq` is the order they were picked in, which is the order the floor
+       * will read them. Not a guess: a multi-select preserves the order the
+       * person chose, and if they picked laminate-then-paste that is what they
+       * meant.
+       */
+      for (const [i, stageCode] of v.stageCodes.entries()) {
+        await auditedInsert(
+          actor,
+          jobWorkInProcess,
+          { jobWorkInId: row.id, stageCode, seq: i + 1 },
+          tx,
+        );
+      }
+
+      return row;
     });
 
     revalidate();
+    const n = v.stageCodes.length;
     return ok(
-      `${created.challanNo} recorded: ${Number(v.receivedQty).toLocaleString("en-IN")} ${v.unit} in for ${v.stageCode.toLowerCase()}.`,
+      `${created.challanNo} recorded: ${Number(v.receivedQty).toLocaleString("en-IN")} ${v.unit} in for ${n === 1 ? "one process" : `${n} processes`}.`,
     );
   } catch (error) {
     return fail(actionError(error, "Could not record that arrival."));
@@ -146,9 +175,9 @@ export async function returnOutAction(_prev: FormState, formData: FormData): Pro
     const balance = job.balanceQty - back;
     return ok(
       balance > 0
-        ? `${back.toLocaleString("en-IN")} ${job.unit} back to ${job.clientName}. ${balance.toLocaleString("en-IN")} still here.`
+        ? `${back.toLocaleString("en-IN")} ${job.unit} back to ${job.partyName}. ${balance.toLocaleString("en-IN")} still here.`
         : balance === 0
-          ? `${back.toLocaleString("en-IN")} ${job.unit} back — all of ${job.clientName}'s material has gone. It now needs billing.`
+          ? `${back.toLocaleString("en-IN")} ${job.unit} back — all of ${job.partyName}'s material has gone. It now needs billing.`
           : `${back.toLocaleString("en-IN")} ${job.unit} back, which is ${Math.abs(balance).toLocaleString("en-IN")} MORE than arrived. Check the figures.`,
     );
   } catch (error) {
@@ -200,7 +229,7 @@ export async function billingAction(_prev: FormState, formData: FormData): Promi
     revalidate();
 
     if (v.paidOn) {
-      return ok(`Settled. ${job.clientName} drops off the payment follow-up list.`);
+      return ok(`Settled. ${job.partyName} drops off the payment follow-up list.`);
     }
     if (v.billedOn) {
       const due = new Date(`${v.billedOn}T00:00:00Z`);
@@ -233,18 +262,14 @@ export async function paymentFollowUpAction(
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
-    const [party] = await db
-      .select({ id: client.id, name: client.name })
-      .from(client)
-      .where(eq(client.id, v.clientId))
-      .limit(1);
+    const party = await getParty(v.partyId);
     if (!party) return fail("That party is no longer on the list.");
 
     await auditedInsert(
       { id: actor.id, role: actor.role },
-      clientPaymentFollowup,
+      jobWorkPartyFollowup,
       {
-        clientId: v.clientId,
+        partyId: v.partyId,
         chasedAt: new Date(`${v.chasedAt}+05:30`),
         note: v.note,
         promisedPayBy: v.promisedPayBy,
@@ -263,46 +288,227 @@ export async function paymentFollowUpAction(
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* The party master                                                             */
+/* -------------------------------------------------------------------------- */
+
 /**
- * Ticks or unticks a party as one that sends material for job work.
+ * Adds a job-work party (0062).
  *
- * PRADEEP MAY DO THIS HIMSELF, by decision (22 Dec 2026). He had `client:
- * "read"` and could not have flagged a party he was about to bill. Rather than
- * widen `client` to write — which would also let him rename a client and change
- * their payment terms, neither of which was asked for — this is its own
- * resource covering this one column.
+ * `job_work_party` USED TO BE A FLAG on the client record and is now a master
+ * of its own, because Utkarsh chose a separate list on 22 Dec 2026. The
+ * resource name is unchanged, which keeps Pradeep's grant working: he may add
+ * and flag a party himself, by decision, and that is still true of adding one
+ * outright.
+ *
+ * The code is checked here before the partial unique index has to refuse it, so
+ * a duplicate reads as a sentence rather than a constraint name.
  */
-export async function partyFlagAction(_prev: FormState, formData: FormData): Promise<FormState> {
+export async function createPartyAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
   try {
     const actor = await requireAccess("job_work_party", "write");
 
-    const parsed = parsePartyFlag(formData);
-    if (!parsed.success) return fail("That party could not be identified.");
+    const parsed = parseParty(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
-    const [party] = await db
-      .select({ id: client.id, name: client.name, doesJobWork: client.doesJobWork })
-      .from(client)
-      .where(eq(client.id, v.clientId))
-      .limit(1);
-    if (!party) return fail("That party is no longer on the list.");
-    if (party.doesJobWork === v.doesJobWork) return ok("No change.");
+    if (await partyCodeTaken(v.code)) return fail(`Code ${v.code} is already in use.`);
 
-    await auditedUpdate({ id: actor.id, role: actor.role }, client, v.clientId, {
-      doesJobWork: v.doesJobWork,
-    });
+    const created = await auditedInsert({ id: actor.id, role: actor.role }, jobWorkParty, v);
 
-    revalidatePath("/clients");
-    revalidatePath(`/clients/${v.clientId}`);
     revalidate();
+    return ok(`${created.name} added, paying in ${created.paymentTermsDays} days.`);
+  } catch (error) {
+    return fail(actionError(error, "Could not add that party."));
+  }
+}
 
+/** Edits a job-work party. */
+export async function updatePartyAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireAccess("job_work_party", "write");
+
+    const id = String(formData.get("id") ?? "");
+    const parsed = parseParty(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+    const v = parsed.data;
+
+    if (await partyCodeTaken(v.code, id)) return fail(`Code ${v.code} is already in use.`);
+
+    await auditedUpdate({ id: actor.id, role: actor.role }, jobWorkParty, id, v);
+
+    revalidate();
+    return ok(`${v.name} saved.`);
+  } catch (error) {
+    return fail(actionError(error, "Could not save that party."));
+  }
+}
+
+/**
+ * Takes a party out of use.
+ *
+ * NOT A DELETE. Material can come back from a party long after they stopped
+ * sending new work, and their bills can go unpaid longer still, so the row
+ * stays and the picker keeps listing them below the active ones.
+ */
+export async function setPartyActiveAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireAccess("job_work_party", "write");
+
+    const id = String(formData.get("id") ?? "");
+    const isActive = String(formData.get("isActive") ?? "") === "true";
+    if (!id) return fail("That party could not be identified.");
+
+    const party = await getParty(id);
+    if (!party) return fail("That party is no longer on the list.");
+    if (party.isActive === isActive) return ok("No change.");
+
+    await auditedUpdate({ id: actor.id, role: actor.role }, jobWorkParty, id, { isActive });
+
+    revalidate();
     return ok(
-      v.doesJobWork
-        ? `${party.name} is now marked as a job-work party.`
-        : `${party.name} is no longer marked as a job-work party. Their existing consignments and bills are untouched.`,
+      isActive
+        ? `${party.name} is active again.`
+        : `${party.name} is no longer active. Their consignments and bills are untouched.`,
     );
   } catch (error) {
     return fail(actionError(error, "Could not save that."));
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Processes on a consignment                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Adds a process to a consignment that is already here (0062).
+ *
+ * The floor discovers a fourth process halfway through — "they also want it
+ * pasted" — and re-entering the whole consignment to record that would be
+ * absurd. `seq` is optional, because a process added late often has no agreed
+ * position in the sequence.
+ */
+export async function addProcessAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkInWriter();
+
+    const parsed = parseProcess(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+    const v = parsed.data;
+
+    await auditedInsert(actor, jobWorkInProcess, {
+      jobWorkInId: v.jobWorkInId,
+      stageCode: v.stageCode,
+      seq: v.seq ?? null,
+    });
+
+    revalidate();
+    return ok("Process added.");
+  } catch (error) {
+    return fail(actionError(error, "Could not add that process."));
+  }
+}
+
+/**
+ * Removes a process from a consignment.
+ *
+ * Soft, like every removal here. A process added in error is a wrong statement
+ * about what we are doing, not a record of something that happened — so it is
+ * removable, and the removal stays visible.
+ */
+export async function removeProcessAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkInWriter();
+
+    const parsed = parseId(formData);
+    if (!parsed.success) return fail("That process could not be identified.");
+
+    await auditedSoftDelete(actor, jobWorkInProcess, parsed.data.id);
+
+    revalidate();
+    return ok("Process removed.");
+  } catch (error) {
+    return fail(actionError(error, "Could not remove that process."));
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Job cards                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Puts a consignment onto a job card (0062).
+ *
+ * Utkarsh, 22 Dec 2026: "The job work should be able to have a job card as
+ * well." 0061 kept a party's material out of job cards on the grounds that a
+ * card for goods nobody ordered would mean inventing a po_item. That was right
+ * about the method and wrong about the conclusion — the floor still needs a
+ * sheet of paper telling it what to do with a party's board — so job_card_item
+ * gained a second anchor and a CHECK requiring exactly one of the two.
+ *
+ * CARD ONLY, NO STAGE TRACKING, by his choice. The card exists and prints;
+ * progress stays on this register's arrived and returned dates, and one of
+ * these cards cannot be moved through Stage Update. That is a real limit and is
+ * said out loud on the screen rather than discovered by a press operator.
+ */
+export async function attachToCardAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkInWriter();
+
+    const parsed = parseCardLink(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+    const v = parsed.data;
+
+    await auditedInsert(actor, jobCardItem, {
+      jobCardId: v.jobCardId,
+      jobWorkInId: v.jobWorkInId,
+      // po_item_id stays null: the CHECK requires exactly one anchor, and this
+      // line's anchor is the consignment.
+    });
+
+    revalidate();
+    revalidatePath(`/job-cards/${v.jobCardId}`);
+    return ok("Added to the job card.");
+  } catch (error) {
+    return fail(actionError(error, "Could not add it to that card."));
+  }
+}
+
+/** Takes a consignment off a job card. Soft, and visible. */
+export async function detachFromCardAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkInWriter();
+
+    const parsed = parseId(formData);
+    if (!parsed.success) return fail("That card line could not be identified.");
+
+    await auditedSoftDelete(actor, jobCardItem, parsed.data.id);
+
+    revalidate();
+    return ok("Taken off the job card.");
+  } catch (error) {
+    return fail(actionError(error, "Could not take it off that card."));
   }
 }
 

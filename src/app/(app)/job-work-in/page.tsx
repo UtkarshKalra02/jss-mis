@@ -91,8 +91,8 @@ export default async function JobWorkInPage() {
             {unbilled.map((r) => (
               <li key={r.id} className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
                 <span className="font-mono font-medium">{r.challanNo}</span>
-                <span>{r.clientName}</span>
-                <span className="text-muted-foreground">{r.stageName}</span>
+                <span>{r.partyName}</span>
+                <span className="text-muted-foreground">{r.processes ?? "no process recorded"}</span>
                 <span className="text-muted-foreground">
                   {r.receivedQty.toLocaleString("en-IN")} {r.unit}
                 </span>
@@ -189,8 +189,16 @@ function Consignment({ row: r }: { row: JobWorkInRow }) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-mono text-[13px] font-medium">{r.challanNo}</span>
-        <span className="text-[13px] font-medium">{r.clientName}</span>
-        <Badge variant="secondary">{r.stageName}</Badge>
+        <span className="text-[13px] font-medium">{r.partyName}</span>
+        <Badge variant="secondary">{r.processes ?? "no process recorded"}</Badge>
+        {/* A card the floor can work from. Stage tracking is deliberately
+            absent — Utkarsh chose "card only, no stages" — so this says a card
+            exists and nothing about progress through it. */}
+        {r.jobCards > 0 ? (
+          <Badge variant="outline">
+            {r.jobCards === 1 ? "1 job card" : `${r.jobCards} job cards`}
+          </Badge>
+        ) : null}
         {/* Late back to THEM. Our failure, named as such. */}
         {r.isLateBack ? <Badge variant="destructive">Late back to them</Badge> : null}
         {r.needsBilling ? <Badge variant="outline">Not billed</Badge> : null}

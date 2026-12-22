@@ -1144,3 +1144,34 @@ compute it (`billed_on` to `paid_on` per job), the report does not.
 **The job-work flag is not shown in the clients list.** It is on the client's own page and in the
 picker's ordering. Someone scanning the client list cannot see at a glance who the job-work parties
 are.
+
+---
+
+## Opened by 0062 (22 Dec 2026)
+
+**A party who is also a client is two records.** The accepted cost of a separate master. Nothing
+links the two and no screen totals them, so "what does Shree Packaging do with us altogether" has
+no answer. If that question ever gets asked, the fix is a nullable `client_id` on `job_work_party`
+and a join — not a merge.
+
+**A job-work job card cannot be moved through stages, and cannot be planned.** Utkarsh's choice
+("card only, no stages"). The floor gets a sheet of paper and the register keeps the dates. If the
+limit bites, `stage_event.po_item_id` would need the same two-anchor treatment `job_card_item` got,
+and `v_po_item_status` would need auditing — the safety-by-construction property holds for job cards
+only because those joins are inner.
+
+**No screen puts a consignment on a job card yet.** `attachToCardAction`, `detachFromCardAction`,
+`cardsFor` and `cardsForPicker` are written and tested; the register shows the card COUNT but has no
+control to attach one. The next sitting should add it to the consignment row, and show the
+consignment on the job card's own screen and printed sheet — the printed card currently lists PO
+items only, so a job-work card would print with an empty item band.
+
+**The printed job card has no idea about consignments.** Related to the above and worse, because it
+is the artefact the floor actually holds. `jobCardItems()` is restricted to PO-item lines, so a card
+covering only a consignment prints a blank item list.
+
+**`job_work_in.remarks` is captured and never shown.** It survived the reshape and no screen renders
+it.
+
+**Party codes are typed, like client codes.** Consistent, but two people naming parties on the same
+afternoon will collide and only find out on save.

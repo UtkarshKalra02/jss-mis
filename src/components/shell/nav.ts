@@ -1,5 +1,6 @@
 import {
   PackageOpen,
+  Users,
   PhoneCall,
   BarChart3,
   Banknote,
@@ -280,6 +281,16 @@ export const NAV: NavGroup[] = [
         icon: PhoneCall,
         phase: 2,
       },
+      {
+        // 0062. Its own master since Utkarsh chose a separate list over a tick
+        // on the client record. Under Accounts rather than Masters because the
+        // people who maintain this list are the people who bill from it.
+        resource: "job_work_party",
+        label: "Job Work Parties",
+        href: "/job-work-parties",
+        icon: Users,
+        phase: 2,
+      },
       { resource: "invoice", label: "Invoices", href: "/invoices", icon: Receipt, phase: 5 },
       { resource: "receipt", label: "Receipts", href: "/receipts", icon: Banknote, phase: 5 },
       { resource: "ar_ledger", label: "AR Ledger", href: "/ar", icon: Scale, phase: 5 },
@@ -402,7 +413,12 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // EMPTY again. Job Work In and Payment Follow-ups were the third and fourth
+  // 0062 reshapes both job-work-in views and moves the party master off
+  // `client`. Until it is on the database being served, the party screen reads
+  // a table that does not exist.
+  "job_work_party",
+
+  // Was EMPTY again. Job Work In and Payment Follow-ups were the third and fourth
   // members and were released the same evening — 0061 promoted to production on
   // 22 Dec 2026, so both moved up into BUILT and left here, exactly as the
   // comment above says they must.
