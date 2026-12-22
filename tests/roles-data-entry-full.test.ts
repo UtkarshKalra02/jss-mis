@@ -53,6 +53,24 @@ describe("DATA_ENTRY_FULL", () => {
          * put a price in front of a customer.
          */
         "costing",
+        /**
+         * Billing and chasing a job-work party for payment (P19). The third
+         * resource withheld for a reason unrelated to S4, and the same reason
+         * as the two above: this role enters what the factory DOES and does
+         * not touch money. It is already withheld invoice, receipt, ar_ledger
+         * and petty_cash on exactly that line, and a bill raised in Busy
+         * against a party is money.
+         *
+         * Note what is NOT withheld alongside it. `job_work_in` is write,
+         * because recording a party's material arriving and going back is
+         * entering what the factory does. And `job_work_party` is write,
+         * because that resource is one boolean ON the client record and this
+         * role already has client: "write" — barring it from a single column
+         * of a record it may otherwise rewrite would be incoherent. Both were
+         * briefly wrong in the first draft of P19, and this test is what said
+         * so.
+         */
+        "job_work_billing",
       ].sort(),
     );
   });

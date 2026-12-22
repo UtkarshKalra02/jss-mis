@@ -1114,3 +1114,33 @@ is the question that would actually change who gets the work. The rows now exist
 figure in somebody's hand ever matters more than a figure on a screen they open, that is an outbound
 channel decision (email or WhatsApp) and should be taken once for the whole system, not for this
 feature. The declined weekly OTD digest is the other half of the same decision.
+
+---
+
+## Opened by P19 (22 Dec 2026)
+
+**The payment chase interval is an estimate.** `payment_chase_after_days` is 7. Tunable in Admin →
+Settings and labelled unverified there. Needs one sentence from Pradeep about how often an accounts
+department should reasonably be rung.
+
+**Nobody has used either new screen.** Thirty-nine tests and a probe against the real database say
+the balances, the due dates and the four chase states are right. No person has recorded an arrival,
+raised a bill against one, or rung a party from the screen.
+
+**ORDER_DESK cannot record an arrival.** `job_work_in` mirrors `job_work_out`, where Punit reads.
+For incoming material that is more questionable than it was for outgoing — the order desk is the
+client-facing desk and a party's lorry arrives at the gate. Flagged twice now, unchanged both times,
+because guessing differently each time is worse than being consistent and corrected.
+
+**Regular client invoices are still entirely outside the system.** `client_payment_followup` is
+deliberately not scoped to job work, so the table is already the right shape if normal sales
+invoices ever need chasing. Nothing reads them today, and doing so would need the invoice side of
+phase 5 that R1 dropped — or, more likely, the Busy read discussed on 21 Dec.
+
+**`v_job_work_party_dues` cannot answer "which party pays slowest".** It knows days past terms right
+now; it does not keep a history of how long each party took to pay once settled. The rows exist to
+compute it (`billed_on` to `paid_on` per job), the report does not.
+
+**The job-work flag is not shown in the clients list.** It is on the client's own page and in the
+picker's ordering. Someone scanning the client list cannot see at a glance who the job-work parties
+are.

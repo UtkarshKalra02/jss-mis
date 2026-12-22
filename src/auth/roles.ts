@@ -139,6 +139,24 @@ export const RESOURCES = [
    * being told. One line here if it is wrong.
    */
   "job_work_out",
+
+  /*
+   * P19 — job work coming IN, split into three resources rather than one.
+   *
+   * job_work_in      the register: whose material is here, what went back.
+   * job_work_billing the bill date, the bill number, the payment, and chasing
+   *                  the party for it. Money-adjacent, so it is narrow.
+   * job_work_party   ticking a client as one that sends material for job work.
+   *
+   * THREE AND NOT ONE because they are three different jobs done by different
+   * people. The floor records material arriving; Pradeep bills it and chases
+   * it; and flagging a party is a one-column edit to the client list that
+   * deliberately does NOT carry the power to rename a client or change their
+   * payment terms, which granting `client: "write"` would have.
+   */
+  "job_work_in",
+  "job_work_billing",
+  "job_work_party",
 ] as const;
 
 export type Resource = (typeof RESOURCES)[number];
@@ -169,6 +187,9 @@ export const ACCESS: Matrix = {
     design: "write",
     tooling: "write",
     job_work_out: "write",
+    job_work_in: "write",
+    job_work_billing: "write",
+    job_work_party: "write",
     item_tracker: "write",
     job_planning: "write",
     job_card: "write",
@@ -221,6 +242,18 @@ export const ACCESS: Matrix = {
      */
     tooling: "write",
     job_work_out: "read",
+    /*
+     * Reads the register, like job_work_out above and for the same reason: the
+     * judgement was flagged once and left consistent rather than guessed twice.
+     * If Punit is the one taking a party's material in at the gate, this is one
+     * line.
+     */
+    job_work_in: "read",
+    // Punit already has client: "write" — he can rename a client and change
+    // their payment terms. Withholding a single boolean ON THAT RECORD would
+    // have been incoherent. This resource exists to WIDEN Pradeep's access,
+    // who has client: "read", not to narrow anybody's.
+    job_work_party: "write",
 
     /**
      * READ ONLY, since J14. Punit needs to see the cards raised against his
@@ -307,6 +340,8 @@ export const ACCESS: Matrix = {
     item_tracker: "read",
     tooling: "read",
     job_work_out: "write",
+    job_work_in: "write",
+    job_work_party: "read",
     /**
      * CREATE, raised from "read" on 23 Nov 2026 — Utkarsh: *"preeti can create
      * clients while making jobwork job cards"*.
@@ -409,6 +444,16 @@ export const ACCESS: Matrix = {
     press_run: "write",
     tooling: "read",
     job_work_out: "write",
+    /*
+     * P19. Pradeep bills job work and chases the party for payment, and by
+     * decision (22 Dec 2026) he may add and flag a party himself — he had
+     * `client: "read"` and could not have flagged a party he was about to bill.
+     * job_work_party is its own resource so that this does not also hand him
+     * the power to rename a client or change their payment terms.
+     */
+    job_work_in: "write",
+    job_work_billing: "write",
+    job_work_party: "write",
     client: "read",
     delegation: "write",
   },
@@ -435,6 +480,7 @@ export const ACCESS: Matrix = {
      */
     tooling: "read",
     job_work_out: "write",
+    job_work_in: "write",
 
     delegation: "write",
   },
@@ -472,6 +518,9 @@ export const ACCESS: Matrix = {
     design: "read",
     tooling: "read",
     job_work_out: "read",
+    job_work_in: "read",
+    job_work_billing: "read",
+    job_work_party: "read",
     item_tracker: "read",
     job_planning: "read",
     job_card: "read",
@@ -572,6 +621,13 @@ export const ACCESS: Matrix = {
     client: "write",
     tooling: "write",
     job_work_out: "write",
+    job_work_in: "write",
+    // Same reasoning as ORDER_DESK: this role has client: "write" already, so
+    // it cannot sensibly be barred from one boolean on the client record.
+    // job_work_billing is withheld, which is the line that matters — this role
+    // enters what the factory does and does not touch money, exactly as it is
+    // withheld invoice, receipt, ar_ledger, petty_cash and costing.
+    job_work_party: "write",
     item_tracker: "read",
     job_planning: "write",
     job_card: "write",

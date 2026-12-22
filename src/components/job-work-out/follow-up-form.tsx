@@ -105,9 +105,21 @@ export function FollowUpForm({
 
       <div className="flex items-center gap-3">
         <Submit />
+        {/*
+          TWO SEPARATE FIELDS, because FormState puts them in different places:
+          ok() sets { ok: true, error: null, message }, so a form that renders
+          only `error` shows nothing at all on success. Rendering `error` with a
+          colour switched on `ok` looks right and is dead code — the branch can
+          never run. Shipped that way in P18 and fixed here.
+        */}
         {state.error ? (
-          <p className={`text-[13px] ${state.ok ? "text-muted-foreground" : "text-destructive"}`}>
+          <p className="text-destructive text-[13px]" role="alert">
             {state.error}
+          </p>
+        ) : null}
+        {state.ok && state.message ? (
+          <p className="text-[13px] text-emerald-700 dark:text-emerald-400" role="status">
+            {state.message}
           </p>
         ) : null}
       </div>

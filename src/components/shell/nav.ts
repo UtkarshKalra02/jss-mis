@@ -1,4 +1,6 @@
 import {
+  PackageOpen,
+  PhoneCall,
   BarChart3,
   Banknote,
   Building2,
@@ -209,6 +211,16 @@ export const NAV: NavGroup[] = [
         icon: Send,
         phase: 2,
       },
+      {
+        // P19. Beside Sent Outside on purpose: they are mirror images, and
+        // anybody looking for one will reach for the other by mistake. Both
+        // labels say the direction, because "job work" alone does not.
+        resource: "job_work_in",
+        label: "Job Work In",
+        href: "/job-work-in",
+        icon: PackageOpen,
+        phase: 2,
+      },
       { resource: "dispatch", label: "Dispatch", href: "/dispatch", icon: Truck, phase: 2 },
     ],
   },
@@ -258,6 +270,15 @@ export const NAV: NavGroup[] = [
         href: "/petty-cash",
         icon: Wallet,
         phase: 1,
+      },
+      {
+        // P19 — Pradeep's screen: which party to ring about money. Above the
+        // phase-5 entries because, unlike those, it is built.
+        resource: "job_work_billing",
+        label: "Payment Follow-ups",
+        href: "/dues",
+        icon: PhoneCall,
+        phase: 2,
       },
       { resource: "invoice", label: "Invoices", href: "/invoices", icon: Receipt, phase: 5 },
       { resource: "receipt", label: "Receipts", href: "/receipts", icon: Banknote, phase: 5 },
@@ -378,7 +399,13 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // EMPTY again. Sent Outside was the second member and was released three
+  // P19, held back until 0061 is on the database being served. Both screens
+  // read views that migration creates, so a deploy that reached production
+  // first would render two links that 500.
+  "job_work_in",
+  "job_work_billing",
+
+  // Was EMPTY again. Sent Outside was the second member and was released three
   // hours later — 0059 promoted to production on 21 Dec 2026, so
   // "job_work_out" moved up into BUILT and left here, exactly as the comment
   // above says it must.

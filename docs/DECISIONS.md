@@ -7509,3 +7509,110 @@ a row the system wrote itself would be a lie of exactly the kind this table exis
 
 `job_work_chase_after_days` = **7 days**, as above. The one figure in this feature that is mine
 rather than the factory's.
+
+---
+
+## P19 — job work coming in, and chasing the party for payment (22 Dec 2026)
+
+Utkarsh: *"make another full section for job work that comes in, what process, what party, another
+database for the job work party. The payment follow ups for that and all."*
+
+Four answers were given before any code was written, and three of them changed the design.
+
+### "Job work" now means three things in this system
+
+Read this before adding a fourth, because two of them have already collided once:
+
+| | what it is |
+|---|---|
+| `purchase_order.is_job_work` (0050, section Z) | an **order** with no PO coming. A fact about paperwork. |
+| `job_work_out` (0059, P17) | **we** send material to a vendor for a process and want it back. |
+| `job_work_in` (0061, P19) | a **party** sends material to us for a process and wants it back. |
+
+The flag and the new table overlap and are **deliberately not merged**. One says "no PO is coming
+for this order"; the other says "their goods are physically on our floor". Related, not the same.
+Merging them is the two-things-one-name trap that nearly destroyed a test file in P17.
+
+### One party list with a flag, not a second party table
+
+Utkarsh asked for a separate party list and I put the trade-off to him: `client` already carries
+GSTIN, address, contacts and payment terms, and a company that does both regular printing and job
+work would become **two rows that nothing can total**. He chose one list. `client.does_job_work` is
+the whole of it.
+
+The flag is a **convenience, not a gate**. The party picker shows job-work parties first and then
+everybody else, because the first load from a new party arrives before anybody thinks to tick a
+box — and the accountant's screen lists any party with job work outstanding whether or not somebody
+remembered. A party appearing there unflagged is labelled as such rather than silently inconsistent.
+
+### Dates and references only — no amount anywhere
+
+This is the decision that kept rule 5 intact, and it was Utkarsh's. Asked whether payment tracking
+should carry figures, he chose dates and references.
+
+So `job_work_in` holds `billed_on`, `bill_ref`, `paid_on`, `payment_ref` and **nothing else about
+money**. The due date is `billed_on + client.payment_terms_days`, computed in the view. That is what
+makes *"24 days past terms"* answerable **without this system ever holding a rupee figure that could
+disagree with Busy**. A test asserts that no column in the table contains `amount`, `rate`, `value`,
+`total`, `taxable` or `gst` — not as a style check, but as the record of why it must not.
+
+Both halves of a pair arrive together or not at all, by CHECK: a bill number with no date is half a
+record no screen can report on honestly. A payment cannot exist without a bill, because money
+against no invoice is Busy's business.
+
+### The chase is against the party, not the bill
+
+*"it should show on accountant screen which party to follow up for payments."*
+
+`client_payment_followup` is keyed to the **client**, and `v_job_work_party_dues` is one row per
+party. One phone call settles everything a party owes; a list of bills would make somebody ring the
+same accounts department three times or — far likelier — log one call against one bill and leave the
+other two looking unchased.
+
+`needs_payment_chase` reuses the four-state logic P18 established for vendors, because chasing is
+chasing. **And it reuses the bug too, in the sense that it was written to avoid it**: the comparison
+is `IS NOT DISTINCT FROM`, not `=`, so a party rung but never given a date returns false rather than
+NULL. A test asserts on the raw column, because a NULL reaches TypeScript as falsy and every
+`toBe(false)` in the suite would pass while the screen showed nothing.
+
+### Why a party appears, and when it leaves
+
+It appears if it has an overdue bill, an unpaid bill, finished-and-unbilled work, or material still
+here. The last two are **not debts** — nothing is owed until a bill exists, and the view does not
+call for a call — but "finished and nobody raised the invoice" is the state most likely to be
+forgotten, so it is counted rather than hidden. It also sits on the register screen, because the
+person who sent the material back is the person who knows the job is done.
+
+A party leaves the screen entirely once everything is billed and paid.
+
+### Three resources, not one
+
+`job_work_in` (the register), `job_work_billing` (bill, payment, chase) and `job_work_party` (the
+flag). Three because they are three jobs done by different people: the floor records material
+arriving, Pradeep bills and chases it, and flagging a party is a one-column edit.
+
+**Pradeep may add and flag a party himself**, by decision. He had `client: "read"` and could not
+have flagged a party he was about to bill. The one-line version would have been granting him
+`client: "write"` — which would also have handed him the power to rename a client and change their
+payment terms, neither of which was asked for. `job_work_party` covers the one column.
+
+`job_work_in` mirrors `job_work_out` exactly, which means **ORDER_DESK reads and does not write**.
+That is the same judgement flagged in P17 and left consistent rather than guessed twice. If Punit is
+the one taking a party's material in at the gate, it is one line.
+
+### Their material does not flow through job cards and stages
+
+By decision. Pushing somebody else's goods through the production spine would mean inventing a
+`po_item` for material that was never ordered, and that spine assumes an order underneath it. The
+register is self-contained, like Sent Outside. The `description` is typed rather than picked for the
+same reason — their material has no item code here.
+
+### Unverified
+
+`payment_chase_after_days` = **7 days**, an estimate, tunable in Admin → Settings and labelled as an
+estimate on that screen. **Separate from `job_work_chase_after_days`** on purpose: how long you
+leave a laminator alone and how long you leave an accounts department alone are different
+judgements, and one setting serving both would mean neither could be tuned honestly.
+
+`MAX_QTY` = 10,000,000, copied from the outward register, still a typo guard rather than a
+measurement.

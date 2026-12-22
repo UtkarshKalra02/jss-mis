@@ -31,6 +31,9 @@ export * from "./tooling";
 export * from "./production";
 export * from "./fabrication";
 export * from "./job-work-out";
+// P19. After job-work-out so the two are read together: they are mirror
+// images and the comments on each point at the other.
+export * from "./job-work-in";
 export * from "./material-movements";
 export * from "./dispatch";
 export * from "./accounts";

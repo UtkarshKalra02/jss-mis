@@ -536,6 +536,73 @@ export const SCHEMA_EXPECTATIONS: {
              where key = 'job_work_chase_after_days' and deleted_at is null`,
   },
   {
+    // P19. The flag that makes the client list a party list. Its absence is the
+    // quietest failure here: every screen renders, the picker still works, and
+    // the job-work parties simply stop sorting to the top with no error
+    // anywhere.
+    what: "client.does_job_work",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'client' and column_name = 'does_job_work'`,
+  },
+  {
+    what: "job_work_in and its returns",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from information_schema.tables
+             where table_name in ('job_work_in', 'job_work_in_return')
+             group by 1 = 1 having count(*) = 2`,
+  },
+  {
+    what: "client_payment_followup",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from information_schema.tables
+             where table_name = 'client_payment_followup'`,
+  },
+  {
+    // Named one by one so a view rebuilt from an older definition is caught.
+    // `where false` rather than a row limit, which this file's own test bans.
+    what: "v_job_work_in_status",
+    since: "0061_job_work_in",
+    expect: "selectable",
+    sql: sql`select id, balance_qty, is_complete, days_in, is_late_back,
+                    needs_billing, payment_due_on, days_past_terms, payment_overdue
+             from v_job_work_in_status where false`,
+  },
+  {
+    // The accountant's screen is this view. Without it that page is the only
+    // one in the system with nothing to fall back on.
+    what: "v_job_work_party_dues",
+    since: "0061_job_work_in",
+    expect: "selectable",
+    sql: sql`select client_id, unbilled_jobs, unpaid_bills, overdue_bills,
+                    worst_days_past_terms, needs_payment_chase, last_chased_at
+             from v_job_work_party_dues where false`,
+  },
+  {
+    // Append-only. A payment chase records that a conversation happened and
+    // carries no quantity, so unlike a return it is never voided.
+    what: "the client_payment_followup append-only trigger",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from pg_trigger
+             where tgname = 'client_payment_followup_append_only_trg'
+               and not tgisinternal`,
+  },
+  {
+    // Cross-table rule a CHECK cannot express: material cannot go back before
+    // it arrived.
+    what: "the job_work_in_return_after_received trigger",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from pg_trigger
+             where tgname = 'job_work_in_return_after_received_trg'
+               and not tgisinternal`,
+  },
+  {
+    what: "the payment_chase_after_days setting",
+    since: "0061_job_work_in",
+    sql: sql`select 1 from app_setting
+             where key = 'payment_chase_after_days' and deleted_at is null`,
+  },
+  {
     // Seed data, checked for the same reason as BINDING above: a database
     // missing these renders a stage list that is quietly three short.
     what: "the three finishing stages",

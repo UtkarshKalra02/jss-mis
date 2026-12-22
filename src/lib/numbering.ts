@@ -79,6 +79,10 @@ export const SERIES = {
    * with gaps nobody could account for.
    */
   JW: { padding: 4, yearScoped: true, label: "Job work challan" },
+  // P19. SEPARATE FROM JW: that numbers goods we send out, this numbers goods
+  // a party sends in. One series for both would interleave two documents that
+  // move in opposite directions and leave each with gaps nobody can explain.
+  JWI: { padding: 4, yearScoped: true, label: "Job work received" },
   RCP: { padding: 4, yearScoped: true, label: "Receipt" },
   DSN: { padding: 5, yearScoped: false, label: "Design" },
 

@@ -10,6 +10,7 @@ import {
   RemoveClientCard,
 } from "@/components/clients/client-controls";
 import { ClientForm } from "@/components/clients/client-form";
+import { PartyFlag } from "@/components/job-work-in/party-flag";
 import { formatINR } from "@/lib/format";
 import { getClient } from "@/modules/clients/queries";
 
@@ -22,6 +23,9 @@ export default async function ClientDetailPage({
 }) {
   const user = await requireAccess("client");
   const canWrite = can(user.role, "client", "write");
+  // P19. A separate grant from `client`, so Pradeep can flag a party without
+  // also being able to rename one or change their payment terms.
+  const canFlagParty = can(user.role, "job_work_party", "write");
 
   const { id } = await params;
   const record = await getClient(id);
@@ -37,6 +41,7 @@ export default async function ClientDetailPage({
       <p className="text-muted-foreground mt-1 text-[13px]">
         {record.code} · {record.clientType} · {record.isActive ? "Active" : "Inactive"} ·{" "}
         {record.paymentTermsDays} day terms
+        {record.doesJobWork ? " \u00b7 job-work party" : ""}
         {record.creditLimit ? ` · limit ${formatINR(record.creditLimit)}` : ""}
       </p>
 
@@ -45,6 +50,23 @@ export default async function ClientDetailPage({
           This client is inactive and cannot be chosen for new orders. Existing history is
           unaffected.
         </p>
+      ) : null}
+
+      {/*
+        OUTSIDE the canWrite branch, deliberately. ACCOUNTS has client: "read"
+        and job_work_party: "write" — Pradeep may flag a party he is about to
+        bill without being able to rename the client. Nested inside canWrite,
+        which is where this first went, the control would never have rendered
+        for the one person the decision was made for.
+      */}
+      {canFlagParty ? (
+        <div className="mt-8">
+          <PartyFlag
+            clientId={record.id}
+            clientName={record.name}
+            doesJobWork={record.doesJobWork}
+          />
+        </div>
       ) : null}
 
       {canWrite ? (

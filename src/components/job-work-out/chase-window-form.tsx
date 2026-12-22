@@ -59,11 +59,13 @@ export function ChaseWindowForm({ current }: { current: number }) {
       <div className="flex items-center gap-4">
         <Submit />
         {state.error ? (
-          <p
-            role={state.ok ? "status" : "alert"}
-            className={`text-sm ${state.ok ? "text-on-time" : "text-overdue"}`}
-          >
+          <p role="alert" className="text-overdue text-sm">
             {state.error}
+          </p>
+        ) : null}
+        {state.ok && state.message ? (
+          <p role="status" className="text-on-time text-sm">
+            {state.message}
           </p>
         ) : null}
       </div>
