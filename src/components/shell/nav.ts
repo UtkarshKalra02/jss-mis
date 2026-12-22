@@ -398,6 +398,8 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   // P19, released 22 Dec 2026 once 0061 was on production.
   "job_work_in",
   "job_work_billing",
+  // 0062, released 22 Dec 2026 once it was on production.
+  "job_work_party",
 ]);
 
 /**
@@ -413,11 +415,10 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // 0062 reshapes both job-work-in views and moves the party master off
-  // `client`. Until it is on the database being served, the party screen reads
-  // a table that does not exist.
-  "job_work_party",
-
+  // EMPTY again. Job Work Parties was the fifth member and was released the
+  // same evening — 0062 promoted to production on 22 Dec 2026, so
+  // "job_work_party" moved up into BUILT and left here.
+  //
   // Was EMPTY again. Job Work In and Payment Follow-ups were the third and fourth
   // members and were released the same evening — 0061 promoted to production on
   // 22 Dec 2026, so both moved up into BUILT and left here, exactly as the
