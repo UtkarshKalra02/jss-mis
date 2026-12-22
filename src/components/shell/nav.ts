@@ -384,6 +384,9 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "costing",
   "reports_otd",
   "job_work_out",
+  // P19, released 22 Dec 2026 once 0061 was on production.
+  "job_work_in",
+  "job_work_billing",
 ]);
 
 /**
@@ -399,12 +402,11 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
  * here. An entry nobody moves is an entry the suite keeps pointing at.
  */
 export const AWAITING_MIGRATION: ReadonlySet<Resource> = new Set<Resource>([
-  // P19, held back until 0061 is on the database being served. Both screens
-  // read views that migration creates, so a deploy that reached production
-  // first would render two links that 500.
-  "job_work_in",
-  "job_work_billing",
-
+  // EMPTY again. Job Work In and Payment Follow-ups were the third and fourth
+  // members and were released the same evening — 0061 promoted to production on
+  // 22 Dec 2026, so both moved up into BUILT and left here, exactly as the
+  // comment above says they must.
+  //
   // Was EMPTY again. Sent Outside was the second member and was released three
   // hours later — 0059 promoted to production on 21 Dec 2026, so
   // "job_work_out" moved up into BUILT and left here, exactly as the comment
