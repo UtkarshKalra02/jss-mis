@@ -1353,11 +1353,62 @@ describe("raising a card is a job-card write, not just a job-work write", () => 
     }
   });
 
-  it("ORDER_DESK and OWNER read both and write neither", () => {
-    for (const role of ["ORDER_DESK", "OWNER"] as const) {
-      expect(can(role, "job_work_in", "write")).toBe(false);
-      expect(can(role, "job_card", "write")).toBe(false);
+  /*
+   * THE OFFICE ROLES, NOT LABOUR (24 Dec 2026).
+   *
+   * Utkarsh, asked whether "all the roles" really meant all of them: "by floor
+   * if you mean labour, then no. And all the roles should have read and write
+   * access to it." So the office writes job work; the floor records material
+   * and nothing more; and job_card stays where it was for both.
+   *
+   * This test FAILED when the matrix changed, which is what it is for — it
+   * asserted ORDER_DESK wrote nothing, and now they write the registers.
+   */
+  it("the order desk records job work but still does not raise cards", () => {
+    expect(can("ORDER_DESK", "job_work_in", "write")).toBe(true);
+    expect(can("ORDER_DESK", "job_work_party", "write")).toBe(true);
+    expect(can("ORDER_DESK", "job_work_out", "write")).toBe(true);
+    // A card is an instruction to the floor; the desk does not issue one.
+    expect(can("ORDER_DESK", "job_card", "write")).toBe(false);
+    expect(can("ORDER_DESK", "job_card", "read")).toBe(true);
+  });
+
+  it("planning can add the party whose material it is recording", () => {
+    expect(can("PLANNER", "job_work_in", "write")).toBe(true);
+    expect(can("PLANNER", "job_work_party", "write")).toBe(true);
+  });
+
+  /*
+   * Chasing a party for money stayed with the person who does it, by his
+   * choice, even as everything else opened up. ACCOUNTS and ADMIN write it;
+   * OWNER reads it; nobody else sees it.
+   */
+  it("payment follow-ups stayed with accounts", () => {
+    for (const role of ["ACCOUNTS", "ADMIN"] as const) {
+      expect(can(role, "job_work_billing", "write"), role).toBe(true);
     }
+    for (const role of ["ORDER_DESK", "PLANNER", "FLOOR", "DATA_ENTRY_FULL"] as const) {
+      expect(can(role, "job_work_billing", "write"), role).toBe(false);
+    }
+    expect(can("OWNER", "job_work_billing", "read")).toBe(true);
+  });
+
+  it("OWNER still reads everything and writes nothing", () => {
+    for (const r of ["job_work_in", "job_work_party", "job_work_out", "job_card"] as const) {
+      expect(can("OWNER", r, "read"), r).toBe(true);
+      expect(can("OWNER", r, "write"), r).toBe(false);
+    }
+  });
+
+  /*
+   * THE SECOND INSTANCE OF THE SAME MISTAKE IN ONE EVENING. Creating a party is
+   * job_work_party, not job_work_in — and FLOOR has the second and not the
+   * first, so the "+ New" button beside the party box was being offered to
+   * somebody quickAddPartyAction then redirected to /forbidden.
+   */
+  it("FLOOR records a party's material without being able to create a party", () => {
+    expect(can("FLOOR", "job_work_in", "write")).toBe(true);
+    expect(can("FLOOR", "job_work_party", "write")).toBe(false);
   });
 });
 

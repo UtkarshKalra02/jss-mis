@@ -37,9 +37,19 @@ function Submit() {
 export function ReceiveInForm({
   parties,
   stages,
+  mayAddParty,
 }: {
   parties: { id: string; code: string; name: string; isActive: boolean }[];
   stages: { code: string; name: string }[];
+  /**
+   * job_work_party write, which is NOT the same as being able to use this form.
+   *
+   * FLOOR may record a party's material arriving but may not create a party,
+   * and quickAddPartyAction checks job_work_party — so showing them "+ New"
+   * meant offering a button that redirects to /forbidden. The second instance
+   * of that mistake in one evening; the first was the job-card controls.
+   */
+  mayAddParty: boolean;
 }) {
   const [state, action] = useActionState(receiveInAction, initialState);
   const [description, setDescription] = useState("");
@@ -79,7 +89,7 @@ export function ReceiveInForm({
 
   return (
     <div className="space-y-3">
-      {adding ? (
+      {adding && mayAddParty ? (
         <QuickAddParty
           onAdded={(id, label) => {
             setJustAdded({ id, label });
@@ -124,15 +134,18 @@ export function ReceiveInForm({
             </select>
 
             {/* THE ANSWER TO "how do you even add the party in this?" — here,
-                beside the field that wants one. */}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setAdding((v) => !v)}
-            >
-              {adding ? "Close" : "+ New"}
-            </Button>
+                beside the field that wants one. Shown only to somebody the
+                action will actually accept. */}
+            {mayAddParty ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setAdding((v) => !v)}
+              >
+                {adding ? "Close" : "+ New"}
+              </Button>
+            ) : null}
           </div>
         </div>
 

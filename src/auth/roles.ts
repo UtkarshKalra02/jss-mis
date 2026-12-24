@@ -241,20 +241,32 @@ export const ACCESS: Matrix = {
      * because he is the one who knows what a die is called and where it lives.
      */
     tooling: "write",
-    job_work_out: "read",
+    job_work_out: "write",
     /*
      * Reads the register, like job_work_out above and for the same reason: the
      * judgement was flagged once and left consistent rather than guessed twice.
      * If Punit is the one taking a party's material in at the gate, this is one
      * line.
      */
-    job_work_in: "read",
+        /*
+     * JOB WORK IS THE ORDER DESK'S WORK TOO (24 Dec 2026).
+     *
+     * Utkarsh: "all the roles should have read and write access to it" — the
+     * office roles, not labour. A party's lorry arrives at the gate and it is
+     * the client-facing desk that deals with them, so reading the register
+     * while being unable to record what turned up was the wrong shape. Raised
+     * three times from P17 onward and finally decided here.
+     *
+     * job_card stays READ. The floor works from a card and the desk does not
+     * raise one; that boundary is unchanged.
+     */
+    job_work_in: "write",
     // 0062 changed what this resource IS. It was one boolean on the client
     // record, which is why it was write here — barring a role with
     // client: "write" from ticking a box on that same record would have been
     // incoherent. It is now a master of its own, so this is read: the order
     // desk looks parties up, and the people who bill them maintain the list.
-    job_work_party: "read",
+    job_work_party: "write",
 
     /**
      * READ ONLY, since J14. Punit needs to see the cards raised against his
@@ -342,7 +354,13 @@ export const ACCESS: Matrix = {
     tooling: "read",
     job_work_out: "write",
     job_work_in: "write",
-    job_work_party: "read",
+    /*
+     * Writes the party master as well (24 Dec 2026). Planning already records
+     * a party's material arriving, and a register you can write while being
+     * unable to add the party whose material it is leaves you stuck at the
+     * first field.
+     */
+    job_work_party: "write",
     /**
      * CREATE, raised from "read" on 23 Nov 2026 — Utkarsh: *"preeti can create
      * clients while making jobwork job cards"*.

@@ -69,6 +69,12 @@ export default async function JobWorkInPage() {
    * this is the screen agreeing with them rather than offering a refusal.
    */
   const mayRaiseCard = mayWrite && can(user.role, "job_card", "write");
+  /*
+   * Creating a party is job_work_party, not job_work_in. FLOOR may record a
+   * party's material and may not create the party — so the "+ New" button is
+   * hidden from them rather than offered and then refused.
+   */
+  const mayAddParty = can(user.role, "job_work_party", "write");
   const mayBill = can(user.role, "job_work_billing", "write");
 
   const [register, unbilled, parties, stages, openCards] = await Promise.all([
@@ -239,7 +245,7 @@ export default async function JobWorkInPage() {
       {mayWrite ? (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold">Record material arriving</h2>
-          <ReceiveInForm parties={parties} stages={stages} />
+          <ReceiveInForm parties={parties} stages={stages} mayAddParty={mayAddParty} />
         </section>
       ) : null}
 

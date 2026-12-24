@@ -8029,3 +8029,65 @@ A consignment can still be put on a production card, and a second consignment
 can be put on an existing JWC card — two consignments from one party on one
 sheet is a real thing. Raising its own card is now offered first, because it is
 the ordinary case; attaching to somebody else's is the exception below it.
+
+---
+
+## CC14 — the office writes job work, labour records it
+
+24 Dec 2026. Asked whether "all the roles should have read and write access"
+really meant all of them, Utkarsh: **"by floor if you mean labour, then no."**
+And on the payment follow-ups: keep them with accounts.
+
+### What changed
+
+| Role | Before | After |
+|---|---|---|
+| ORDER_DESK | read on the registers and the party list | **write** on `job_work_in`, `job_work_party`, `job_work_out`. `job_card` stays **read** |
+| PLANNER | read on the party list | **write** on `job_work_party` |
+| Everything else | — | unchanged |
+
+**A party's lorry arrives at the gate and it is the client-facing desk that
+deals with them.** Reading the register while being unable to record what turned
+up was the wrong shape, and it had been raised three times from P17 onward
+without being decided. It is decided now.
+
+**`job_card` stays read for ORDER_DESK and FLOOR.** A card is an instruction to
+the floor; the desk does not issue one and labour does not raise one. That
+boundary is the one thing this change does not touch.
+
+**Payment follow-ups stayed with ACCOUNTS and ADMIN**, OWNER reading. Chasing a
+party for money stays with the person who actually does it. That is now pinned
+by a test naming every role that must *not* have it.
+
+### The same mistake, found twice in one evening
+
+A control shown on one resource while its action checks another.
+
+1. **The job-card controls**, found while choosing the guard for CC13: attach
+   and detach were gated on `job_work_in` write when they are `job_card` writes.
+2. **The "+ New" party button**, found immediately after: it was shown to
+   anyone with `job_work_in` write, but `quickAddPartyAction` checks
+   `job_work_party` — which **FLOOR does not have**. So labour was being offered
+   a button that redirects to /forbidden.
+
+Both are now gated on what the action actually requires. To stop a third, every
+job-work action was mapped against the resources it checks and compared with
+what each screen gates on — all four screens now agree with their actions:
+
+```
+job-work-in       job_work_in, job_card, job_work_party, job_work_billing
+job-work-parties  job_work_party
+job-work-out      job_work_out
+dues              job_work_billing
+```
+
+The lesson, written down because it has now cost two bugs: **`requireAccess` in
+an action and `can()` on the screen must name the same resource.** A screen that
+offers what the server will refuse teaches a permission by failure, which is the
+worst way to learn one.
+
+### Still outstanding, unchanged by this
+
+DATA_ENTRY has no job-work access at all and was left that way — it is the
+deliberately limited account. OWNER reads everything and writes nothing, which
+is what an owner's account is for.
