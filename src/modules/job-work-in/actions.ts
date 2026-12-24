@@ -14,6 +14,7 @@ import {
 } from "@/db/audit";
 import {
   appSetting,
+  jobCard,
   jobCardItem,
   jobWorkIn,
   jobWorkInProcess,
@@ -22,6 +23,7 @@ import {
   jobWorkPartyFollowup,
 } from "@/db/schema";
 import { actionError } from "@/lib/action-error";
+import { todayIST } from "@/lib/dates";
 import { allocateNumber } from "@/lib/numbering";
 
 import {
@@ -38,6 +40,7 @@ import {
   parseParty,
   parsePaymentFollowUp,
   parseProcess,
+  parseRaiseCard,
   parseReceiveIn,
   parseReturnOut,
   paymentChaseWindowSchema,
@@ -92,6 +95,21 @@ function revalidate() {
 
 async function requireJobWorkInWriter(): Promise<Actor> {
   const user = await requireAccess("job_work_in", "write");
+  return { id: user.id, role: user.role };
+}
+
+/**
+ * BOTH resources, for anything that brings a job card into being.
+ *
+ * FLOOR may write job_work_in but only READ job_card. Gating a card-creating
+ * action on job_work_in alone would hand FLOOR the power to create job cards,
+ * which they have nowhere else in the system — a permission widened by accident
+ * rather than by decision. requireAccess redirects to /forbidden on the first
+ * one that fails, so the person is told rather than silently refused.
+ */
+async function requireJobWorkCardWriter(): Promise<Actor> {
+  await requireAccess("job_work_in", "write");
+  const user = await requireAccess("job_card", "write");
   return { id: user.id, role: user.role };
 }
 
@@ -564,7 +582,7 @@ export async function attachToCardAction(
   formData: FormData,
 ): Promise<FormState> {
   try {
-    const actor = await requireJobWorkInWriter();
+    const actor = await requireJobWorkCardWriter();
 
     const parsed = parseCardLink(formData);
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
@@ -586,13 +604,104 @@ export async function attachToCardAction(
   }
 }
 
+/**
+ * RAISES A JOB CARD FOR A CONSIGNMENT — its own card, not somebody else's.
+ *
+ * Utkarsh, 24 Dec 2026: "Can the job work has a different job card?" It could
+ * not. 0062 made job_card_item able to point at a consignment instead of a PO
+ * item, and the printed sheet has had its own band since 22 Dec, but every path
+ * that CREATED a card started from a PO item — so a party's material could only
+ * ever ride on a card raised for somebody's order.
+ *
+ * NO MIGRATION. job_card requires nothing but jc_no, and job_card_item nothing
+ * but a card and exactly one anchor; planned_date, machine_id and planned_qty
+ * are all nullable already. The table has been able to hold one of these cards
+ * since 0062 — nothing ever made one.
+ *
+ * ITS OWN SERIES, JWC, by his choice. Both series land in job_card.jc_no, which
+ * is unique text and parses nothing, so they cannot collide.
+ *
+ * "JUST FOR RECORD AND FOR THE FLOOR", so: no machine, no paper spec, no plate,
+ * no press run. A planned date only, and optional at that.
+ *
+ * CARD ONLY, NO STAGES, confirmed again. stage_event.po_item_id is still NOT
+ * NULL, so one of these cards cannot be moved through Stage Update and will not
+ * appear on the planning board. The screen says so before the card is raised.
+ *
+ * `planned_qty` is set to WHAT ARRIVED, because that is what the floor is being
+ * asked to process; the printed band reads it as "To run".
+ */
+export async function raiseCardForConsignmentAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkCardWriter();
+
+    const parsed = parseRaiseCard(formData);
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+    const v = parsed.data;
+
+    const consignment = await getJobWorkIn(v.jobWorkInId);
+    if (!consignment) return fail("That consignment is no longer in the system.");
+
+    /*
+     * Refused once everything has gone back. A card is an instruction to do
+     * something to material that is in the building; raising one for material
+     * already returned describes work nobody can do.
+     */
+    if (consignment.isComplete) {
+      return fail(
+        `${consignment.challanNo} has all gone back to ${consignment.partyName}. There is nothing here to raise a card for.`,
+      );
+    }
+
+    const plannedDate = v.plannedDate === "" ? null : v.plannedDate;
+
+    const card = await db.transaction(async (tx) => {
+      // The series year comes from the CARD's own date, as JC's does (F10), so
+      // a card planned for 29 March belongs to that year's run whether it was
+      // raised that week or back-entered in May.
+      const jcNo = await allocateNumber(tx, "JWC", plannedDate ?? todayIST());
+
+      const created = await auditedInsert(
+        actor,
+        jobCard,
+        { jcNo, plannedDate, status: "Planned" },
+        tx,
+      );
+
+      await auditedInsert(
+        actor,
+        jobCardItem,
+        {
+          jobCardId: created.id,
+          jobWorkInId: v.jobWorkInId,
+          plannedQty: consignment.receivedQty,
+        },
+        tx,
+      );
+
+      return created;
+    });
+
+    revalidate();
+    revalidatePath(`/job-cards/${card.id}`);
+    revalidatePath("/job-cards");
+    return ok(`${card.jcNo} raised for ${consignment.challanNo}.`, card.id);
+  } catch (error) {
+    unstable_rethrow(error);
+    return fail(actionError(error, "Could not raise a card for that consignment."));
+  }
+}
+
 /** Takes a consignment off a job card. Soft, and visible. */
 export async function detachFromCardAction(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   try {
-    const actor = await requireJobWorkInWriter();
+    const actor = await requireJobWorkCardWriter();
 
     const parsed = parseId(formData);
     if (!parsed.success) return fail("That card line could not be identified.");

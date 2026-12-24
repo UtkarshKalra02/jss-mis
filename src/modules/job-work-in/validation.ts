@@ -322,6 +322,29 @@ export function parseCardLink(formData: FormData) {
   });
 }
 
+/**
+ * Raising a job card FOR a consignment, rather than putting it on somebody
+ * else's (24 Dec 2026).
+ *
+ * The planned date is optional and is the only thing asked for. Utkarsh: the
+ * card is "just for record and for the floor" — so there is no machine, no
+ * paper spec and no plate, because none of those are true of a card that never
+ * reaches a press schedule. A date is kept because a sheet saying "by Thursday"
+ * is worth having, and because the JWC number's financial year is taken from
+ * the card's own date exactly as JC's is (F10).
+ */
+export const raiseCardSchema = z.object({
+  jobWorkInId: z.string().uuid(),
+  plannedDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give a real date."), z.literal("")]),
+});
+
+export function parseRaiseCard(formData: FormData) {
+  return raiseCardSchema.safeParse({
+    jobWorkInId: formData.get("jobWorkInId") ?? "",
+    plannedDate: formData.get("plannedDate") ?? "",
+  });
+}
+
 export const idSchema = z.object({ id: z.string().uuid() });
 
 export function parseId(formData: FormData) {

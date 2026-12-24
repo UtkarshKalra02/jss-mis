@@ -7952,3 +7952,80 @@ genuinely has no stock.
 The Send Out form's "no vendors yet, add one below" early return is gone. It
 used to mean leaving the screen; the panel is now on it, so an empty list is a
 prompt rather than a dead end.
+
+---
+
+## CC13 — a job card of its own for job work, on the JWC series
+
+24 Dec 2026. Utkarsh: "Can the job work has a different job card?" It could
+not. 0062 made `job_card_item` able to anchor to a consignment instead of a PO
+item, and the printed sheet has had its own band since 22 Dec — but **every path
+that created a card started from a PO item**, so a party's material could only
+ever ride on a card raised for somebody's order.
+
+His three answers decided the shape:
+
+### 1. Its own series
+
+`JWC`, year-scoped and padded to 4 exactly like `JC`, so the two read as
+siblings: `JWC-2026-0001` beside `JC-2026-0001`. Job work is countable apart
+from production that way, and the number tells the floor what kind of job it is
+holding before they read a word of it.
+
+Both series land in `job_card.jc_no`, which is **unique text and parses
+nothing** — checked across the whole codebase, the only match for a `JC-` prefix
+was a comment about search debouncing. So they cannot collide and no existing
+screen, filter or search needed changing. A test pins that they stay apart, stay
+consecutive within themselves, and restart in a new financial year.
+
+### 2. "Just for record and for the floor"
+
+So **no machine, no paper spec, no plate, no press run** — none of those are
+true of a card that never reaches a press schedule. One optional field: a
+*wanted by* date. It stays because a sheet saying "by Thursday" earns its place,
+and because the JWC number's financial year comes from the card's own date
+exactly as JC's does (F10).
+
+`planned_qty` is set to **what arrived**, because that is what the floor is being
+asked to process; the printed band reads it as "To run".
+
+### 3. Card only, no stages
+
+Confirmed again. `stage_event.po_item_id` is still NOT NULL, so one of these
+cards cannot be moved through Stage Update and will not appear on the planning
+board. The screen says so **before** the card is raised.
+
+### No migration
+
+`job_card` requires nothing but `jc_no`; `job_card_item` nothing but a card and
+exactly one anchor. `planned_date`, `machine_id` and `planned_qty` are all
+already nullable. **The table has been able to hold one of these cards since
+0062 — nothing ever made one.**
+
+### A permission I had widened by accident, now narrowed
+
+Found while choosing the guard for the new action. **FLOOR may write
+`job_work_in` but only READ `job_card`.** `attachToCardAction` and
+`detachFromCardAction` shipped on 22 Dec gated on `job_work_in` write alone —
+which handed FLOOR the power to add lines to job cards and take them off again,
+changing what a card prints, when they cannot create or alter a card anywhere
+else in the system.
+
+All three actions now require **both** resources. That takes away something
+FLOOR has had for two days, which is a real change and is recorded here rather
+than left in a diff: it was a leak I introduced, and the floor *reads* these
+cards — Utkarsh's own words for what the card is for — rather than raising them.
+The screen hides the controls to match, because a button that redirects to
+/forbidden is a worse way to learn a permission than not seeing it. Three tests
+pin the role matrix so the day somebody loosens `job_card` for FLOOR it is a
+decision rather than a side effect.
+
+**If the floor should be able to raise these cards, say so and it is one line** —
+but it should be a decision, which is why it is written down instead of guessed.
+
+### What is deliberately still possible
+
+A consignment can still be put on a production card, and a second consignment
+can be put on an existing JWC card — two consignments from one party on one
+sheet is a real thing. Raising its own card is now offered first, because it is
+the ordinary case; attaching to somebody else's is the exception below it.

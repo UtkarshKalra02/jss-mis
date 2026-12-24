@@ -68,6 +68,20 @@ export const SERIES = {
   PO: { padding: 4, yearScoped: true, label: "Purchase order" },
   ITM: { padding: 5, yearScoped: true, label: "PO item" },
   JC: { padding: 4, yearScoped: true, label: "Job card" },
+  /**
+   * A job card raised for a PARTY'S OWN MATERIAL, on its own series.
+   *
+   * Utkarsh, 24 Dec 2026, asked for a different series rather than sharing the
+   * JC run: job work is countable at a glance that way, and a JWC number on a
+   * sheet tells the floor what kind of job it is holding before they read a
+   * word of it. Year-scoped and padded to 4 exactly like JC, so the two read as
+   * siblings — JWC-2026-0001 beside JC-2026-0001.
+   *
+   * Both land in job_card.jc_no, which is a unique text column and parses
+   * nothing, so the two series cannot collide and no existing screen or search
+   * needed changing.
+   */
+  JWC: { padding: 4, yearScoped: true, label: "Job work job card" },
   PR: { padding: 4, yearScoped: true, label: "Press run" },
   CH: { padding: 4, yearScoped: true, label: "Challan" },
 

@@ -5,7 +5,11 @@ import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { BillingForm } from "@/components/job-work-in/billing-form";
 import { ReceiveInForm } from "@/components/job-work-in/receive-in-form";
-import { AttachToCardForm, DetachFromCard } from "@/components/job-work-in/card-link-form";
+import {
+  AttachToCardForm,
+  DetachFromCard,
+  RaiseCardForm,
+} from "@/components/job-work-in/card-link-form";
 import { ProcessList } from "@/components/job-work-in/process-form";
 import { ReturnForm, VoidReturn } from "@/components/job-work-in/return-form";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +63,12 @@ export const metadata: Metadata = { title: "Job work in · JSS MIS" };
 export default async function JobWorkInPage() {
   const user = await requireAccess("job_work_in");
   const mayWrite = can(user.role, "job_work_in", "write");
+  /*
+   * Raising or attaching a card touches job_card, and FLOOR may write this
+   * register while only READING job cards. Both actions check both resources;
+   * this is the screen agreeing with them rather than offering a refusal.
+   */
+  const mayRaiseCard = mayWrite && can(user.role, "job_card", "write");
   const mayBill = can(user.role, "job_work_billing", "write");
 
   const [register, unbilled, parties, stages, openCards] = await Promise.all([
@@ -66,7 +76,7 @@ export default async function JobWorkInPage() {
     unbilledJobs(),
     mayWrite ? partiesForPicker() : Promise.resolve([]),
     mayWrite ? processStages() : Promise.resolve([]),
-    mayWrite ? cardsForPicker() : Promise.resolve([]),
+    mayRaiseCard ? cardsForPicker() : Promise.resolve([]),
   ]);
 
   const here = register.filter((r) => !r.isComplete);
@@ -186,16 +196,32 @@ export default async function JobWorkInPage() {
                 <Cards
                   rows={cards.get(r.id) ?? []}
                   challanNo={r.challanNo}
-                  mayWrite={mayWrite}
+                  mayDetach={mayRaiseCard}
                 />
                 {mayWrite ? (
                   <div className="mt-4 border-t pt-4">
                     <ReturnForm jobWorkInId={r.id} balanceQty={r.balanceQty} unit={r.unit} />
                   </div>
                 ) : null}
+                {/*
+                  TWO WAYS ONTO A CARD, and raising its own comes first.
+                  Utkarsh asked for job work to have a card of its own (24 Dec),
+                  which is now the ordinary case; putting the consignment on an
+                  existing production card is the exception kept below it.
+
+                  Gated on `mayRaiseCard`, not `mayWrite`: FLOOR may write this
+                  register but only read job cards, and the action refuses them.
+                  Offering a button that redirects to /forbidden is a worse way
+                  to learn a permission than not seeing the button.
+                */}
+                {mayRaiseCard ? (
+                  <div className="mt-4 border-t pt-4">
+                    <RaiseCardForm jobWorkInId={r.id} />
+                  </div>
+                ) : null}
                 {/* The control that was missing when 0062 shipped: the rules and
                     the action existed, but nothing could reach them. */}
-                {mayWrite ? (
+                {mayRaiseCard ? (
                   <div className="mt-4 border-t pt-4">
                     <AttachToCardForm jobWorkInId={r.id} cards={openCards} />
                   </div>
@@ -230,7 +256,7 @@ export default async function JobWorkInPage() {
                 {/* Read-only here: the work is done and the card ran. Showing it
                     is how somebody answers "which card did that go on?" months
                     later. */}
-                <Cards rows={cards.get(r.id) ?? []} challanNo={r.challanNo} mayWrite={false} />
+                <Cards rows={cards.get(r.id) ?? []} challanNo={r.challanNo} mayDetach={false} />
                 <Returns rows={histories.get(r.id) ?? []} unit={r.unit} mayWrite={mayWrite} />
                 {mayBill ? (
                   <div className="mt-4 border-t pt-4">
@@ -386,11 +412,16 @@ function Returns({
 function Cards({
   rows,
   challanNo,
-  mayWrite,
+  mayDetach,
 }: {
   rows: Awaited<ReturnType<typeof cardsFor>>;
   challanNo: string;
-  mayWrite: boolean;
+  /**
+   * job_card write, not job_work_in write. Taking a consignment off a card
+   * changes what that card prints, so it is a card write — and FLOOR only reads
+   * cards. The action checks the same two resources.
+   */
+  mayDetach: boolean;
 }) {
   if (rows.length === 0) return null;
 
@@ -413,7 +444,7 @@ function Cards({
               {c.plannedQty.toLocaleString("en-IN")} to run
             </span>
           ) : null}
-          {mayWrite ? (
+          {mayDetach ? (
             <DetachFromCard lineId={c.lineId} jcNo={c.jcNo} challanNo={challanNo} />
           ) : null}
         </li>

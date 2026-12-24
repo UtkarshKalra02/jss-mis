@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
+import { can } from "@/auth/roles";
 import { SYSTEM_ACTOR, auditedInsert, auditedSoftDelete, type Tx } from "@/db/audit";
 import {
   jobCard,
@@ -853,6 +854,98 @@ describe("a job card for their material", () => {
    *
    * Utkarsh found it by opening the screen.
    */
+  /*
+   * A CARD OF ITS OWN, ON ITS OWN SERIES (24 Dec 2026).
+   *
+   * Utkarsh: "Can the job work has a different job card?" It could not. 0062
+   * made job_card_item able to anchor to a consignment, and the printed sheet
+   * has had its own band since 22 Dec, but every path that CREATED a card
+   * started from a PO item — so a party's material could only ride on a card
+   * raised for somebody's order.
+   *
+   * No migration was needed for any of this: job_card requires nothing but
+   * jc_no, job_card_item nothing but a card and one anchor. The table could
+   * always hold such a card; nothing ever made one.
+   */
+  it(
+    "raises a card with no PO item behind it, on the JWC series",
+    async () => {
+      await inRollback(async (tx) => {
+        const party = await makeParty(tx);
+        const job = await makeJobWithProcesses(tx, party.id, ["LAMINATION", "PASTING"], {
+          qty: 6_000,
+        });
+
+        const jcNo = await allocateNumber(tx, "JWC", "2026-12-24");
+        const card = await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCard,
+          { jcNo, plannedDate: "2026-12-26", status: "Planned" },
+          tx,
+        );
+        await auditedInsert(
+          SYSTEM_ACTOR,
+          jobCardItem,
+          { jobCardId: card.id, jobWorkInId: job.id, plannedQty: 6_000 },
+          tx,
+        );
+
+        // Its own series, and a shape that reads as JC's sibling.
+        expect(jcNo).toMatch(/^JWC-\d{4}-\d{4}$/);
+
+        // THE THING THAT WAS BROKEN ON 22 DEC: a card with no PO item behind it
+        // returned no row at all, so its screen and its printed sheet both 404'd.
+        const detail = await getJobCard(card.id, tx);
+        expect(detail).not.toBeNull();
+        expect(detail!.poItemId).toBeNull();
+        expect(detail!.clientName).toBeNull();
+        expect(detail!.plannedQty).toBe(6_000);
+
+        // The printed sheet reads the party off here, not off a client.
+        const onCard = await consignmentsOnCard(card.id, tx);
+        expect(onCard).toHaveLength(1);
+        expect(onCard[0]!.partyName).toBe(party.name);
+        expect(onCard[0]!.receivedQty).toBe(6_000);
+        expect(onCard[0]!.processes).toBe("Lamination → Pasting");
+
+        expect((await getJobWorkIn(job.id, tx))!.jobCards).toBe(1);
+      });
+    },
+    TIMEOUT,
+  );
+
+  /*
+   * The two series share job_card.jc_no, which is unique text and parses
+   * nothing. This pins that they do not collide and that both are year-scoped
+   * off the card's own date (F10), because a shared column with two series in
+   * it is exactly the sort of thing that looks fine until April.
+   */
+  it(
+    "numbers job-work cards apart from production cards",
+    async () => {
+      await inRollback(async (tx) => {
+        const jwc = await allocateNumber(tx, "JWC", "2026-12-24");
+        const jc = await allocateNumber(tx, "JC", "2026-12-24");
+
+        expect(jwc.startsWith("JWC-")).toBe(true);
+        expect(jc.startsWith("JC-")).toBe(true);
+        expect(jwc).not.toBe(jc);
+
+        // Consecutive within its own series, untouched by the other.
+        const second = await allocateNumber(tx, "JWC", "2026-12-24");
+        const n = (code: string) => Number(code.split("-").at(-1));
+        expect(n(second)).toBe(n(jwc) + 1);
+
+        // A different financial year is a different run. 24 Dec 2026 and
+        // 24 Dec 2025 are in different years; the numbers restart.
+        const lastYear = await allocateNumber(tx, "JWC", "2025-12-24");
+        expect(lastYear).not.toBe(jwc);
+        expect(lastYear.split("-")[1]).not.toBe(jwc.split("-")[1]);
+      });
+    },
+    TIMEOUT,
+  );
+
   it(
     "offers the open cards and leaves out the finished ones",
     async () => {
@@ -1236,6 +1329,37 @@ describe("a job card for their material", () => {
 /* -------------------------------------------------------------------------- */
 /* What the database refuses                                                   */
 /* -------------------------------------------------------------------------- */
+
+describe("raising a card is a job-card write, not just a job-work write", () => {
+  /*
+   * FLOOR may write job_work_in and only READ job_card. Gating these actions
+   * on job_work_in alone — which is what attachToCardAction shipped with on
+   * 22 Dec — handed FLOOR the power to create and alter job cards, which they
+   * have nowhere else in the system. A permission widened by accident.
+   *
+   * This pins the shape of the problem, so the day somebody loosens job_card
+   * for FLOOR it is a decision rather than a side effect.
+   */
+  it("FLOOR can record a party's material but cannot touch a job card", () => {
+    expect(can("FLOOR", "job_work_in", "write")).toBe(true);
+    expect(can("FLOOR", "job_card", "write")).toBe(false);
+    expect(can("FLOOR", "job_card", "read")).toBe(true);
+  });
+
+  it("the roles that may raise one can do both", () => {
+    for (const role of ["ADMIN", "PLANNER", "ACCOUNTS", "DATA_ENTRY_FULL"] as const) {
+      expect(can(role, "job_work_in", "write"), `${role} job_work_in`).toBe(true);
+      expect(can(role, "job_card", "write"), `${role} job_card`).toBe(true);
+    }
+  });
+
+  it("ORDER_DESK and OWNER read both and write neither", () => {
+    for (const role of ["ORDER_DESK", "OWNER"] as const) {
+      expect(can(role, "job_work_in", "write")).toBe(false);
+      expect(can(role, "job_card", "write")).toBe(false);
+    }
+  });
+});
 
 describe("what the database will not accept", () => {
   it(

@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import {
   attachToCardAction,
   detachFromCardAction,
+  raiseCardForConsignmentAction,
   type FormState,
 } from "@/modules/job-work-in/actions";
 
@@ -20,6 +21,69 @@ function Submit() {
     <Button type="submit" size="sm" variant="secondary" disabled={pending}>
       {pending ? "Adding…" : "Add to card"}
     </Button>
+  );
+}
+
+function RaiseSubmit() {
+  const { pending } = useFormStatus();
+  return (
+    <Button type="submit" size="sm" disabled={pending}>
+      {pending ? "Raising…" : "Raise its own card"}
+    </Button>
+  );
+}
+
+/**
+ * RAISES A JOB CARD FOR THIS CONSIGNMENT, on its own JWC series.
+ *
+ * Utkarsh, 24 Dec 2026: "Can the job work has a different job card?" Until now
+ * it could not — a consignment could only be put on a card raised for somebody
+ * else's order, because every path that created a card started from a PO item.
+ *
+ * ONE FIELD, and it is optional. He asked for a card that is "just for record
+ * and for the floor", so there is no machine, no paper spec and no plate: none
+ * of those are true of a card that never reaches a press schedule. A date stays
+ * because a sheet saying "by Thursday" earns its place, and because the JWC
+ * number's financial year comes from the card's own date.
+ */
+export function RaiseCardForm({ jobWorkInId }: { jobWorkInId: string }) {
+  const [state, action] = useActionState(raiseCardForConsignmentAction, initialState);
+
+  return (
+    <form action={action} className="space-y-2">
+      <input type="hidden" name="jobWorkInId" value={jobWorkInId} />
+
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor={`raise-${jobWorkInId}`}>Wanted by (optional)</Label>
+          <input
+            id={`raise-${jobWorkInId}`}
+            name="plannedDate"
+            type="date"
+            className="border-input bg-background h-9 rounded-md border px-3 text-[13px]"
+          />
+        </div>
+
+        <RaiseSubmit />
+      </div>
+
+      <p className="text-muted-foreground text-[13px]">
+        A card of its own, numbered on the <strong>JWC</strong> series so job work is countable
+        apart from production. It prints the party, their challan, what arrived and the processes.
+        It will not reach Stage Update or the planning board.
+      </p>
+
+      {state.error ? (
+        <p className="text-destructive text-[13px]" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+      {state.ok && state.message ? (
+        <p className="text-[13px] text-emerald-700 dark:text-emerald-400" role="status">
+          {state.message}
+        </p>
+      ) : null}
+    </form>
   );
 }
 
@@ -50,7 +114,7 @@ export function AttachToCardForm({
   if (cards.length === 0) {
     return (
       <p className="text-muted-foreground text-[13px]">
-        No open job cards to add this to. Make one under Job Cards first.
+        No other open job card to add this to — raise one of its own above.
       </p>
     );
   }
