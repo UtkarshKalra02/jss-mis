@@ -8091,3 +8091,118 @@ worst way to learn one.
 DATA_ENTRY has no job-work access at all and was left that way — it is the
 deliberately limited account. OWNER reads everything and writes nothing, which
 is what an owner's account is for.
+
+---
+
+## CC15 — the sidebar reads like an ERP
+
+29 Dec 2026. Utkarsh: **"I need you to rearrange the side bar, and UI so it
+looks like a proper ERP."** Asked what that meant, he chose to hide the inert
+entries and to take the work as far as the page headers, stopping short of the
+forms.
+
+### What was actually wrong, measured
+
+| | Before | After |
+|---|---|---|
+| Sidebar entries | 29, **5 of them inert** | 24, all live |
+| Groups | 8, none collapsible | 10, foldable, state remembered |
+| Breadcrumbs | none | every screen, from the sidebar itself |
+| Hand-written back links | ~32, three capitalisations | 0 |
+| Heading styles | **3** (`page-title`, `text-xl`, `text-2xl`) | 1 |
+
+### The grouping
+
+The single clearest reason to rearrange: **the four job-work screens were split
+across two groups.** Sent Outside and Job Work In sat under Production because
+that is where they fall in the day — right for two screens, wrong once the
+other two landed under Accounts. One subject, two headings, and the two halves
+are mirror images, so anybody hunting for one would reach for the other and
+then not find it where they looked. They are now one **Job work** group.
+
+Also: **Orders had grown to eight entries covering two different jobs** —
+winning work, and preparing it. Split into **Sales** and **Pre-press**.
+**Clients moved out of Setup into Sales**, because a client master is not
+configuration; it is what the order desk opens twenty times a day, and filing
+it beside Admin put the most-used master in the least-visited group.
+**Accountability → Tasks** and **Insight → Reports**, the words people use.
+
+A test pins the three groupings that carry a decision — job work together,
+clients with sales, no group over six entries — and deliberately does not pin
+the headings, because renaming one should not fail a suite.
+
+### The five that went
+
+Quotations, Invoices, Receipts, AR Ledger, Reports were dimmed and inert, on
+the reasoning that the shape of the finished system is useful to see. Three of
+them are the money screens Busy owns, so on the current plan they are **never
+getting built**. The roadmap is in BACKLOG.md, which is where a roadmap goes.
+`tests/nav-built.test.ts` now fails if any nav entry is neither built nor
+explicitly held back, so adding a screen to the sidebar before it exists is
+loud rather than quiet.
+
+### Folding, and where the state lives
+
+Groups fold, and `jss_nav_shut` remembers which — **read on the server**, like
+the collapse cookie before it, so ten groups do not paint themselves open and
+then shut four under the cursor. It stores what is **shut**, not what is open:
+a group added next year is in nobody's cookie, so it arrives visible rather
+than hidden from every existing user. It stores **keys, not headings**, because
+two headings were renamed in this very commit and a renamed heading must not
+silently reopen a group somebody shut.
+
+**The group you are standing in is never folded**, whatever the cookie says.
+Otherwise the one row that tells you where you are is the one row you cannot
+see, and a highlighted "Stage Update" inside a shut-looking heading reads as a
+bug. Folding is desktop-sidebar only — not the icon rail, where a heading is a
+14px icon with nothing clickable, and not the mobile drawer, where a fold set
+on a phone would be waiting on the desktop through the same cookie.
+
+### Breadcrumbs in the layout, not the page header
+
+The first design put the trail inside `PageHeader`. That was wrong: it would
+have meant all sixty-two pages had to adopt the component before a trail
+appeared anywhere, **and the pages least likely to be converted are exactly the
+odd ones where knowing where you are matters most**. The trail now renders once
+in the layout and every page has it, converted or not.
+
+It is built from `navPlace`, which resolves a URL to its sidebar group and
+entry by **longest prefix** — so /purchase-orders/import is Import from Excel
+and not Purchase Orders, and /delegation/scorecard is the Scorecard and not My
+Tasks. The crumbs read the sidebar rather than repeating it, which matters
+because two headings were renamed and four screens changed group on the same
+afternoon; a page naming its own trail would have been wrong by evening.
+
+### The regression a sweep caught and reading would not have
+
+Removing the thirty-two back links was safe only because every page now has a
+trail. **One page did not**: `/press-runs/[id]` has no sidebar entry and
+nothing prefixes it, so it rendered no crumbs and, with its back link gone, had
+**no way out at all**. A sweep of all sixty-two routes against `navPlace` found
+it in a second.
+
+`LINKED_ONLY` in nav.ts maps it under the Item Tracker — a trail without a row,
+which is right for a thing you open rather than a register you browse. The
+sweep is now a permanent test, because the next screen reached only by a link
+has the same hole and nothing else in the suite would say so. `/forbidden` is
+the one allowed exception: an error page has no place in a hierarchy.
+
+### Four links that stayed, reshaped
+
+A back link to a specific **record** carries what a breadcrumb cannot: a
+costing sheet number, a PO number, the item a job card was raised against. Four
+of those stayed, with the arrow dropped so they no longer compete with the
+breadcrumb as the way back, and moved beside the title where the rest of each
+screen's inline matter already lives.
+
+### Not done, and why
+
+The forms are untouched — Utkarsh stopped the scope short of them. Per-field
+error messages and schema-derived required marks are still in BACKLOG from
+8 Dec. The petty cash date pager keeps its arrows, which are a pager and not
+navigation.
+
+**Nobody has clicked any of this.** The trail resolution, the fold cookie and
+the grouping decisions are covered by tests and the production build compiles
+every route, but whether a ten-group folding sidebar is pleasant to use is not
+something a test can say.

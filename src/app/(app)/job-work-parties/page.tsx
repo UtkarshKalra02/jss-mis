@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { PartyForm } from "@/components/job-work-in/party-form";
 import { Badge } from "@/components/ui/badge";
 import { listParties } from "@/modules/job-work-in/queries";
@@ -45,23 +46,25 @@ export default async function JobWorkPartiesPage() {
         is the + New beside the party box on the arrival form, so this screen
         is not on the path at all when a lorry is waiting.
       */}
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight">Job work parties</h1>
-          <p className="text-muted-foreground text-[13px]">
-            The parties who send us their own material for a process. Separate from clients: a
-            company that does both appears in each list, and nothing totals the two.
-          </p>
-        </div>
-        {mayWrite ? (
-          <a
-            href="#add-a-party"
-            className="border-input hover:bg-accent shrink-0 rounded-md border px-3 py-1.5 text-[13px] font-medium"
-          >
-            + Add a party
-          </a>
-        ) : null}
-      </header>
+      <PageHeader
+        title="Job work parties"
+        description={
+          <>
+            The parties who send us their own material for a process. Separate from clients:
+            a company that does both appears in each list, and nothing totals the two.
+          </>
+        }
+        actions={
+          mayWrite ? (
+            <a
+              href="#add-a-party"
+              className="border-input hover:bg-accent shrink-0 rounded-md border px-3 py-1.5 text-[13px] font-medium"
+            >
+              + Add a party
+            </a>
+          ) : null
+        }
+      />
 
       {parties.length === 0 ? (
         <p className="text-muted-foreground text-[13px]">

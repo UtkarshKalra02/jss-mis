@@ -117,30 +117,37 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="max-w-4xl">
-      {/*
-        A card covering only a party's consignment has no PO item to go back to
-        (0062), so the link points at the register instead. It said
-        "← undefined" and 404'd before the type was made honest.
-      */}
-      {card.poItemId ? (
-        <Link
-          href={`/items/${card.poItemId}`}
-          className="text-muted-foreground text-[13px] hover:underline"
-        >
-          ← {card.itemCode}
-        </Link>
-      ) : (
-        <Link href="/job-work-in" className="text-muted-foreground text-[13px] hover:underline">
-          ← Job work in
-        </Link>
-      )}
-
-      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="page-title tabular-nums">{card.jcNo}</h1>
           <span className="text-[15px]">
             {card.itemName ?? consignments[0]?.description ?? "Job work"}
           </span>
+          {/*
+            WHAT THIS CARD IS FOR, as a link — not a back arrow. The breadcrumb
+            above goes back to Job cards; this goes to the particular item or
+            register the card was raised against, which is a different question
+            and the one somebody reading a card actually asks.
+
+            A card covering only a party's consignment has no PO item (0062),
+            so it points at the register instead. It said "← undefined" and
+            404'd before the type was made honest.
+          */}
+          {card.poItemId ? (
+            <Link
+              href={`/items/${card.poItemId}`}
+              className="text-muted-foreground text-[13px] hover:underline"
+            >
+              {card.itemCode}
+            </Link>
+          ) : (
+            <Link
+              href="/job-work-in"
+              className="text-muted-foreground text-[13px] hover:underline"
+            >
+              Job work in
+            </Link>
+          )}
           <span
             className={cn(
               "text-[13px]",

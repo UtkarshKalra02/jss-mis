@@ -6,6 +6,7 @@ import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { ToolingFilters, ToolingSearch } from "@/components/tooling/tooling-filters";
 import { ToolingList } from "@/components/tooling/tooling-list";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { searchTooling } from "@/modules/tooling/queries";
@@ -42,18 +43,17 @@ export default async function ToolingPage({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Job Kitting</h1>
-        {canWrite ? (
-          <Button asChild size="sm">
-            <Link href="/tooling/new">Add tooling</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Plates, foil blocks, dies and embossing blocks. Search by tool number, name, vendor,
-        client or design.
-      </p>
+      <PageHeader
+        title="Job Kitting"
+        description="Plates, foil blocks, dies and embossing blocks. Search by tool number, name, vendor, client or design."
+        actions={
+          canWrite ? (
+            <Button asChild size="sm">
+              <Link href="/tooling/new">Add tooling</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6 space-y-4">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-lg" />}>

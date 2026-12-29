@@ -8,6 +8,7 @@ import { AvailabilityTabs } from "@/components/materials/availability-tabs";
 import { MaterialSearch } from "@/components/materials/material-search";
 import { StockList } from "@/components/materials/stock-list";
 import { TypeTabs } from "@/components/materials/type-tabs";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { paperColumns } from "@/modules/materials/columns";
@@ -56,12 +57,16 @@ export default async function PaperPage({
     // store somebody has reconfigured rather than a bug to render around.
     return (
       <div>
-        <h1 className="page-title">Paper</h1>
-        <p className="text-muted-foreground mt-2 text-[13px]">
-          No paper category is configured in the store, so there is nothing to show here.
-          Paper is the category whose code is <code>P</code> — the letter every paper SKU
-          starts with.
-        </p>
+        <PageHeader
+          title="Paper"
+          description={
+            <>
+              No paper category is configured in the store, so there is nothing to show
+              here. Paper is the category whose code is <code>P</code> — the letter every
+              paper SKU starts with.
+            </>
+          }
+        />
       </div>
     );
   }
@@ -77,25 +82,29 @@ export default async function PaperPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="page-title">Paper</h1>
-        {canWrite ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button asChild size="sm" variant="outline">
-              <Link href="/materials/issue">Issue</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/materials/receive">Receive (GRN)</Link>
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        {availability === "out"
-          ? "Paper the store has run out of, by type, size and GSM. These are the racks to buy for."
-          : "Board and sheet the store actually has, by type, size and GSM. Stock is received less issued, batch by batch — nothing here is typed in as a total."}
-        {split.reorder > 0 ? ` ${split.reorder} below reorder level.` : ""}
-      </p>
+      <PageHeader
+        title="Paper"
+        description={
+          <>
+            {availability === "out"
+              ? "Paper the store has run out of, by type, size and GSM. These are the racks to buy for."
+              : "Board and sheet the store actually has, by type, size and GSM. Stock is received less issued, batch by batch — nothing here is typed in as a total."}
+            {split.reorder > 0 ? ` ${split.reorder} below reorder level.` : ""}
+          </>
+        }
+        actions={
+          canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/materials/issue">Issue</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/materials/receive">Receive (GRN)</Link>
+              </Button>
+            </div>
+          ) : null
+        }
+      />
 
       <div className="mt-6">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-lg" />}>

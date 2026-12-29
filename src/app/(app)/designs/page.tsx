@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { DataTable } from "@/components/data-table/data-table";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { designColumns } from "@/modules/designs/columns";
 import { listDesigns } from "@/modules/designs/queries";
@@ -18,17 +19,17 @@ export default async function DesignsPage() {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Designs</h1>
-        {canWrite ? (
-          <Button asChild size="sm">
-            <Link href="/designs/new">Add design</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Reusable job specifications. Filter inline under Code, Client, Job and Paper.
-      </p>
+      <PageHeader
+        title="Designs"
+        description="Reusable job specifications. Filter inline under Code, Client, Job and Paper."
+        actions={
+          canWrite ? (
+            <Button asChild size="sm">
+              <Link href="/designs/new">Add design</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6">
         <DataTable

@@ -1,9 +1,9 @@
 import {
+  ArrowLeftRight,
   PackageOpen,
   Users,
   PhoneCall,
   BarChart3,
-  Banknote,
   Building2,
   Calculator,
   CalendarDays,
@@ -12,15 +12,12 @@ import {
   ClipboardList,
   Factory,
   FileSpreadsheet,
-  FileText,
   Layers,
   LayoutDashboard,
   MessageSquareQuote,
   Package,
   PenTool,
   Printer,
-  Receipt,
-  Scale,
   Send,
   Settings,
   Stamp,
@@ -42,10 +39,21 @@ import type { Resource } from "@/auth/roles";
  * same source. Adding a screen means adding a Resource in roles.ts and an
  * entry here; there is no third place to forget.
  *
- * `phase` marks when the screen actually gets built. Anything past Phase 1 is
- * rendered dimmed and inert rather than hidden: the shape of the finished
- * system is useful to see, and a dead link that 404s is worse than a visibly
- * unfinished one.
+ * `phase` records when the screen was built. It is history now, not a
+ * promise — see below.
+ *
+ * NAV HOLDS ONLY SCREENS THAT EXIST. Until 29 Dec 2026 it also carried five
+ * dimmed, inert entries for screens nobody had built — Quotations, Invoices,
+ * Receipts, AR Ledger, Reports — on the reasoning that the shape of the
+ * finished system is useful to see. Utkarsh asked for the sidebar to read like
+ * a proper ERP, and the measurement that settled it was that a sixth of the
+ * entries did nothing; three of them (the money screens) are never getting
+ * built at all, because Busy is the book of record. The roadmap belongs in
+ * docs/BACKLOG.md, which is where it now is.
+ *
+ * tests/nav-built.test.ts pins this: every entry must be in BUILT or in
+ * AWAITING_MIGRATION. Adding a screen to the sidebar before it exists now
+ * fails the suite rather than quietly dimming a row.
  */
 export type NavItem = {
   resource: Resource;
@@ -63,8 +71,8 @@ export type NavItem = {
  * when the sidebar is open and stands in for it when the sidebar is
  * collapsed, where there is no room for the word "Accountability".
  *
- * The grouping itself is untouched. Every screen is in the group it has
- * always been in.
+ * The grouping was reworked on 29 Dec 2026 (see the group comments below).
+ * Before that it had been untouched since P12.
  */
 export type NavGroup = {
   key: string;
@@ -90,8 +98,16 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    key: "orders",
-    heading: "Orders",
+    /**
+     * SALES — everything between a customer asking and an order existing.
+     *
+     * Clients moved here out of Setup (29 Dec 2026). A client master is not
+     * configuration; it is the thing the order desk opens twenty times a day,
+     * and filing it beside Admin put the most-used master in the group a person
+     * visits least. Setup is now what its name says: things you change once.
+     */
+    key: "sales",
+    heading: "Sales",
     icon: ClipboardList,
     items: [
       {
@@ -104,10 +120,7 @@ export const NAV: NavGroup[] = [
       /**
        * Costing (section DD), and it sits where Quotations used to be read
        * from: a price in this factory starts as a costing sheet, and the
-       * quotation is a document that sheet prints once it is approved. The
-       * dimmed Quotations entry below stays as it was — it is the v1 spec's
-       * standalone quotation module, which nothing has built and which DD
-       * does not replace.
+       * quotation is a document that sheet prints once it is approved.
        */
       {
         resource: "costing",
@@ -115,13 +128,6 @@ export const NAV: NavGroup[] = [
         href: "/costing",
         icon: Calculator,
         phase: 1,
-      },
-      {
-        resource: "quotation",
-        label: "Quotations",
-        href: "/quotations",
-        icon: FileText,
-        phase: 3,
       },
       {
         resource: "purchase_order",
@@ -137,12 +143,28 @@ export const NAV: NavGroup[] = [
         icon: FileSpreadsheet,
         phase: 2,
       },
+      { resource: "client", label: "Clients", href: "/clients", icon: Building2, phase: 1 },
+    ],
+  },
+  {
+    /**
+     * PRE-PRESS — the work that happens before a sheet reaches a press.
+     *
+     * Split out of Orders on 29 Dec 2026. Orders had grown to eight entries
+     * covering two different jobs: winning the work, and preparing it. Designs,
+     * Job Kitting and the Item Tracker are all somebody checking that what the
+     * press needs is ready, which is a different question from what a client
+     * has ordered, asked by a different person.
+     *
+     * Designs and Job Kitting stay adjacent for the I9 reason: Punit owns the
+     * tooling register, and a tool is nearly always made FOR a design.
+     */
+    key: "prepress",
+    heading: "Pre-press",
+    icon: PenTool,
+    items: [
       { resource: "design", label: "Designs", href: "/designs", icon: PenTool, phase: 2 },
       /**
-       * Beside Designs rather than under Production: Punit owns the register
-       * (I9), a tool is nearly always made FOR a design, and the two screens
-       * link to each other constantly.
-       *
        * "Job Kitting" is the label only (I10). The route, the table and the
        * resource key all stay `tooling`: renaming a URL breaks every link
        * anybody has saved, and this is NOT the BMP kitting gate.
@@ -158,6 +180,16 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
+    /**
+     * PRODUCTION — our own floor, start to gate.
+     *
+     * Sent Outside and Job Work In left this group on 29 Dec 2026 for the new
+     * Job work group below. They were here because of where they fall in the
+     * day, which was the right reasoning for two screens and the wrong one once
+     * there were four: the other two had landed under Accounts, so one business
+     * function was split across two headings and you had to know which half you
+     * wanted before you could look for it.
+     */
     key: "production",
     heading: "Production",
     icon: Factory,
@@ -170,14 +202,9 @@ export const NAV: NavGroup[] = [
         phase: 4,
       },
       /**
-       * Its own entry, not a panel inside the Item Tracker.
-       *
-       * Release started life buried in the tracker's job cards panel, because
-       * H6 was written when nothing in the system created a card and there was
-       * no screen to hang the action off. That is no longer true, and the
-       * consequence was that the one document the floor works from every day
-       * took four clicks and prior knowledge to reach. A printed job card is a
-       * first-class thing here; it gets a first-class place.
+       * Its own entry, not a panel inside the Item Tracker. A printed job card
+       * is the one document the floor works from every day; it gets a
+       * first-class place rather than four clicks and prior knowledge.
        */
       {
         resource: "job_card",
@@ -193,17 +220,38 @@ export const NAV: NavGroup[] = [
         icon: Workflow,
         phase: 2,
       },
+      { resource: "dispatch", label: "Dispatch", href: "/dispatch", icon: Truck, phase: 2 },
+    ],
+  },
+  {
+    /**
+     * JOB WORK — all four screens, in one place, both directions.
+     *
+     * New on 29 Dec 2026, and the single clearest reason the sidebar needed
+     * rearranging. Sent Outside and Job Work In were under Production; Parties
+     * and Payment Follow-ups were under Accounts. Four screens, one subject,
+     * two headings — and the two halves are mirror images of each other, so
+     * anybody hunting for one would reach for the other by mistake and then not
+     * find it where they looked.
+     *
+     * The group icon points both ways on purpose. Within the group the order is
+     * out, in, then the two that support the inward side, because the money and
+     * the party list only exist for work that comes in.
+     *
+     * "Parties" rather than "Job Work Parties" now that the heading says job
+     * work. The route stays /job-work-parties — a label is free to change, a
+     * URL somebody has saved is not.
+     */
+    key: "job_work",
+    heading: "Job work",
+    icon: ArrowLeftRight,
+    items: [
       /**
-       * Work sent outside (section P17). It sits between Stage Update and
-       * Dispatch because that is where it belongs in the day: a job reaches
-       * lamination, leaves the building for it, comes back, and only then is
-       * there anything to dispatch.
-       *
-       * NOT inside Job Kitting, though both are registers of things that come
-       * and go. Job Kitting is about tooling the factory OWNS; this is about
-       * material it has temporarily let go of, and conflating "the die is at
-       * the die-maker" with "ten thousand sheets are at a laminator" would
-       * give one screen two subjects.
+       * Material WE sent out. Not inside Job Kitting, though both are registers
+       * of things that come and go: Job Kitting is tooling the factory OWNS,
+       * this is material it has temporarily let go of, and conflating "the die
+       * is at the die-maker" with "ten thousand sheets are at a laminator"
+       * would give one screen two subjects.
        */
       {
         resource: "job_work_out",
@@ -213,28 +261,41 @@ export const NAV: NavGroup[] = [
         phase: 2,
       },
       {
-        // P19. Beside Sent Outside on purpose: they are mirror images, and
-        // anybody looking for one will reach for the other by mistake. Both
-        // labels say the direction, because "job work" alone does not.
+        // P19. A party's own material, here for a process. Both labels say the
+        // direction, because "job work" alone does not — and in this factory
+        // the phrase genuinely means both movements.
         resource: "job_work_in",
         label: "Job Work In",
         href: "/job-work-in",
         icon: PackageOpen,
         phase: 2,
       },
-      { resource: "dispatch", label: "Dispatch", href: "/dispatch", icon: Truck, phase: 2 },
+      {
+        // 0062. Its own master since Utkarsh chose a separate list over a tick
+        // on the client record.
+        resource: "job_work_party",
+        label: "Parties",
+        href: "/job-work-parties",
+        icon: Users,
+        phase: 2,
+      },
+      {
+        // P19 — Pradeep's screen: which party to ring about money. It holds no
+        // rupee figures, only bill dates, references and who was rung, so it
+        // stays inside rule 5 with Busy as the book of record.
+        resource: "job_work_billing",
+        label: "Payment Follow-ups",
+        href: "/dues",
+        icon: PhoneCall,
+        phase: 2,
+      },
     ],
   },
   {
     /**
-     * Section O, split at P9.
-     *
-     * It was one entry, on the reasoning that the stock list IS the screen and
-     * receiving and issuing are buttons on it. That still holds for the verbs —
-     * there is still one Receive form and one Issue form, reached from either
-     * screen. What changed is the reading: paper is half the store and the only
-     * material anybody looks up by size and GSM, so it gets its own list rather
-     * than being one row of a category filter.
+     * Section O, split at P9. Paper is half the store and the only material
+     * anybody looks up by size and GSM, so it gets its own list rather than
+     * being one row of a category filter.
      *
      * Both entries carry `material`, so the role matrix decides them together
      * and there is no second permission to keep in step.
@@ -249,17 +310,13 @@ export const NAV: NavGroup[] = [
   },
   {
     /**
-     * Three dead links and one live one.
+     * ACCOUNTS — one entry, and that is the honest size of it.
      *
-     * Invoices, Receipts and AR Ledger are R1's dropped Phase 5 — Busy keeps
-     * the money — and stay here dimmed because the shape of the finished system
-     * is useful to see. Petty Cash is FIRST rather than appended under them, so
-     * the one entry in this group that works is not buried beneath three that
-     * never will.
-     *
-     * It is also the narrowest nav entry in the file: three roles have the
-     * resource and five do not, so for most of the company this heading shows
-     * nothing at all.
+     * Invoices, Receipts and AR Ledger were dimmed placeholders here and were
+     * removed on 29 Dec 2026. They are R1's dropped Phase 5: Busy keeps the
+     * money, so on the current plan they are never built, and three permanent
+     * dead rows under a heading made the group look four times its real size.
+     * Payment Follow-ups moved to Job work, where its subject is.
      */
     key: "accounts",
     heading: "Accounts",
@@ -272,40 +329,18 @@ export const NAV: NavGroup[] = [
         icon: Wallet,
         phase: 1,
       },
-      {
-        // P19 — Pradeep's screen: which party to ring about money. Above the
-        // phase-5 entries because, unlike those, it is built.
-        resource: "job_work_billing",
-        label: "Payment Follow-ups",
-        href: "/dues",
-        icon: PhoneCall,
-        phase: 2,
-      },
-      {
-        // 0062. Its own master since Utkarsh chose a separate list over a tick
-        // on the client record. Under Accounts rather than Masters because the
-        // people who maintain this list are the people who bill from it.
-        resource: "job_work_party",
-        label: "Job Work Parties",
-        href: "/job-work-parties",
-        icon: Users,
-        phase: 2,
-      },
-      { resource: "invoice", label: "Invoices", href: "/invoices", icon: Receipt, phase: 5 },
-      { resource: "receipt", label: "Receipts", href: "/receipts", icon: Banknote, phase: 5 },
-      { resource: "ar_ledger", label: "AR Ledger", href: "/ar", icon: Scale, phase: 5 },
     ],
   },
   {
     /**
-     * BMP week 9, not spec section 6. This is the first module in the system
-     * that the v1 spec does not describe at all — see section G of
-     * DECISIONS.md. It is marked phase 1 because it is built and reachable now,
-     * and `phase` here means "when does this screen exist", not "which spec
-     * phase owns it".
+     * Was "Accountability" (BMP week 9, not spec section 6 — see section G of
+     * DECISIONS.md). Renamed "Tasks" on 29 Dec 2026: the group holds a person's
+     * own task list and the scorecard over it, and "Accountability" is a word
+     * about management rather than about what the screens do. It was also the
+     * longest heading in the file and the one that fit worst when collapsed.
      */
-    key: "accountability",
-    heading: "Accountability",
+    key: "tasks",
+    heading: "Tasks",
     icon: ClipboardCheck,
     items: [
       {
@@ -325,16 +360,20 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    key: "insight",
-    heading: "Insight",
+    /**
+     * Was "Insight", renamed "Reports" on 29 Dec 2026 — the word people
+     * actually use for the thing. The dimmed Phase 6 Reports entry was removed
+     * with the other placeholders; Weekly OTD is not that module and never
+     * stood in for it.
+     */
+    key: "reports",
+    heading: "Reports",
     icon: BarChart3,
     items: [
       /*
-       * The weekly delivery report is the first thing under Insight that
-       * exists. It is NOT the Phase 6 Reports module and does not stand in
-       * for it — one screen, on-time delivery week by week, built because
-       * OTD is the number this system exists to produce and a monthly
-       * rolling window is too coarse to steer by.
+       * One screen, on-time delivery week by week, built because OTD is the
+       * number this system exists to produce and a monthly rolling window is
+       * too coarse to steer by.
        */
       {
         resource: "reports_otd",
@@ -343,17 +382,14 @@ export const NAV: NavGroup[] = [
         icon: CalendarRange,
         phase: 1,
       },
-      { resource: "reports", label: "Reports", href: "/reports", icon: BarChart3, phase: 6 },
     ],
   },
   {
+    /** Things you change once. Clients left for Sales on 29 Dec 2026. */
     key: "setup",
     heading: "Setup",
     icon: Settings,
-    items: [
-      { resource: "client", label: "Clients", href: "/clients", icon: Building2, phase: 1 },
-      { resource: "admin", label: "Admin", href: "/admin", icon: Settings, phase: 1 },
-    ],
+    items: [{ resource: "admin", label: "Admin", href: "/admin", icon: Settings, phase: 1 }],
   },
 ];
 
@@ -449,3 +485,58 @@ export function visibleGroups(allowed: Resource[]): NavGroup[] {
   );
 }
 
+
+/**
+ * Screens reached only by a link, mapped to the nav entry they belong under.
+ *
+ * FOUND BY MEASUREMENT, NOT BY READING. Removing thirty-two hand-written back
+ * links on 29 Dec 2026 left /press-runs/[id] with no way out at all: it has no
+ * sidebar entry, nothing prefixes it, and the breadcrumb is built from the
+ * sidebar. A sweep of all sixty-two routes against navPlace is what caught it
+ * — I would not have noticed by looking, and nobody signed in to find out.
+ *
+ * These do NOT get sidebar entries. A press run is one print run covering
+ * several jobs; it is a thing you open from the Item Tracker, not a register
+ * you browse. The mapping gives it a trail without giving it a row.
+ *
+ * /forbidden is the other route with no trail, and that one is correct: an
+ * error page has no place in the hierarchy, and the crumbs render nothing.
+ */
+const LINKED_ONLY: Readonly<Record<string, string>> = {
+  "/press-runs": "/items",
+};
+
+/**
+ * Where a route sits in the sidebar — its group heading and its nav entry.
+ *
+ * THIS IS WHAT MAKES BREADCRUMBS HONEST. The alternative is each page naming
+ * its own trail in a string, and then "Job Work Parties" stays written on four
+ * detail pages after the sidebar starts calling it "Parties", and a screen
+ * moved between groups keeps claiming the old one. The sidebar is already the
+ * one place that knows the hierarchy; the crumbs should read it rather than
+ * repeat it.
+ *
+ * Matches the LONGEST href that prefixes the given path, so
+ * /purchase-orders/import resolves to the import entry rather than to Purchase
+ * Orders, and /delegation/scorecard to the Scorecard rather than My Tasks.
+ * Returns null for a route with no nav entry at all, which is the right answer
+ * for /change-password and for anything reached only by a link.
+ */
+export function navPlace(
+  pathname: string,
+): { group: NavGroup; item: NavItem } | null {
+  const linked = Object.entries(LINKED_ONLY).find(
+    ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+  const path = linked ? linked[1] : pathname;
+
+  let best: { group: NavGroup; item: NavItem } | null = null;
+  for (const group of NAV) {
+    for (const item of group.items) {
+      const hit = path === item.href || path.startsWith(`${item.href}/`);
+      if (!hit) continue;
+      if (!best || item.href.length > best.item.href.length) best = { group, item };
+    }
+  }
+  return best;
+}

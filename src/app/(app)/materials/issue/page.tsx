@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { IssueForm } from "@/components/materials/issue-form";
@@ -36,10 +35,7 @@ export default async function IssuePage({
 
   return (
     <div className="max-w-3xl">
-      <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
-        ← Materials
-      </Link>
-      <h1 className="page-title mt-2">Issue material</h1>
+      <h1 className="page-title">Issue material</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         From a batch to the floor. Oldest batch first unless you choose otherwise.
       </p>

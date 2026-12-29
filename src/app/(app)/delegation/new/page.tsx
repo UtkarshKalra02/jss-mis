@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -30,11 +29,7 @@ export default async function DelegateTaskPage() {
 
   return (
     <div className="max-w-2xl">
-      <Link href="/delegation" className="text-muted-foreground text-[13px] hover:underline">
-        ← My tasks
-      </Link>
-
-      <h1 className="page-title mt-2">Delegate a task</h1>
+      <h1 className="page-title">Delegate a task</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         One-time work with a person and a date against it. Recurring work does not belong
         here — that is a checklist, and it would drown the real commitments in routine ticks.

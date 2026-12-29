@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -29,11 +28,7 @@ export default async function ClientDetailPage({
 
   return (
     <div className="max-w-3xl">
-      <Link href="/clients" className="text-muted-foreground text-[13px] hover:underline">
-        ← Clients
-      </Link>
-
-      <h1 className="page-title mt-2">{record.name}</h1>
+      <h1 className="page-title">{record.name}</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         {record.code} · {record.clientType} · {record.isActive ? "Active" : "Inactive"} ·{" "}
         {record.paymentTermsDays} day terms

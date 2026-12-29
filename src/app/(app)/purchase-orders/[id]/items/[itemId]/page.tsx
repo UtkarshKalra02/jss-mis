@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/shell/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -55,17 +56,17 @@ export default async function PoItemPage({
 
   return (
     <div className="max-w-3xl">
-      <Link
-        href={`/purchase-orders/${id}`}
-        className="text-muted-foreground text-[13px] hover:underline"
-      >
-        ← {po.internalNo}
-      </Link>
-
-      <div className="mt-2 flex flex-wrap items-baseline gap-3">
-        <h1 className="page-title tabular-nums">{item.itemCode}</h1>
+      <PageHeader title={<span className="tabular-nums">{item.itemCode}</span>}>
         <span className="text-muted-foreground text-[13px]">{item.itemName}</span>
-      </div>
+        {/* The order this item is on — two levels up, which no breadcrumb
+            built from the sidebar can reach. */}
+        <Link
+          href={`/purchase-orders/${id}`}
+          className="text-muted-foreground text-[13px] hover:underline"
+        >
+          {po.internalNo}
+        </Link>
+      </PageHeader>
 
       <div className="mt-8 space-y-4">
         {canWrite ? (

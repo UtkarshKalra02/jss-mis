@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { TaskList } from "@/components/delegation/task-list";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { canDelegateAtAll } from "@/modules/delegation/permissions";
 import { myTasks, tasksIDelegated } from "@/modules/delegation/queries";
@@ -40,14 +41,16 @@ export default async function DelegationPage({
 
   return (
     <div className="max-w-4xl">
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">My tasks</h1>
-        {canDelegateAtAll(viewer) ? (
-          <Button asChild size="sm">
-            <Link href="/delegation/new">Delegate a task</Link>
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="My tasks"
+        actions={
+          canDelegateAtAll(viewer) ? (
+            <Button asChild size="sm">
+              <Link href="/delegation/new">Delegate a task</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <p className="text-muted-foreground mt-1 text-[13px]">
         {overdue > 0 ? (

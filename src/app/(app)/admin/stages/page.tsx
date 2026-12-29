@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { StageConfigForm } from "@/components/stages/stage-config-form";
@@ -15,11 +14,7 @@ export default async function AdminStagesPage() {
 
   return (
     <div>
-      <Link href="/admin" className="text-muted-foreground text-[13px] hover:underline">
-        ← Admin
-      </Link>
-
-      <h1 className="page-title mt-2">Stages</h1>
+      <h1 className="page-title">Stages</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         The production stages an item moves through. Codes cannot be changed — the stage
         history of every item references them.

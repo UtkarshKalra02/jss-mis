@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { MaterialForm } from "@/components/materials/material-form";
@@ -13,10 +12,7 @@ export default async function NewMaterialPage() {
 
   return (
     <div className="max-w-3xl">
-      <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
-        ← Materials
-      </Link>
-      <h1 className="page-title mt-2">Add material</h1>
+      <h1 className="page-title">Add material</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         A new line in the store. Stock arrives through a receipt (GRN), not here.
       </p>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { DataTable } from "@/components/data-table/data-table";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { purchaseOrderColumns } from "@/modules/purchase-orders/columns";
 import { listPurchaseOrders } from "@/modules/purchase-orders/queries";
@@ -21,24 +22,24 @@ export default async function PurchaseOrdersPage() {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Purchase orders</h1>
-        {canCreate ? (
-          <div className="flex items-center gap-2">
-            {canImport ? (
-              <Button asChild size="sm" variant="outline">
-                <Link href="/purchase-orders/import">Import from Excel</Link>
+      <PageHeader
+        title="Purchase orders"
+        description="Open counts live items — the same derived definition the Item Tracker uses."
+        actions={
+          canCreate ? (
+            <>
+              {canImport ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/purchase-orders/import">Import from Excel</Link>
+                </Button>
+              ) : null}
+              <Button asChild size="sm">
+                <Link href="/purchase-orders/new">Capture PO</Link>
               </Button>
-            ) : null}
-            <Button asChild size="sm">
-              <Link href="/purchase-orders/new">Capture PO</Link>
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Open counts live items — the same derived definition the Item Tracker uses.
-      </p>
+            </>
+          ) : null
+        }
+      />
 
       <div className="mt-6">
         <DataTable

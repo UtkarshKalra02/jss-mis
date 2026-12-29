@@ -31,12 +31,6 @@ export default async function NewPurchaseOrderPage() {
 
   return (
     <div>
-      <Link
-        href="/purchase-orders"
-        className="text-muted-foreground text-[13px] hover:underline"
-      >
-        ← Purchase orders
-      </Link>
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="page-title">Capture purchase order</h1>
         <div className="flex items-center gap-2">

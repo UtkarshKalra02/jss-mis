@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { requireAccess } from "@/auth/guard";
+import { PageHeader } from "@/components/shell/page-header";
 import { OtdMisses } from "@/components/reports/otd-misses";
 import { OtdTrend, WeekHeadline } from "@/components/reports/otd-trend";
 import {
@@ -56,13 +57,10 @@ export default async function WeeklyOtdPage({
 
   return (
     <div className="space-y-6 p-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Weekly on-time delivery</h1>
-        <p className="text-muted-foreground mt-1 text-[13px]">
-          Monday to Sunday, IST. Click a bar to read that week. Opens on the last
-          complete week.
-        </p>
-      </header>
+      <PageHeader
+        title="Weekly on-time delivery"
+        description="Monday to Sunday, IST. Click a bar to read that week. Opens on the last complete week."
+      />
 
       {focused === null ? (
         <p className="text-muted-foreground rounded-lg border px-4 py-6 text-[13px]">

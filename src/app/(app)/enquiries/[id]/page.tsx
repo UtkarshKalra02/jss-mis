@@ -62,10 +62,6 @@ export default async function EnquiryDetailPage({
 
   return (
     <div>
-      <Link href="/enquiries" className="text-muted-foreground text-[13px] hover:underline">
-        ← Enquiries
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="page-title tabular-nums">{enquiry.enquiryNo}</h1>

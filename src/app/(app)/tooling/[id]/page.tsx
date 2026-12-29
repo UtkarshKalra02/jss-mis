@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -63,11 +62,7 @@ export default async function ToolingDetailPage({
 
   return (
     <div className="max-w-3xl">
-      <Link href="/tooling" className="text-muted-foreground text-[13px] hover:underline">
-        ← Job Kitting
-      </Link>
-
-      <h1 className="page-title mt-2 tabular-nums">{tool.toolNo}</h1>
+      <h1 className="page-title tabular-nums">{tool.toolNo}</h1>
       <p className="mt-1 text-[13px]">{tool.name}</p>
 
       {/* Arrival gets its own line at size, because it is the answer (P15).

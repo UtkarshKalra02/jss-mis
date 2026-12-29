@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/shell/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -33,10 +34,10 @@ export default async function AdminPage() {
 
   return (
     <div>
-      <h1 className="page-title">Admin</h1>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Configuration that would otherwise need a developer.
-      </p>
+      <PageHeader
+        title="Admin"
+        description="Configuration that would otherwise need a developer."
+      />
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {SECTIONS.map((s) =>

@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { JobCardSearch, OpenCardsToggle } from "@/components/job-cards/job-card-filters";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatQty } from "@/lib/format";
@@ -42,18 +43,17 @@ export default async function JobCardsPage({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Job cards</h1>
-        {canWrite ? (
-          <Button asChild size="sm">
-            <Link href="/job-cards/new">New job card</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        The sheet the floor works from. Search by card number, item, client, machine or
-        status — every word you add narrows the list.
-      </p>
+      <PageHeader
+        title="Job cards"
+        description="The sheet the floor works from. Search by card number, item, client, machine or status — every word you add narrows the list."
+        actions={
+          canWrite ? (
+            <Button asChild size="sm">
+              <Link href="/job-cards/new">New job card</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-lg" />}>

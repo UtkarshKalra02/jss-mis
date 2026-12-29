@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { BillingForm } from "@/components/job-work-in/billing-form";
 import { ReceiveInForm } from "@/components/job-work-in/receive-in-form";
 import {
@@ -120,13 +121,15 @@ export default async function JobWorkInPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Job work in</h1>
-        <p className="text-muted-foreground text-[13px]">
-          A party&apos;s own material, here for a process — what arrived, what went back, and
-          whether it has been billed.
-        </p>
-      </header>
+      <PageHeader
+        title="Job work in"
+        description={
+          <>
+            A party&apos;s own material, here for a process — what arrived, what went back,
+            and whether it has been billed.
+          </>
+        }
+      />
 
       {/* ------------------------------------------------------------------ */}
       {/* Done and not billed — the leak                                      */}

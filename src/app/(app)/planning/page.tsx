@@ -7,6 +7,7 @@ import { can } from "@/auth/roles";
 import { DayPicker } from "@/components/planning/day-picker";
 import { DayPlan } from "@/components/planning/day-plan";
 import { PlanningBoard } from "@/components/planning/planning-board";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { addDaysISO, todayIST } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
@@ -80,20 +81,24 @@ export default async function PlanningPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="page-title">Job planning</h1>
-        <Button asChild size="sm" variant="outline">
-          <Link href={`/planning/print?date=${date}`} target="_blank" rel="noopener">
-            <Printer className="size-4" />
-            Print floor plan
-          </Link>
-        </Button>
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Tick items, choose the station they go to, and add them to a day — or add them to
-        that day&apos;s dispatch list. Reorder the day on the right; an urgent job goes first
-        and the rest follow. A job card is not needed to plan a job.
-      </p>
+      <PageHeader
+        title="Job planning"
+        description={
+          <>
+            Tick items, choose the station they go to, and add them to a day — or add them
+            to that day&apos;s dispatch list. Reorder the day on the right; an urgent job
+            goes first and the rest follow. A job card is not needed to plan a job.
+          </>
+        }
+        actions={
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/planning/print?date=${date}`} target="_blank" rel="noopener">
+              <Printer className="size-4" />
+              Print floor plan
+            </Link>
+          </Button>
+        }
+      />
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <section>

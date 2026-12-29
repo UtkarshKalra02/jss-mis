@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { GrnForm } from "@/components/materials/grn-form";
@@ -33,10 +32,7 @@ export default async function ReceivePage({
    */
   return (
     <div className="max-w-5xl">
-      <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
-        ← Materials
-      </Link>
-      <h1 className="page-title mt-2">Receive material</h1>
+      <h1 className="page-title">Receive material</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         One vendor document per receipt. Every line becomes a batch that issues draw from.
       </p>

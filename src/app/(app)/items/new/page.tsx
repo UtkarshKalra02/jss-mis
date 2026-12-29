@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { PoForm } from "@/components/purchase-orders/po-form";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { listClientOptions } from "@/modules/designs/queries";
 import {
@@ -62,23 +63,35 @@ export default async function NewItemPage({
 
   return (
     <div>
-      <Link
-        href={fromJobCard ? "/job-cards/new" : "/items"}
-        className="text-muted-foreground text-[13px] hover:underline"
+      <PageHeader
+        title="Add item"
+        description={
+          <>
+            For work that starts before the client&rsquo;s PO arrives. The items are saved
+            under an order marked PO awaited; job cards and dispatch work as usual.
+            Committed date is still required — the promise was made, PO or not.
+          </>
+        }
+        actions={
+          <Button asChild size="sm" variant="outline">
+            <Link href="/purchase-orders/new">Have the PO? Capture it instead</Link>
+          </Button>
+        }
       >
-        {fromJobCard ? "← New job card" : "← Item tracker"}
-      </Link>
-      <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="page-title">Add item</h1>
-        <Button asChild size="sm" variant="outline">
-          <Link href="/purchase-orders/new">Have the PO? Capture it instead</Link>
-        </Button>
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        For work that starts before the client&rsquo;s PO arrives. The items are saved under an
-        order marked PO awaited; job cards and dispatch work as usual. Committed date is still
-        required — the promise was made, PO or not.
-      </p>
+        {/*
+          Only when somebody arrived mid-way through raising a job card. The
+          breadcrumb reaches the Item tracker, which is where the other case
+          went anyway; this is the one route back the sidebar cannot know.
+        */}
+        {fromJobCard ? (
+          <Link
+            href="/job-cards/new"
+            className="text-muted-foreground text-[13px] hover:underline"
+          >
+            Back to the new job card
+          </Link>
+        ) : null}
+      </PageHeader>
 
       <div className="mt-8">
         {/*

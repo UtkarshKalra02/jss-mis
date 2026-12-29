@@ -64,10 +64,7 @@ export default async function NewJobCardPage({
 
   return (
     <div className={gang.length > 0 ? "max-w-5xl" : "max-w-4xl"}>
-      <Link href="/job-cards" className="text-muted-foreground text-[13px] hover:underline">
-        ← Job cards
-      </Link>
-      <h1 className="page-title mt-2">
+      <h1 className="page-title">
         {gang.length > 0 ? "New job cards, one plate" : "New job card"}
       </h1>
 

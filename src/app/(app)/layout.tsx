@@ -5,8 +5,13 @@ import { Suspense } from "react";
 import { requireActiveUser } from "@/auth/guard";
 import { allowedResources } from "@/auth/roles";
 import { ActionToast } from "@/components/shell/action-toast";
+import { Breadcrumbs } from "@/components/shell/breadcrumbs";
 import { Sidebar } from "@/components/shell/sidebar";
-import { SIDEBAR_COOKIE } from "@/components/shell/sidebar-cookie";
+import {
+  NAV_SHUT_COOKIE,
+  SIDEBAR_COOKIE,
+  parseShutGroups,
+} from "@/components/shell/sidebar-cookie";
 import { TopBar } from "@/components/shell/top-bar";
 
 /**
@@ -38,11 +43,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (user.mustChangePassword) redirect("/change-password");
 
   const allowed = allowedResources(user.role);
-  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === "collapsed";
+  const jar = await cookies();
+  const collapsed = jar.get(SIDEBAR_COOKIE)?.value === "collapsed";
+  // Which nav groups this person has folded shut. Read here, on the server,
+  // so a ten-group column renders already folded instead of painting itself
+  // open and then closing four groups under the cursor.
+  const shutGroups = parseShutGroups(jar.get(NAV_SHUT_COOKIE)?.value);
 
   return (
     <div className="flex min-h-full">
-      <Sidebar allowed={allowed} defaultCollapsed={collapsed} />
+      <Sidebar allowed={allowed} defaultCollapsed={collapsed} shutGroups={shutGroups} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
@@ -59,6 +69,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Suspense fallback={null}>
             <ActionToast />
           </Suspense>
+          {/* Where you are, on every screen, from the sidebar's own hierarchy.
+              Here rather than inside PageHeader so that a page nobody has
+              converted still gets a trail — see breadcrumbs.tsx. */}
+          <Breadcrumbs />
           {children}
         </main>
       </div>

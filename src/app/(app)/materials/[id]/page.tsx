@@ -60,10 +60,6 @@ export default async function MaterialPage({
 
   return (
     <div>
-      <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
-        ← Materials
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="page-title tabular-nums">{stock.sku}</h1>
         <span className="text-[15px]">{stock.name}</span>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { requireAccess } from "@/auth/guard";
+import { PageHeader } from "@/components/shell/page-header";
 import { StageUpdateScreen } from "@/components/stage-update/stage-update-screen";
 import { listAllStages, listItemsToUpdate, runCardCounts } from "@/modules/stage-update/queries";
 
@@ -29,17 +30,15 @@ export default async function StageUpdatePage() {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Stage update</h1>
-        <span className="text-muted-foreground text-[13px] tabular-nums">
-          {rows.length} open item{rows.length === 1 ? "" : "s"}
-        </span>
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Overdue first, then whatever is due soonest. Moving a job backwards is allowed — it
-        is recorded as a new event, never by undoing the old one. Jobs printed together on
-        one plate are grouped; open the run to move any of them.
-      </p>
+      <PageHeader
+        title="Stage update"
+        description="Overdue first, then whatever is due soonest. Moving a job backwards is allowed — it is recorded as a new event, never by undoing the old one. Jobs printed together on one plate are grouped; open the run to move any of them."
+        actions={
+          <span className="text-muted-foreground text-[13px] tabular-nums">
+            {rows.length} open item{rows.length === 1 ? "" : "s"}
+          </span>
+        }
+      />
 
       <div className="mt-6">
         <StageUpdateScreen rows={rows} stages={stages} runCardCounts={cardCounts} />

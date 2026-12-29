@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -57,10 +56,6 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
 
   return (
     <div className="max-w-3xl">
-      <Link href="/designs" className="text-muted-foreground text-[13px] hover:underline">
-        ← Designs
-      </Link>
-
       <div className="mt-2 flex items-baseline gap-3">
         <h1 className="page-title tabular-nums">{design.designCode}</h1>
         <span className="text-muted-foreground text-[13px]">{design.jobName}</span>

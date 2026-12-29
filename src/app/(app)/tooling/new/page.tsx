@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { ToolingForm } from "@/components/tooling/tooling-form";
@@ -17,11 +16,7 @@ export default async function NewToolingPage() {
 
   return (
     <div className="max-w-3xl">
-      <Link href="/tooling" className="text-muted-foreground text-[13px] hover:underline">
-        ← Job Kitting
-      </Link>
-
-      <h1 className="page-title mt-2">Add tooling</h1>
+      <h1 className="page-title">Add tooling</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         The tool number is allocated automatically from the type — DIE, PLT, FBL or EMB.
       </p>

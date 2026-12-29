@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
@@ -22,10 +21,7 @@ export default async function NewEnquiryPage() {
 
   return (
     <div>
-      <Link href="/enquiries" className="text-muted-foreground text-[13px] hover:underline">
-        ← Enquiries
-      </Link>
-      <h1 className="page-title mt-2">New enquiry</h1>
+      <h1 className="page-title">New enquiry</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         Record it while the call is still fresh. An enquiry that never becomes a job is
         still worth having — the win rate is meaningless without the ones that got away.

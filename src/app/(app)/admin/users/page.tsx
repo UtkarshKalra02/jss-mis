@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { ROLE_LABELS, type Role } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { listUsers } from "@/modules/users/queries";
@@ -15,15 +16,15 @@ export default async function UsersPage() {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Users</h1>
-        <Button asChild size="sm">
-          <Link href="/admin/users/new">Add user</Link>
-        </Button>
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Add people, change roles, and set passwords without going to the terminal.
-      </p>
+      <PageHeader
+        title="Users"
+        description="Add people, change roles, and set passwords without going to the terminal."
+        actions={
+          <Button asChild size="sm">
+            <Link href="/admin/users/new">Add user</Link>
+          </Button>
+        }
+      />
 
       <div className="mt-6 overflow-x-auto rounded-lg border">
         <table className="data-grid w-full">

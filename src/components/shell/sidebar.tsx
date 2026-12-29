@@ -28,9 +28,16 @@ import { SidebarNav } from "./sidebar-nav";
 export function Sidebar({
   allowed,
   defaultCollapsed,
+  shutGroups,
 }: {
   allowed: Resource[];
   defaultCollapsed: boolean;
+  /**
+   * Nav groups folded shut, read from the cookie by the layout for the same
+   * no-flicker reason this component reads its own — see the note above. A
+   * Set, not an array, because the renderer only ever asks `has`.
+   */
+  shutGroups: Set<string>;
 }) {
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
 
@@ -88,7 +95,7 @@ export function Sidebar({
       </div>
 
       <div className={cn("flex-1 overflow-x-hidden overflow-y-auto", collapsed ? "px-1.5" : "px-2")}>
-        <SidebarNav allowed={allowed} collapsed={collapsed} />
+        <SidebarNav allowed={allowed} collapsed={collapsed} shutGroups={shutGroups} />
       </div>
 
       {collapsed ? null : (

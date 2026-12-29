@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatINR } from "@/lib/format";
 import { listCostings } from "@/modules/costing/queries";
@@ -36,20 +37,17 @@ export default async function CostingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold">Costing</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            What a job costs to make, and what it should be quoted at. No GST — that goes on the
-            bill.
-          </p>
-        </div>
-        {mayWrite ? (
-          <Button asChild size="sm">
-            <Link href="/costing/new">Take a costing</Link>
-          </Button>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Costing"
+        description="What a job costs to make, and what it should be quoted at. No GST — that goes on the bill."
+        actions={
+          mayWrite ? (
+            <Button asChild size="sm">
+              <Link href="/costing/new">Take a costing</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       {rows.length === 0 ? (
         <p className="text-muted-foreground rounded-md border border-dashed px-4 py-10 text-center text-sm">

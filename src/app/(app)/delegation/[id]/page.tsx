@@ -54,11 +54,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="max-w-2xl">
-      <Link href="/delegation" className="text-muted-foreground text-[13px] hover:underline">
-        ← My tasks
-      </Link>
-
-      <h1 className="page-title mt-2">{task.task}</h1>
+      <h1 className="page-title">{task.task}</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         {task.level} · {task.assignedByName} → {task.assignedToName} · given {task.dateGiven}{" "}
         · due {task.expectedDate} · {task.status}

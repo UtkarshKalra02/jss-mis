@@ -4,6 +4,7 @@ import Link from "next/link";
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { DataTable } from "@/components/data-table/data-table";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { dispatchColumns } from "@/modules/dispatches/columns";
 import { listDispatches } from "@/modules/dispatches/queries";
@@ -18,17 +19,17 @@ export default async function DispatchPage() {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Dispatch</h1>
-        {canWrite ? (
-          <Button asChild size="sm">
-            <Link href="/dispatch/new">New challan</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Entry only for now. Challan printing and the OTD dashboard arrive in Phase 3.
-      </p>
+      <PageHeader
+        title="Dispatch"
+        description="Entry only for now. Challan printing and the OTD dashboard arrive in Phase 3."
+        actions={
+          canWrite ? (
+            <Button asChild size="sm">
+              <Link href="/dispatch/new">New challan</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6">
         <DataTable

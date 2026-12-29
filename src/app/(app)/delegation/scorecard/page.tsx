@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/shell/page-header";
 import type { Metadata } from "next";
 
 import { requireAccess } from "@/auth/guard";
@@ -44,12 +45,10 @@ export default async function ScorecardPage() {
 
   return (
     <div>
-      <h1 className="page-title">Delegation scorecard</h1>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        On-time completion of one-time delegated tasks. Cancelled tasks are excluded —
-        withdrawn work is not missed work. Score is on-time out of everything assigned, so
-        finishing nothing scores nothing.
-      </p>
+      <PageHeader
+        title="Delegation scorecard"
+        description="On-time completion of one-time delegated tasks. Cancelled tasks are excluded — withdrawn work is not missed work. Score is on-time out of everything assigned, so finishing nothing scores nothing."
+      />
 
       {rows.length === 0 ? (
         <p className="text-muted-foreground mt-8 rounded-lg border border-dashed p-8 text-center text-sm">

@@ -6,6 +6,7 @@ import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { EnquiryFilters } from "@/components/enquiries/enquiry-filters";
 import { DataTable } from "@/components/data-table/data-table";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { enquiryColumns } from "@/modules/enquiries/columns";
@@ -75,18 +76,17 @@ export default async function EnquiriesPage({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Enquiries</h1>
-        {canCreate ? (
-          <Button asChild size="sm">
-            <Link href="/enquiries/new">New enquiry</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Everything that was asked for, and what came of it. Showing open enquiries by
-        default — change the status filter to see the rest.
-      </p>
+      <PageHeader
+        title="Enquiries"
+        description="Everything that was asked for, and what came of it. Showing open enquiries by default — change the status filter to see the rest."
+        actions={
+          canCreate ? (
+            <Button asChild size="sm">
+              <Link href="/enquiries/new">New enquiry</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-2xl" />}>

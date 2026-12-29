@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -41,11 +40,7 @@ export default async function ManageUserPage({
 
   return (
     <div>
-      <Link href="/admin/users" className="text-muted-foreground text-[13px] hover:underline">
-        ← Users
-      </Link>
-
-      <h1 className="page-title mt-2">{user.name}</h1>
+      <h1 className="page-title">{user.name}</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         {user.username} · {ROLE_LABELS[user.role as Role]} ·{" "}
         {user.isActive ? "Active" : "Deactivated"} ·{" "}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { AddVendorForm } from "@/components/job-work-out/add-vendor-form";
 import { ReceiveForm, VoidReceipt } from "@/components/job-work-out/receive-form";
 import { FollowUpForm } from "@/components/job-work-out/follow-up-form";
@@ -103,13 +104,10 @@ export default async function JobWorkPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Sent outside</h1>
-        <p className="text-muted-foreground text-[13px]">
-          Material that has left the building for a process, and whether the same quantity came
-          back.
-        </p>
-      </header>
+      <PageHeader
+        title="Sent outside"
+        description="Material that has left the building for a process, and whether the same quantity came back."
+      />
 
       {/* ------------------------------------------------------------------ */}
       {/* Waiting on a phone call (P18)                                       */}

@@ -7,6 +7,7 @@ import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
 import { ImportedFilter } from "@/components/clients/imported-filter";
 import { DataTable } from "@/components/data-table/data-table";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { clientColumns } from "@/modules/clients/columns";
 import { listClients, unreviewedImportedClientCount } from "@/modules/clients/queries";
@@ -34,19 +35,21 @@ export default async function ClientsPage({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between">
-        <h1 className="page-title">Clients</h1>
-        {canCreate ? (
-          <Button asChild size="sm">
-            <Link href="/clients/new">Add client</Link>
-          </Button>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        {canCreate
-          ? "Sort by any column, or filter inline under Code, Name and City."
-          : "Read-only. Ask an administrator to add or change a client."}
-      </p>
+      <PageHeader
+        title="Clients"
+        description={
+          canCreate
+            ? "Sort by any column, or filter inline under Code, Name and City."
+            : "Read-only. Ask an administrator to add or change a client."
+        }
+        actions={
+          canCreate ? (
+            <Button asChild size="sm">
+              <Link href="/clients/new">Add client</Link>
+            </Button>
+          ) : null
+        }
+      />
 
       <div className="mt-6 flex flex-wrap items-center gap-4">
         <Suspense fallback={null}>

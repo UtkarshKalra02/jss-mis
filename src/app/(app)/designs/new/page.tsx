@@ -23,10 +23,7 @@ export default async function NewDesignPage() {
 
   return (
     <div className="max-w-3xl">
-      <Link href="/designs" className="text-muted-foreground text-[13px] hover:underline">
-        ← Designs
-      </Link>
-      <h1 className="page-title mt-2">New design</h1>
+      <h1 className="page-title">New design</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         The design code is allocated on save. It is not year-scoped — a die outlives any
         financial year.

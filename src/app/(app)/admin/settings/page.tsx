@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { AdcWindowForm } from "@/components/materials/adc-window-form";
@@ -36,11 +35,7 @@ export default async function AdminSettingsPage() {
 
   return (
     <div>
-      <Link href="/admin" className="text-muted-foreground text-[13px] hover:underline">
-        ← Admin
-      </Link>
-
-      <h1 className="page-title mt-2">Settings</h1>
+      <h1 className="page-title">Settings</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         Thresholds that would otherwise need a code change.
       </p>

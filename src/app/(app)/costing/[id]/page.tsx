@@ -9,6 +9,7 @@ import {
   RestoreCosting,
   VoidCosting,
 } from "@/components/costing/costing-actions";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime, formatINRPrecise, formatQty } from "@/lib/format";
 import { derive, getCosting, ratesOf } from "@/modules/costing/queries";
@@ -82,37 +83,34 @@ export default async function CostingSheetPage({
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <Link href="/costing" className="text-muted-foreground text-xs hover:underline">
-          ← Costing
-        </Link>
-        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-semibold">
-              {sheet.costingNo}
-              {voided ? (
-                <span className="text-muted-foreground ml-2 text-sm font-normal">voided</span>
-              ) : null}
-            </h1>
-            <p className="text-muted-foreground mt-0.5 text-sm">
+        <PageHeader
+          title={sheet.costingNo}
+          description={
+            <>
               {sheet.jobName}
               {clientLabel ? ` · ${clientLabel}` : ""}
               {sheet.product ? ` · ${sheet.product}` : ""}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {mayWrite && !voided && !approved ? (
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/costing/${sheet.id}/edit`}>Edit</Link>
-              </Button>
-            ) : null}
-            {approved && sheet.quotationNo ? (
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/costing/${sheet.id}/quotation`}>Print the quotation</Link>
-              </Button>
-            ) : null}
-          </div>
-        </div>
+            </>
+          }
+          actions={
+            <>
+              {mayWrite && !voided && !approved ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/costing/${sheet.id}/edit`}>Edit</Link>
+                </Button>
+              ) : null}
+              {approved && sheet.quotationNo ? (
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/costing/${sheet.id}/quotation`}>Print the quotation</Link>
+                </Button>
+              ) : null}
+            </>
+          }
+        >
+          {voided ? (
+            <span className="text-muted-foreground text-sm font-normal">voided</span>
+          ) : null}
+        </PageHeader>
       </div>
 
       {saved ? (

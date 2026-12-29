@@ -51,10 +51,6 @@ export default async function DispatchDetailPage({
 
   return (
     <div>
-      <Link href="/dispatch" className="text-muted-foreground text-[13px] hover:underline">
-        ← Dispatch
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="page-title tabular-nums">{head.challanNo}</h1>

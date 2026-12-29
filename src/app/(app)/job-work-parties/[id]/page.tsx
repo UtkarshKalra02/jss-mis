@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { PartyForm } from "@/components/job-work-in/party-form";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
@@ -32,19 +33,15 @@ export default async function JobWorkPartyPage({
 
   return (
     <div className="max-w-3xl space-y-8">
-      <div>
-        <Link
-          href="/job-work-parties"
-          className="text-muted-foreground text-[13px] hover:underline"
-        >
-          ← Job work parties
-        </Link>
-        <h1 className="mt-2 text-xl font-semibold tracking-tight">{party.name}</h1>
-        <p className="text-muted-foreground mt-1 text-[13px]">
-          {party.code} · {party.paymentTermsDays} day terms
-          {party.isActive ? "" : " · inactive"}
-        </p>
-      </div>
+      <PageHeader
+        title={party.name}
+        description={
+          <>
+            {party.code} · {party.paymentTermsDays} day terms
+            {party.isActive ? "" : " · inactive"}
+          </>
+        }
+      />
 
       {mayWrite ? (
         <section className="rounded-lg border p-4">

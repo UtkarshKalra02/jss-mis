@@ -137,10 +137,6 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div>
-      <Link href="/items" className="text-muted-foreground text-[13px] hover:underline">
-        ← Item tracker
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="page-title tabular-nums">{item.itemCode}</h1>
         <span className="text-[15px]">{item.itemName}</span>

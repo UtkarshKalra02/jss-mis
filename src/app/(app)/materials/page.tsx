@@ -9,6 +9,7 @@ import { CategoryTabs } from "@/components/materials/category-tabs";
 import { MaterialSearch } from "@/components/materials/material-search";
 import { StockList } from "@/components/materials/stock-list";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatQty } from "@/lib/format";
 import {
@@ -62,37 +63,41 @@ export default async function MaterialsPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="page-title">Materials</h1>
-        {canWrite ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {canAudit ? (
-              <Button asChild size="sm" variant="ghost">
-                <Link href="/materials/log">In/Out log</Link>
+      <PageHeader
+        title="Materials"
+        description={
+          <>
+            Stock is what has been received less what has been issued, batch by batch —
+            nothing here is typed in as a total.
+            {reorder > 0
+              ? ` ${reorder} material${reorder === 1 ? "" : "s"} below reorder level.`
+              : ""}
+          </>
+        }
+        actions={
+          canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {canAudit ? (
+                <Button asChild size="sm" variant="ghost">
+                  <Link href="/materials/log">In/Out log</Link>
+                </Button>
+              ) : null}
+              <Button asChild size="sm" variant="outline">
+                <Link href="/materials/adjust">Adjust</Link>
               </Button>
-            ) : null}
-            <Button asChild size="sm" variant="outline">
-              <Link href="/materials/adjust">Adjust</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/materials/issue">Issue</Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/materials/receive">Receive (GRN)</Link>
-            </Button>
-            <Button asChild size="sm">
-              <Link href="/materials/new">Add material</Link>
-            </Button>
-          </div>
-        ) : null}
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Stock is what has been received less what has been issued, batch by batch — nothing
-        here is typed in as a total.
-        {reorder > 0
-          ? ` ${reorder} material${reorder === 1 ? "" : "s"} below reorder level.`
-          : ""}
-      </p>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/materials/issue">Issue</Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/materials/receive">Receive (GRN)</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link href="/materials/new">Add material</Link>
+              </Button>
+            </div>
+          ) : null
+        }
+      />
 
       {removed ? (
         <p role="status" className="text-on-time mt-3 text-sm">

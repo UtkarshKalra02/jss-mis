@@ -7,6 +7,7 @@ import { JOB_CLOSE_ROLES, can } from "@/auth/roles";
 import { ItemsTable } from "@/components/items/items-table";
 import { ItemSearch } from "@/components/items/item-search";
 import { OpenOnlyToggle } from "@/components/items/open-only-toggle";
+import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RiskBanner } from "@/components/items/risk-filter";
@@ -58,23 +59,23 @@ export default async function ItemsPage({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h1 className="page-title">Item tracker</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* The same items read by name rather than one per row (N5). */}
-          <Button asChild size="sm" variant="outline">
-            <Link href="/items/by-name">By item</Link>
-          </Button>
-          {canAddItem ? (
-            <Button asChild size="sm">
-              <Link href="/items/new">Add item</Link>
+      <PageHeader
+        title="Item tracker"
+        description="Search by item code, item name, client, PO number or job card number."
+        actions={
+          <>
+            {/* The same items read by name rather than one per row (N5). */}
+            <Button asChild size="sm" variant="outline">
+              <Link href="/items/by-name">By item</Link>
             </Button>
-          ) : null}
-        </div>
-      </div>
-      <p className="text-muted-foreground mt-1 text-[13px]">
-        Search by item code, item name, client, PO number or job card number.
-      </p>
+            {canAddItem ? (
+              <Button asChild size="sm">
+                <Link href="/items/new">Add item</Link>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
         <Suspense fallback={<Skeleton className="h-9 w-full max-w-lg" />}>

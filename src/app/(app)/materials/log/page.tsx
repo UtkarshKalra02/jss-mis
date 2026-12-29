@@ -52,10 +52,7 @@ export default async function MovementLogPage({
 
   return (
     <div>
-      <Link href="/materials" className="text-muted-foreground text-[13px] hover:underline">
-        ← Materials
-      </Link>
-      <h1 className="page-title mt-2">In/Out log</h1>
+      <h1 className="page-title">In/Out log</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         Every receipt, issue and adjustment across the store, in the order they were entered.
         &ldquo;Entered&rdquo; is when the row was typed; &ldquo;Dated&rdquo; is the date it was

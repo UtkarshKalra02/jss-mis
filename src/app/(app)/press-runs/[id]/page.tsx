@@ -44,10 +44,6 @@ export default async function PressRunPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="max-w-4xl">
-      <Link href="/items" className="text-muted-foreground text-[13px] hover:underline">
-        ← Item tracker
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="page-title tabular-nums">{run.runNo}</h1>
 

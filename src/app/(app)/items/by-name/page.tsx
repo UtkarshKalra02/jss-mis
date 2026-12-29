@@ -39,10 +39,7 @@ export default async function ByNamePage() {
 
   return (
     <div>
-      <Link href="/items" className="text-muted-foreground text-[13px] hover:underline">
-        ← Item tracker
-      </Link>
-      <h1 className="page-title mt-2">By item</h1>
+      <h1 className="page-title">By item</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         Every item name a client has ordered, with what is still owed against it across all
         their purchase orders. Anything impossible is flagged and sorted to the top. This

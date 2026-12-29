@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { DispatchForm } from "@/components/dispatches/dispatch-form";
@@ -15,10 +14,7 @@ export default async function NewDispatchPage() {
 
   return (
     <div>
-      <Link href="/dispatch" className="text-muted-foreground text-[13px] hover:underline">
-        ← Dispatch
-      </Link>
-      <h1 className="page-title mt-2">New challan</h1>
+      <h1 className="page-title">New challan</h1>
       <p className="text-muted-foreground mt-1 text-[13px]">
         Every item the client is still owed is listed, including ones that have not reached
         Ready — those are flagged rather than hidden, so a back-entered delivery can be

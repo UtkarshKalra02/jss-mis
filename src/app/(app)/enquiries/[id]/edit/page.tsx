@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { EnquiryForm } from "@/components/enquiries/enquiry-form";
 import { listClientOptions } from "@/modules/designs/queries";
 import { getEnquiry, listOwnerOptions, listSourceOptions } from "@/modules/enquiries/queries";
@@ -30,13 +31,15 @@ export default async function EditEnquiryPage({
 
   return (
     <div>
-      <Link
-        href={`/enquiries/${enquiry.id}`}
-        className="text-muted-foreground text-[13px] hover:underline"
-      >
-        ← {enquiry.enquiryNo}
-      </Link>
-      <h1 className="page-title mt-2">Edit enquiry</h1>
+      <PageHeader title="Edit enquiry">
+        {/* The enquiry being edited. The breadcrumb reaches the list. */}
+        <Link
+          href={`/enquiries/${enquiry.id}`}
+          className="text-muted-foreground text-[13px] hover:underline"
+        >
+          {enquiry.enquiryNo}
+        </Link>
+      </PageHeader>
 
       <div className="mt-8">
         <EnquiryForm

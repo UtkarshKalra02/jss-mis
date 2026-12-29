@@ -55,13 +55,6 @@ export default async function PurchaseOrderPage({
 
   return (
     <div>
-      <Link
-        href="/purchase-orders"
-        className="text-muted-foreground text-[13px] hover:underline"
-      >
-        ← Purchase orders
-      </Link>
-
       <div className="mt-2 flex flex-wrap items-baseline gap-3">
         <h1 className="page-title tabular-nums">{po.internalNo}</h1>
         <span className="text-muted-foreground text-[13px]">

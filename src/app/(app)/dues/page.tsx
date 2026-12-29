@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { requireAccess } from "@/auth/guard";
 import { can } from "@/auth/roles";
+import { PageHeader } from "@/components/shell/page-header";
 import { PaymentFollowUpForm } from "@/components/job-work-in/payment-follow-up-form";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
@@ -57,13 +58,10 @@ export default async function DuesPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Payment follow-ups</h1>
-        <p className="text-muted-foreground text-[13px]">
-          Job-work parties with something outstanding. Dates and bill numbers only — the amounts are
-          in Busy.
-        </p>
-      </header>
+      <PageHeader
+        title="Payment follow-ups"
+        description="Job-work parties with something outstanding. Dates and bill numbers only — the amounts are in Busy."
+      />
 
       {parties.length === 0 ? (
         <p className="text-muted-foreground text-[13px]">
