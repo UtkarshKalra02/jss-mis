@@ -33,7 +33,6 @@ import {
   getPoItem,
   getPurchaseOrder,
   listPoItems,
-  manualCloseEligibility,
 } from "./queries";
 import { removalBlockers } from "./removal";
 import {
@@ -796,10 +795,10 @@ async function requireJobCloser(): Promise<Actor> {
  * than assuming Open — an item fully delivered before it was closed returns as
  * Closed.
  *
- * THE WAITING PERIOD IS CHECKED TWICE, on purpose. Here, so the person is told
- * which date to come back on; and by po_item_manual_close_guard_trg in 0048,
- * which is what actually stops a script. Both read
- * manual_close_min_days_after_po, so they cannot drift apart.
+ * THERE IS NO LONGER A WAITING PERIOD. The thirty-day fence of 0048 was removed
+ * on 30 Dec 2026 by 0063, on Utkarsh's instruction — a job may be closed at any
+ * time. What remains required is the REASON, which closeReasonSchema enforces
+ * here, and the record of who closed it and when.
  */
 export async function setPoItemManuallyClosedAction(
   _prev: FormState,
@@ -854,16 +853,6 @@ export async function setPoItemManuallyClosedAction(
     const parsed = closeReasonSchema.safeParse({ reason: formData.get("reason") });
     if (!parsed.success) {
       return fail(parsed.error.issues[0]?.message ?? "That reason was not accepted.");
-    }
-
-    const fence = await manualCloseEligibility(id);
-    if (!fence) return fail("That item no longer exists.");
-    if (!fence.eligible) {
-      return fail(
-        `${existing.itemCode} cannot be closed by hand yet. Its PO is dated ${fence.poDate}, ` +
-          `so the earliest is ${fence.earliest} — ${fence.minDays} days after. ` +
-          `If the order went away rather than fell short, cancel it instead.`,
-      );
     }
 
     await db.transaction(async (tx) => {

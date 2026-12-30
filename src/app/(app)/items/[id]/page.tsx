@@ -27,7 +27,6 @@ import { getGsmTolerancePct, listPaperOptions } from "@/modules/materials/querie
 import {
   getPoItem,
   listLinkablePurchaseOrders,
-  manualCloseEligibility,
   userName,
 } from "@/modules/purchase-orders/queries";
 import { designSelections, fabricationVocabulary } from "@/modules/fabrication/queries";
@@ -116,14 +115,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     : [];
 
   /*
-   * The close decision's own three facts: the reason and who typed it live on
-   * the po_item row rather than the status view, and the fence is the same
-   * read the order's copy of this control makes.
+   * The close decision's own facts: the reason and who typed it live on the
+   * po_item row rather than the status view. The waiting-period read that used
+   * to sit beside this went with 0063 — there is no longer a date to report.
    */
-  const [closeRow, fence] = await Promise.all([
-    canCloseJobs ? getPoItem(id) : Promise.resolve(null),
-    canCloseJobs ? manualCloseEligibility(id) : Promise.resolve(null),
-  ]);
+  const closeRow = canCloseJobs ? await getPoItem(id) : null;
   const closedByName = closeRow?.closedBy ? await userName(closeRow.closedBy) : null;
 
   /**
@@ -243,7 +239,6 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               closedManuallyAt={closeRow.closedManuallyAt}
               closeReason={closeRow.closeReason}
               closedByName={closedByName}
-              fence={fence}
             />
           ) : null}
 

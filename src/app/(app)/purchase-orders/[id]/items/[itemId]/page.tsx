@@ -15,7 +15,6 @@ import {
   getPoItem,
   getPurchaseOrder,
   listDesignOptions,
-  manualCloseEligibility,
   userName,
 } from "@/modules/purchase-orders/queries";
 
@@ -47,10 +46,9 @@ export default async function PoItemPage({
 
   if (!po || !item || item.purchaseOrderId !== id) notFound();
 
-  const [designs, dispatchedQty, fence, closedByName] = await Promise.all([
+  const [designs, dispatchedQty, closedByName] = await Promise.all([
     canWrite ? listDesignOptions() : Promise.resolve([]),
     dispatchedQtyFor(itemId),
-    canCloseJobs ? manualCloseEligibility(itemId) : Promise.resolve(null),
     item.closedBy ? userName(item.closedBy) : Promise.resolve(null),
   ]);
 
@@ -95,7 +93,6 @@ export default async function PoItemPage({
             closedManuallyAt={item.closedManuallyAt}
             closeReason={item.closeReason}
             closedByName={closedByName}
-            fence={fence}
           />
         ) : null}
       </div>

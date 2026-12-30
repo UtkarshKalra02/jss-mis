@@ -52,10 +52,13 @@ function Submit({ label }: { label: string }) {
  * decision, typed once, read back at review.
  *
  * The menu never offers what the server will refuse. A fully-delivered item
- * has nothing to write off; a cancelled one was never delivered at all; one
- * whose PO is younger than the waiting period is told the date instead. All
- * three come from the same row the table is already showing, and the action
- * and the 0048 trigger check every one of them again.
+ * has nothing to write off, and a cancelled one was never delivered at all.
+ * Both come from the same row the table is already showing, and the action
+ * checks them again.
+ *
+ * THE THIRD CASE IS GONE. Until 0063 (30 Dec 2026) a job whose PO was younger
+ * than thirty days was shown the date to come back on. Utkarsh removed the
+ * waiting period, so there is no "not yet" to render and no fence to read.
  */
 export function ItemCloseControl({
   itemId,
@@ -63,9 +66,6 @@ export function ItemCloseControl({
   pendingQty,
   status,
   closedByHand,
-  minDays,
-  earliest,
-  eligible,
 }: {
   itemId: string;
   itemCode: string;
@@ -73,9 +73,6 @@ export function ItemCloseControl({
   status: string;
   /** Closed by a person, as opposed to closed by full delivery. */
   closedByHand: boolean;
-  minDays: number;
-  earliest: string;
-  eligible: boolean;
 }) {
   const [state, formAction] = useActionState(setPoItemManuallyClosedAction, initialState);
   const [open, setOpen] = useState(false);
@@ -140,20 +137,6 @@ export function ItemCloseControl({
                 <Submit label="Reopen job" />
               </DialogFooter>
             </form>
-          ) : !eligible ? (
-            <>
-              <p className="border-at-risk/40 bg-at-risk-bg rounded-lg border p-3 text-[13px]">
-                Not yet. A job can only be closed by hand {minDays} days after its PO date,
-                so the earliest for this one is <strong>{earliest}</strong>. If the order
-                went away rather than fell short, cancel it instead — that is on the
-                item&rsquo;s own page.
-              </p>
-              <DialogFooter>
-                <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
-                  Close
-                </Button>
-              </DialogFooter>
-            </>
           ) : (
             <form action={formAction} className="space-y-3">
               <input type="hidden" name="id" value={itemId} />

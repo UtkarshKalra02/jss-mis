@@ -14,7 +14,6 @@ import {
   stageEvent,
 } from "@/db/schema";
 import { vPoItemStatus } from "@/db/views";
-import { manualCloseFence } from "@/modules/purchase-orders/queries";
 
 import { NO_STAGE, type ItemSortKey } from "./report-options";
 
@@ -59,14 +58,14 @@ export type ItemSearchRow = {
    *
    * `closedManuallyAt` is what separates a job somebody closed from one that
    * closed itself on full delivery — both read "Closed" in `status`, and only
-   * the first can be reopened. The fence fields come from `manualCloseFence`,
-   * the same SQL the item's page and the action's check read, so the menu
-   * cannot offer what the trigger in 0048 will refuse.
+   * the first can be reopened.
+   *
+   * The three fence fields that used to sit beside it — minDays, earliest and
+   * eligible — went with 0063 on 30 Dec 2026. There is no waiting period to
+   * report, so the menu has nothing to compute and the row carries nothing it
+   * does not use.
    */
   closedManuallyAt: Date | null;
-  manualCloseMinDays: number;
-  manualCloseEarliest: string;
-  manualCloseEligible: boolean;
 };
 
 /**
@@ -213,14 +212,6 @@ export async function searchItems(
               ]
             : byUrgency;
 
-  /*
-   * Asked of the view's own po_date rather than joined back to the order, and
-   * shared with the item page and the close action rather than re-derived
-   * (X9). It adds no join: both terms are expressions over a column the row
-   * already carries.
-   */
-  const fence = manualCloseFence(vPoItemStatus.poDate);
-
   return db
     .select({
       poItemId: vPoItemStatus.poItemId,
@@ -248,9 +239,6 @@ export async function searchItems(
       status: vPoItemStatus.status,
       priority: vPoItemStatus.priority,
       closedManuallyAt: vPoItemStatus.closedManuallyAt,
-      manualCloseMinDays: fence.minDays,
-      manualCloseEarliest: fence.earliest,
-      manualCloseEligible: fence.eligible,
     })
     .from(vPoItemStatus)
     .where(and(matches, openOnly, risk, clients, stages, poFrom, poTo))

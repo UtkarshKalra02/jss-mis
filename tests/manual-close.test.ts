@@ -1,12 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
+import { JOB_CLOSE_ROLES } from "@/auth/roles";
 import { SYSTEM_ACTOR, auditedInsert, auditedSoftDelete, auditedUpdate, type Actor, type Tx } from "@/db/audit";
 import { poItem, purchaseOrder } from "@/db/schema";
 import { vPoItemStatus } from "@/db/views";
 import { addDaysISO, todayIST } from "@/lib/dates";
 import { allocateNumber } from "@/lib/numbering";
-import { manualCloseFence } from "@/modules/purchase-orders/queries";
 import { closeReasonSchema } from "@/modules/purchase-orders/validation";
 
 import { expectFailure, inRollback, uniq } from "./helpers";
@@ -102,83 +102,70 @@ async function setMinDays(tx: Tx, days: number) {
 
 /* -------------------------------------------------------------------------- */
 
-describe("the waiting period after the PO date", () => {
-  it("allows a close once the job is old enough", async () => {
+describe("closing a job at any time (0063)", () => {
+  /*
+   * THE FENCE IS GONE. Until 30 Dec 2026 a job could not be closed by hand
+   * until manual_close_min_days_after_po days after its PO date — four tests
+   * here pinned that, and they were deleted with the rule rather than left
+   * asserting a refusal that can no longer happen.
+   *
+   * What replaces them is the opposite assertion: a job raised TODAY closes,
+   * which is the thing Utkarsh asked for in those words.
+   */
+  it("closes a job raised today, which the fence used to refuse outright", async () => {
     await inRollback(async (tx) => {
-      const { item } = await makeItem(tx, 40);
+      const { item } = await makeItem(tx, 0);
       const actor = await makeUser(tx, "ADMIN");
 
       await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
 
+      expect(await statusOf(tx, item.id)).toBe("Closed");
       const r = await tx.execute(
-        sql`select close_reason, closed_by from po_item where id = ${item.id}`,
+        sql`select close_reason from po_item where id = ${item.id}`,
       );
       expect((r.rows[0] as { close_reason: string }).close_reason).toBe(REASON);
     });
   });
 
-  it("refuses a close on a job raised today", async () => {
-    await inRollback(async (tx) => {
-      const { item } = await makeItem(tx, 0);
-      const actor = await makeUser(tx, "ADMIN");
-
-      const { threw, message } = await expectFailure(tx, (sp) =>
-        auditedUpdate(actor, poItem, item.id, closeValues(actor.id), sp),
-      );
-
-      expect(threw).toBe(true);
-      expect(message).toContain("cannot be closed by hand until");
-    });
-  });
-
-  it("refuses one day short of the window, and allows it exactly on the day", async () => {
-    await inRollback(async (tx) => {
-      const actor = await makeUser(tx, "ADMIN");
-
-      const early = await makeItem(tx, 29);
-      const refused = await expectFailure(tx, (sp) =>
-        auditedUpdate(actor, poItem, early.item.id, closeValues(actor.id), sp),
-      );
-      expect(refused.threw).toBe(true);
-
-      const onTheDay = await makeItem(tx, 30);
-      await auditedUpdate(actor, poItem, onTheDay.item.id, closeValues(actor.id), tx);
-      expect(await statusOf(tx, onTheDay.item.id)).toBe("Closed");
-    });
-  });
-
-  it("reads the window from app_setting, so shortening it takes effect at once", async () => {
-    await inRollback(async (tx) => {
-      const { item } = await makeItem(tx, 10);
-      const actor = await makeUser(tx, "ADMIN");
-
-      const refused = await expectFailure(tx, (sp) =>
-        auditedUpdate(actor, poItem, item.id, closeValues(actor.id), sp),
-      );
-      expect(refused.threw).toBe(true);
-
-      await setMinDays(tx, 5);
-      await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
-      expect(await statusOf(tx, item.id)).toBe("Closed");
-    });
-  });
-
-  it("never fences a reopen", async () => {
+  it("still closes an old job, so nothing was traded away for it", async () => {
     await inRollback(async (tx) => {
       const { item } = await makeItem(tx, 40);
       const actor = await makeUser(tx, "ADMIN");
 
       await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
-      // Shrinking the PO's age would refuse a fresh close; the reopen is unaffected.
-      await setMinDays(tx, 365);
-      await auditedUpdate(actor, poItem, item.id, REOPEN, tx);
-
-      await recompute(tx, item.id);
-      expect(await statusOf(tx, item.id)).toBe("Open");
+      expect(await statusOf(tx, item.id)).toBe("Closed");
     });
   });
 
-  it("refuses a job created already closed", async () => {
+  it("has no waiting-period setting left to read", async () => {
+    await inRollback(async (tx) => {
+      const r = await tx.execute(
+        sql`select count(*)::int as n from app_setting
+            where key = 'manual_close_min_days_after_po'`,
+      );
+      // 0063 deletes it. A setting nobody enforces is a rule Admin still
+      // offers, which is how a screen comes to promise something untrue.
+      expect((r.rows[0] as { n: number }).n).toBe(0);
+    });
+  });
+
+  it("has no guard trigger left to fence a close", async () => {
+    await inRollback(async (tx) => {
+      const r = await tx.execute(
+        sql`select count(*)::int as n from pg_trigger
+            where tgname = 'po_item_manual_close_guard_trg'`,
+      );
+      expect((r.rows[0] as { n: number }).n).toBe(0);
+    });
+  });
+
+  /*
+   * KEPT, and deliberately. "Cannot be born closed" is a different rule from
+   * the waiting period that happened to ship alongside it: it exists so a
+   * close is always an act somebody took, with an audit row behind it, rather
+   * than a state a row was created in. It survives 0063.
+   */
+  it("still refuses a job created already closed", async () => {
     await inRollback(async (tx) => {
       const { order } = await makeItem(tx, 40);
       const actor = await makeUser(tx, "ADMIN");
@@ -200,6 +187,84 @@ describe("the waiting period after the PO date", () => {
 
       expect(threw).toBe(true);
       expect(message).toContain("cannot be created already closed");
+    });
+  });
+
+  it("still reopens a closed job", async () => {
+    await inRollback(async (tx) => {
+      const { item } = await makeItem(tx, 40);
+      const actor = await makeUser(tx, "ADMIN");
+
+      await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
+      await auditedUpdate(actor, poItem, item.id, REOPEN, tx);
+
+      await recompute(tx, item.id);
+      expect(await statusOf(tx, item.id)).toBe("Open");
+    });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Who may close a job                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Utkarsh, 30 Dec 2026: "Anushka, Pradeep and Admin can close the job manually
+ * anytime with proper reasoning."
+ *
+ * Anushka is DATA_ENTRY_FULL and Pradeep is ACCOUNTS. Amit (OWNER) is not in
+ * that sentence but was granted this on 18 Nov; confirmed with Utkarsh on
+ * 30 Dec that the sentence names who may close rather than who may not, so he
+ * keeps it.
+ *
+ * PINNED AS A SET, both directions. roles.ts warns that a power expressed as a
+ * role list rather than a resource silently excludes future roles — this is
+ * what makes that silence audible: add a role to the system and the second
+ * test fails until somebody decides.
+ */
+describe("who may close a job by hand", () => {
+  it("admits exactly admin, the DEO, accounts and the owner", () => {
+    expect([...JOB_CLOSE_ROLES].sort()).toEqual([
+      "ACCOUNTS",
+      "ADMIN",
+      "DATA_ENTRY_FULL",
+      "OWNER",
+    ]);
+  });
+
+  it("excludes every other role, including the store's typist", () => {
+    for (const role of ["ORDER_DESK", "PLANNER", "FLOOR", "DATA_ENTRY"] as const) {
+      expect(JOB_CLOSE_ROLES.has(role)).toBe(false);
+    }
+  });
+
+  /*
+   * Pradeep has purchase_order: "create", not "write". The guard asks only for
+   * "read" and the audit layer refuses only an OWNER, so he passes both — but
+   * that is a chain of three facts in three files, and it is worth executing
+   * rather than reasoning about.
+   */
+  it("lets ACCOUNTS actually close a job, not merely appear in the list", async () => {
+    await inRollback(async (tx) => {
+      const { item } = await makeItem(tx, 0);
+      const actor = await makeUser(tx, "ACCOUNTS");
+
+      await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
+
+      expect(await statusOf(tx, item.id)).toBe("Closed");
+    });
+  });
+
+  it("lets ACCOUNTS reopen one too, so the decision is not one-way", async () => {
+    await inRollback(async (tx) => {
+      const { item } = await makeItem(tx, 0);
+      const actor = await makeUser(tx, "ACCOUNTS");
+
+      await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
+      await auditedUpdate(actor, poItem, item.id, REOPEN, tx);
+
+      await recompute(tx, item.id);
+      expect(await statusOf(tx, item.id)).toBe("Open");
     });
   });
 });
@@ -522,6 +587,41 @@ describe("OTD counts a job closed by hand", () => {
   });
 
   /** A fully delivered item is scored exactly as it always was. */
+  /**
+   * THE CASE 0063 MADE POSSIBLE, AND THE ONE UTKARSH WAS ASKED ABOUT.
+   *
+   * Until 30 Dec a job younger than thirty days could not be closed at all, so
+   * "close a job the day it goes wrong and see what OTD says" was not a state
+   * the system could reach. It is now, and this is the answer: the job is
+   * ADMITTED to OTD and scored LATE, dated the day it was closed.
+   *
+   * So removing the fence does not open the door 0048 was holding shut. 0051
+   * closed that door on 19 Nov. The claim in 0048's header — that a closed job
+   * leaves OTD and so closing a late one flatters the figure — is stale, and
+   * was repeated to Utkarsh on 30 Dec before being checked. This test is here
+   * so the correction is executable rather than a comment.
+   */
+  it("scores a job closed the day it was raised as late, not as absent", async () => {
+    await inRollback(async (tx) => {
+      // Raised today, committed yesterday, nothing dispatched, closed at once.
+      const { item } = await makeItem(tx, 0, 10_000);
+      await tx.execute(
+        sql`update po_item set committed_date = (today_ist() - 1) where id = ${item.id}`,
+      );
+      const actor = await makeUser(tx, "ACCOUNTS");
+
+      expect(await otdRow(tx, item.id)).toBeNull();
+
+      await auditedUpdate(actor, poItem, item.id, closeValues(actor.id), tx);
+
+      const row = await otdRow(tx, item.id);
+      expect(row).not.toBeNull();
+      expect(row!.on_time).toBe(false);
+      // Dated the close, so the lateness is measured from the decision.
+      expect(row!.fulfilment_date).toBe(todayIST());
+    });
+  });
+
   it("leaves a completed item's scoring untouched", async () => {
     await inRollback(async (tx) => {
       const { item } = await closableItem(tx, 1_000);
@@ -598,81 +698,18 @@ describe("OTD counts a job closed by hand", () => {
 });
 
 
-/* -------------------------------------------------------------------------- */
-/* The fence, asked from two screens — X9                                    */
-/* -------------------------------------------------------------------------- */
-
-/**
- * `manualCloseFence` is the fence as SQL, and section X said what matters
- * about it: the key must not drift from the lock. Since X9 three places ask
- * the question — the item's page, the tracker's row menu, and the action — and
- * two of them ask it over DIFFERENT relations: the order's `po_date` column and
- * `v_po_item_status`'s copy of it.
+/*
+ * THE FENCE-OVER-TWO-RELATIONS BLOCK USED TO BE HERE.
  *
- * So the invariant worth a test is not "is thirty days thirty days". It is
- * that the same item gets the same answer whichever relation the question was
- * asked over, including after somebody edits the setting — which is the case a
- * hand-written copy of the arithmetic on one screen would quietly fail.
+ * It tested that `manualCloseFence` gave the same answer over the order's own
+ * po_date and over v_po_item_status's copy of it, so the key could not drift
+ * from the lock. 0063 removed both the function and the lock on 30 Dec 2026,
+ * so there is nothing left for the two relations to disagree about.
+ *
+ * Deleted rather than skipped: a test asserting the behaviour of a rule that
+ * no longer exists is the same dead machinery as the setting and the trigger
+ * this migration removed.
  */
-describe("the manual-close fence, over both relations it is asked over", () => {
-  async function viaOrder(tx: Tx, itemId: string) {
-    const f = manualCloseFence(purchaseOrder.poDate);
-    const [row] = await tx
-      .select({ minDays: f.minDays, earliest: f.earliest, eligible: f.eligible })
-      .from(poItem)
-      .innerJoin(purchaseOrder, eq(purchaseOrder.id, poItem.purchaseOrderId))
-      .where(eq(poItem.id, itemId));
-    return row!;
-  }
-
-  async function viaTracker(tx: Tx, itemId: string) {
-    const f = manualCloseFence(vPoItemStatus.poDate);
-    const [row] = await tx
-      .select({ minDays: f.minDays, earliest: f.earliest, eligible: f.eligible })
-      .from(vPoItemStatus)
-      .where(eq(vPoItemStatus.poItemId, itemId));
-    return row!;
-  }
-
-  it("agrees on a job too young to close", async () => {
-    await inRollback(async (tx) => {
-      const { item } = await makeItem(tx, 3);
-
-      const order = await viaOrder(tx, item.id);
-      expect(order.eligible).toBe(false);
-      expect(await viaTracker(tx, item.id)).toEqual(order);
-    });
-  });
-
-  it("agrees on a job old enough to close", async () => {
-    await inRollback(async (tx) => {
-      const { item, poDate } = await makeItem(tx, 60);
-
-      const order = await viaOrder(tx, item.id);
-      expect(order.eligible).toBe(true);
-      // The date it names is the PO date plus the setting, not today.
-      expect(order.earliest).toBe(addDaysISO(poDate, order.minDays));
-      expect(await viaTracker(tx, item.id)).toEqual(order);
-    });
-  });
-
-  it("still agrees after the waiting period is changed in Admin", async () => {
-    await inRollback(async (tx) => {
-      const { item } = await makeItem(tx, 45);
-
-      // Eligible under the default thirty days.
-      expect((await viaOrder(tx, item.id)).eligible).toBe(true);
-
-      await setMinDays(tx, 90);
-
-      const order = await viaOrder(tx, item.id);
-      expect(order.minDays).toBe(90);
-      expect(order.eligible).toBe(false);
-      // Both read the setting, so neither can be left offering the button.
-      expect(await viaTracker(tx, item.id)).toEqual(order);
-    });
-  });
-});
 
 /**
  * What the tracker's row menu reads to decide what to offer (X9).

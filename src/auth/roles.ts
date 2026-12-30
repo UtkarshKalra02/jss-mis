@@ -723,6 +723,19 @@ export function can(role: Role, resource: Resource, access: Access = "read"): bo
 export const JOB_CLOSE_ROLES: ReadonlySet<Role> = new Set<Role>([
   "ADMIN",
   "DATA_ENTRY_FULL",
+  /*
+   * ACCOUNTS joined on 30 Dec 2026: Utkarsh, "Anushka, Pradeep and Admin can
+   * close the job manually anytime with proper reasoning."
+   *
+   * Pradeep already has purchase_order: "create", which clears the guard's
+   * read check and the audit layer (only an OWNER is refused there), so this
+   * set is the whole of the change — no widening of the matrix.
+   *
+   * Amit (OWNER) KEPT. He is not in Utkarsh's sentence, but he was granted
+   * this on 18 Nov and the sentence names who may close rather than who may
+   * not. Confirmed with Utkarsh on 30 Dec before leaving it in place.
+   */
+  "ACCOUNTS",
   "OWNER",
 ]);
 

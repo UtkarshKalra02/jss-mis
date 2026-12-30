@@ -153,9 +153,6 @@ export function itemColumns({
               pendingQty={row.original.pendingQty}
               status={row.original.status}
               closedByHand={row.original.closedManuallyAt !== null}
-              minDays={row.original.manualCloseMinDays}
-              earliest={row.original.manualCloseEarliest}
-              eligible={row.original.manualCloseEligible}
             />
           ),
         } satisfies LegacyColumnDef<ItemSearchRow>,

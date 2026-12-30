@@ -8293,3 +8293,92 @@ particular press is not something a test can answer. The first real scan is the 
 Entry is now easier. It is still **optional**. The data appears when stage entry becomes
 a gate — an item that cannot be dispatched without a printing event — and that is a
 decision somebody at JSS enforces, not a thing this repository can contain.
+
+
+## CC17 — a job can be closed at any time, and Pradeep can close it (30 Dec 2026)
+
+Utkarsh, 30 Dec 2026: *"to close a job manually, you don't have to wait 30 days,
+Anushka, Pradeep and Admin can close the job manually anytime with proper reasoning."*
+
+**THIS REVERSES HIS OWN INSTRUCTION OF 18 NOV 2026** — *"only closable after a month of
+PO Date"* — which is what X and migration 0048 were built from. Recorded plainly so the
+next reader does not take 0048's reasoning as still standing.
+
+### A CORRECTION I OWE HIM, AND THE SECOND TIME THIS MISTAKE HAS BEEN MADE
+
+Before building, Utkarsh was asked whether a short-closed job should count as late in
+OTD, on the strength of this, quoted from 0048's header:
+
+> v_otd admits only items with pending_qty <= 0, so a manually closed job carrying a
+> shortfall is absent from on-time delivery altogether — neither on time nor late…
+> Closing an old late job therefore still improves OTD without a delivery changing.
+
+**That is stale and it was quoted as current.** Migration **0051** (19 Nov 2026, *"fix
+the OTD thing too"*) fixed it six weeks ago. Read off the live production view on
+30 Dec:
+
+```sql
+WHERE (pending_qty <= 0 OR status = 'Closed')
+  AND (dispatched_qty > 0 OR closed_manually_at IS NOT NULL)
+...
+CASE WHEN short_closed THEN false ELSE settled_on <= committed_date END AS on_time
+```
+
+So a short-closed job **is** admitted whether or not anything was dispatched, **can
+never score on time**, and is dated the day it was closed. Closing a late job books a
+late delivery; it does not hide one.
+
+**0051's own header is a correction of the identical error**, made at X7 from the same
+source. That makes this the second time a stale comment in 0048 has been read as the
+current state of the view — which is the real lesson: 0048's header was never updated
+when 0051 superseded it, and it reads authoritative.
+
+**What this changes about the decision.** Utkarsh chose "leave OTD as it is". That is
+the correct outcome — `v_otd` is untouched — but for the opposite reason to the one he
+was given. The protection he was told he would be giving up has been in place since
+19 November. **Removing the fence is safer than he was told**, not riskier. A new test,
+`"scores a job closed the day it was raised as late, not as absent"`, makes the
+correction executable rather than a comment; that case was unreachable before 0063,
+because a job under thirty days old could not be closed at all.
+
+### What 0063 does
+
+- Drops `po_item_manual_close_guard_trg` and `po_item_manual_close_guard()`.
+- Deletes the `manual_close_min_days_after_po` setting row.
+- Keeps `po_item_manual_close_insert_guard_trg` — **a job still cannot be born
+  closed**. That is a different rule that happened to ship alongside the fence: it
+  exists so a close is always an act somebody took with an audit row behind it. Only
+  its message changes, since it quoted a number of days that no longer means anything.
+
+**Removed, not set to zero.** A fence always satisfied is a rule the code goes on
+explaining, three screens go on computing an "earliest closable date" for, and Admin
+goes on offering a setting for — all for nobody. That is the same dead machinery as a
+search box disabled for a phase that already shipped. The down file restores the
+function, the trigger and the setting exactly.
+
+### Who may close
+
+`JOB_CLOSE_ROLES` becomes **ADMIN, DATA_ENTRY_FULL (Anushka), ACCOUNTS (Pradeep),
+OWNER (Amit)**.
+
+Pradeep needed no matrix change: he already has `purchase_order: "create"`, which
+clears the guard's `read` check, and the audit layer refuses only an OWNER. That is a
+chain of three facts in three files, so there is a test that **executes** an ACCOUNTS
+close and reopen rather than reasoning about it.
+
+**Amit kept.** He is not in Utkarsh's sentence. He was granted this on 18 Nov, and the
+sentence names who may close rather than who may not — confirmed with Utkarsh on
+30 Dec before leaving it in place. Taking a power away silently would have been the
+worse reading.
+
+The set is pinned in both directions, because roles.ts warns that a power expressed as
+a role list rather than a resource excludes future roles silently. The exclusion test
+is what makes that silence audible.
+
+### What has NOT changed
+
+**A reason is still required** — `closeReasonSchema`, minimum ten characters, refusing
+whitespace and single tokens — and who closed it and when are still recorded against
+the actor. Utkarsh's words were "anytime **with proper reasoning**", and the second
+half was already built. Reopening is still available and still clears all three
+columns together.

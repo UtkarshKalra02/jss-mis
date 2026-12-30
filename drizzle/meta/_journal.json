@@ -442,6 +442,13 @@
       "when": 1797921751623,
       "tag": "0062_job_work_party_and_processes",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798652162020,
+      "tag": "0063_close_a_job_anytime",
+      "breakpoints": true
     }
   ]
 }

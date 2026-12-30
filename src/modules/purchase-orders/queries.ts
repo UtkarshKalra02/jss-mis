@@ -1,5 +1,4 @@
-import { and, asc, desc, eq, isNull, ne, sql, type SQL } from "drizzle-orm";
-import type { PgColumn } from "drizzle-orm/pg-core";
+import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import { SYSTEM_USER_ID, type Tx } from "@/db/audit";
@@ -494,78 +493,29 @@ export async function listConfirmationTakers(): Promise<ConfirmationTaker[]> {
 /* Manual job close — is this job old enough? (section X)                      */
 /* -------------------------------------------------------------------------- */
 
-export const MANUAL_CLOSE_MIN_DAYS_KEY = "manual_close_min_days_after_po";
-
-/** Mirrors the default in migration 0048 and in the trigger. */
-export const MANUAL_CLOSE_MIN_DAYS_DEFAULT = 30;
-
-/**
- * The fence as SQL, over whichever relation carries the PO date.
+/*
+ * THE 30-DAY FENCE USED TO LIVE HERE and was removed on 30 Dec 2026 (0063).
  *
- * ONE TEXT OF THE RULE, because there are now three places that ask it: the
- * item's own page, the Item Tracker's row menu (X9), and the action. All of
- * them read `manual_close_min_days_after_po` through this, so changing the
- * waiting period — or changing it from calendar days to anything else — cannot
- * leave one screen offering a button the trigger in 0048 will refuse.
+ * Utkarsh: "to close a job manually, you don't have to wait 30 days... anytime
+ * with proper reasoning." That reverses his own 18 Nov instruction, "only
+ * closable after a month of PO Date", so MANUAL_CLOSE_MIN_DAYS_KEY,
+ * MANUAL_CLOSE_MIN_DAYS_DEFAULT, manualCloseFence and manualCloseEligibility
+ * are all gone, along with the trigger that was the lock behind them.
  *
- * Deliberately NOT computed in TypeScript. `today_ist()` and the setting both
- * live in the database, and a JS copy of "PO date plus thirty days" is exactly
- * the second definition C10 and the note above exist to prevent.
+ * Not kept at zero days. A fence always satisfied is a rule the code goes on
+ * explaining and three screens go on computing, for nobody.
+ *
+ * WHAT THE FENCE WAS FOR, and why removing it is safe. 0048 put it there
+ * because "close" is otherwise a way to make a job that is going badly stop
+ * appearing on the overdue list on the day it starts going badly.
+ *
+ * THAT IS NO LONGER TRUE, and 0048's comment saying so is stale: 0051 fixed it
+ * on 19 Nov 2026. A short-closed job IS admitted to v_otd, dispatched or not,
+ * and `CASE WHEN short_closed THEN false` means it can never score on time.
+ * Closing a late job books a late delivery rather than hiding one.
+ *
+ * The reason is still required, and who closed it and when is still recorded.
  */
-export function manualCloseFence(poDate: PgColumn | SQL) {
-  const days = sql`app_setting_int(${MANUAL_CLOSE_MIN_DAYS_KEY}, ${MANUAL_CLOSE_MIN_DAYS_DEFAULT})`;
-  return {
-    minDays: sql<number>`${days}`,
-    earliest: sql<string>`(${poDate} + ${days})::text`,
-    eligible: sql<boolean>`today_ist() >= (${poDate} + ${days})`,
-  };
-}
-
-export type ManualCloseEligibility = {
-  poDate: string;
-  minDays: number;
-  /** The first date on which this job may be closed by hand, ISO. */
-  earliest: string;
-  eligible: boolean;
-};
-
-/**
- * Whether a job has existed long enough to be closed by hand, and from when.
- *
- * Utkarsh, 18 Nov 2026: "only closable after a month of PO Date". The waiting
- * period is `manual_close_min_days_after_po` (default 30) so it is correctable
- * in Admin without a deploy.
- *
- * THIS IS THE KEY, NOT THE LOCK. The real enforcement is the
- * po_item_manual_close_guard_trg trigger in 0048, which refuses the write
- * whatever asks for it — a script, psql, a future screen. This exists because
- * a plpgsql RAISE arrives as SQLSTATE P0001, which action-error.ts has no
- * sentence for, so the trigger alone would show the person a generic failure
- * instead of telling them which date to come back on. Both read the same
- * setting, so they cannot disagree.
- *
- * `earliest` is returned even when eligible, so the screen can say the date
- * rather than only whether the button works.
- */
-export async function manualCloseEligibility(
-  poItemId: string,
-): Promise<ManualCloseEligibility | null> {
-  const fence = manualCloseFence(purchaseOrder.poDate);
-
-  const [row] = await db
-    .select({
-      poDate: purchaseOrder.poDate,
-      minDays: fence.minDays,
-      earliest: fence.earliest,
-      eligible: fence.eligible,
-    })
-    .from(poItem)
-    .innerJoin(purchaseOrder, eq(purchaseOrder.id, poItem.purchaseOrderId))
-    .where(and(eq(poItem.id, poItemId), isNull(poItem.deletedAt)))
-    .limit(1);
-
-  return row ?? null;
-}
 
 /** One user's display name, for showing who took a decision. */
 export async function userName(userId: string): Promise<string | null> {

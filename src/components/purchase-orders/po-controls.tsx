@@ -673,16 +673,19 @@ export function ItemPoControls({
 /**
  * Closing a job by hand, and reopening one.
  *
- * Rendered only for ADMIN, DATA_ENTRY_FULL and OWNER — the page decides, from
- * the same role list the action enforces, so a button is never offered to
- * somebody the wrapper will refuse (the lesson of the J26 correction).
+ * Rendered only for the roles in JOB_CLOSE_ROLES — the page decides, from the
+ * same list the action enforces, so a button is never offered to somebody the
+ * wrapper will refuse (the lesson of the J26 correction). ACCOUNTS joined that
+ * list on 30 Dec 2026.
  *
  * THE CARD STATES THE WRITE-OFF IN PIECES. "Close this job" is abstract;
  * "accepts that 2,400 pcs will never be delivered" is the actual decision, and
- * it is the number a person should see before they type a reason. Where the
- * fence has not passed yet the form is not rendered at all and the date is
- * given instead — an input that will be refused on submit is worse than no
- * input.
+ * it is the number a person should see before they type a reason.
+ *
+ * NO WAITING PERIOD since 0063 (30 Dec 2026). This used to withhold the form
+ * and print the date to come back on; Utkarsh removed the thirty-day fence, so
+ * the only thing standing between a person and a closed job is the reason they
+ * have to type, which is still required and still recorded against their name.
  */
 export function PoItemCloseControl({
   itemId,
@@ -692,7 +695,6 @@ export function PoItemCloseControl({
   closedManuallyAt,
   closeReason,
   closedByName,
-  fence,
 }: {
   itemId: string;
   itemCode: string;
@@ -701,7 +703,6 @@ export function PoItemCloseControl({
   closedManuallyAt: Date | null;
   closeReason: string | null;
   closedByName: string | null;
-  fence: { poDate: string; earliest: string; minDays: number; eligible: boolean } | null;
 }) {
   const [state, formAction] = useActionState(setPoItemManuallyClosedAction, initialState);
   const reasonId = useId();
@@ -761,14 +762,7 @@ export function PoItemCloseControl({
         the same as cancelling, which says the order never happened.
       </p>
 
-      {fence && !fence.eligible ? (
-        <p className="border-at-risk/40 bg-at-risk-bg mt-3 rounded-lg border p-3 text-[13px]">
-          Not yet. A job can only be closed by hand {fence.minDays} days after its
-          PO date — this one is dated {fence.poDate}, so the earliest is{" "}
-          <strong>{fence.earliest}</strong>.
-        </p>
-      ) : (
-        <form action={formAction} className="mt-3 space-y-2">
+      <form action={formAction} className="mt-3 space-y-2">
           <input type="hidden" name="id" value={itemId} />
           <input type="hidden" name="close" value="true" />
 
@@ -785,9 +779,8 @@ export function PoItemCloseControl({
           <p className="text-muted-foreground text-xs">
             Read back at review. A reason is required and recorded against your name.
           </p>
-          <Submit label="Close job" variant="outline" />
-        </form>
-      )}
+        <Submit label="Close job" variant="outline" />
+      </form>
       <Feedback state={state} />
     </section>
   );
