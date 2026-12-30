@@ -168,3 +168,63 @@ export async function runCardCounts(runIds: readonly string[]): Promise<Map<stri
 
   return new Map(rows.filter((r) => r.pressRunId !== null).map((r) => [r.pressRunId!, r.cards]));
 }
+
+/**
+ * What a scanned job card points at.
+ *
+ * `poItemIds` are the order lines on the card. It is EMPTY for a card raised
+ * against a party's consignment (0062): those carry no PO item, cannot reach
+ * this screen by decision ("card only, no stages", 29 Dec), and so the caller
+ * has to tell the operator that rather than show them an empty grid. The two
+ * cases are distinguished by `isJobWorkOnly`, because "this card has no stages"
+ * and "everything on this card is finished" look identical otherwise and mean
+ * opposite things.
+ *
+ * Deleted cards are not found, so a scan of a withdrawn sheet says the card
+ * does not exist instead of quietly resolving to its lines.
+ */
+export type ScannedCard = {
+  id: string;
+  jcNo: string;
+  poItemIds: string[];
+  isJobWorkOnly: boolean;
+};
+
+export async function cardByNumber(jcNo: string): Promise<ScannedCard | null> {
+  const trimmed = jcNo.trim();
+  if (trimmed === "") return null;
+
+  /*
+   * Matched case-insensitively and without surrounding space. The number
+   * reaches this function three ways — scanned, typed on a phone keyboard that
+   * capitalises, or pasted — and "jc-2026-0042" is not a different card.
+   */
+  const [card] = await db
+    .select({ id: jobCard.id, jcNo: jobCard.jcNo })
+    .from(jobCard)
+    .where(and(sql`upper(${jobCard.jcNo}) = upper(${trimmed})`, isNull(jobCard.deletedAt)))
+    .limit(1);
+
+  if (!card) return null;
+
+  const lines = await db
+    .select({ poItemId: jobCardItem.poItemId })
+    .from(jobCardItem)
+    .where(and(eq(jobCardItem.jobCardId, card.id), isNull(jobCardItem.deletedAt)));
+
+  const poItemIds = lines
+    .map((l) => l.poItemId)
+    .filter((id): id is string => id !== null);
+
+  return {
+    id: card.id,
+    jcNo: card.jcNo,
+    poItemIds,
+    /*
+     * Lines exist but none of them is an order line — so every line on this
+     * card is a consignment. A card with NO lines at all is not job-work-only;
+     * it is an empty card, which is its own (pre-existing) oddity.
+     */
+    isJobWorkOnly: lines.length > 0 && poItemIds.length === 0,
+  };
+}

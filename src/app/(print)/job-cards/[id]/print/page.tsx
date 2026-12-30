@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
@@ -6,6 +7,7 @@ import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { PrintBar } from "@/components/job-cards/print-button";
 import { PO_AWAITED_TEXT } from "@/components/purchase-orders/po-awaited";
 import { formatCommittedDate, formatDate, formatQty } from "@/lib/format";
+import { qrSvg, stageUpdateUrlFor } from "@/lib/qr";
 import {
   designSelections,
   fabricationVocabulary,
@@ -99,6 +101,35 @@ export default async function JobCardPrintPage({
     ups: card.ups,
   });
 
+  /*
+   * THE QR THAT PUTS THIS SHEET ON THE PHONE IN THE OPERATOR'S HAND (CC16).
+   *
+   * Measured 29 Dec: 2.1 stage events per item, and two thirds of all events
+   * are PO_RECEIVED or DISPATCHED. The floor has made ONE entry since August —
+   * stage data is being typed in the office, which is why the middle of the
+   * process is invisible. The card is already in the operator's hand; this
+   * makes it the way in.
+   *
+   * Only on a card with an order behind it. A card raised against a party's
+   * consignment has no stages at all by decision (29 Dec), so a code leading
+   * to a screen that can only say "nothing to update here" is worse than no
+   * code — the operator scans, gets refused, and stops trusting the square.
+   *
+   * The origin comes from the request rather than an env var, so this is right
+   * on localhost, on jss-mis.vercel.app and on whatever domain comes next,
+   * with nothing to configure and nothing to forget.
+   */
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const scanUrl = host && card.poItemId ? stageUpdateUrlFor(`${proto}://${host}`, card.jcNo) : null;
+  /*
+   * 100px is about 26mm printed. The URL encodes to a 29-module symbol, so
+   * that is ~0.9mm a module: readable by a phone camera at arm's length in
+   * press-room light, which a tidier 15mm square is not.
+   */
+  const scanQr = scanUrl ? qrSvg(scanUrl, 100) : null;
+
   // The paper form runs its fabrication list in two columns. Split down the
   // middle so the sheet reads the way the one it replaces does.
   const half = Math.ceil(checklist.length / 2);
@@ -116,10 +147,24 @@ export default async function JobCardPrintPage({
         <header className="flex items-start justify-between gap-4 border-b-2 border-black pb-2">
           <PrintLetterhead />
 
-          <div className="text-right">
-            <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Job Card</p>
-            <p className="text-[13pt] font-bold tabular-nums">{card.jcNo}</p>
-            <p className="text-[9pt]">Date: {formatDate(card.plannedDate ?? card.createdAt)}</p>
+          <div className="flex items-start gap-3">
+            <div className="text-right">
+              <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Job Card</p>
+              <p className="text-[13pt] font-bold tabular-nums">{card.jcNo}</p>
+              <p className="text-[9pt]">Date: {formatDate(card.plannedDate ?? card.createdAt)}</p>
+            </div>
+
+            {scanQr ? (
+              <div className="print-avoid-break w-[100px] shrink-0 text-center">
+                {/*
+                  The markup is this server's own: qrSvg builds it from a URL it
+                  assembled itself out of the system-allotted card number. No
+                  part of it comes from anything a user typed.
+                */}
+                <div dangerouslySetInnerHTML={{ __html: scanQr }} />
+                <p className="mt-0.5 text-[6.5pt] leading-tight">Scan to update stage</p>
+              </div>
+            ) : null}
           </div>
         </header>
 

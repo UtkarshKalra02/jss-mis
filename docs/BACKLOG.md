@@ -1249,3 +1249,200 @@ nothing yet says they bite:
     so a nested quick-add. Possible, not obviously wanted.
   - `grn.vendor` is still free text (carried from the P17 note): typos become
     separate vendors and no per-vendor question about purchases can be answered.
+
+
+---
+
+# THE PRODUCTION AUDIT — 30 December 2026
+
+Utkarsh asked what else should be in the system, what is missing, and what is not
+working as it should. This is what production actually contains, read read-only off
+the production branch on 30 Dec 2026. Everything here is MEASURED unless it says
+otherwise. It partly supersedes "I need it more like an ERP system" above, which was
+written on 6 Oct against the code rather than against the data.
+
+## The finding that matters more than any missing module
+
+**On-time delivery is 46%.** 157 of 340 dispatched items made their committed date.
+Every po_item has a committed_date, so this is a real figure, not an artefact of
+missing data.
+
+| | items |
+|---|---|
+| on time | 157 |
+| 1–3 days late | 28 |
+| 4–7 days late | 42 |
+| 8–30 days late | 90 |
+| over a month late | 23 |
+
+And the live book is worse than the history: **of 98 open items, 89 are already past
+their committed date, 19 of them by over a month.**
+
+The system was built to measure OTD. It measures it correctly. The answer is bad, and
+no module added to this codebase changes that — which is why the first four items in
+the build order below are not features.
+
+## Nobody on the floor uses it
+
+Writes per user, from audit_log, all time:
+
+```
+   2249  system           ADMIN            (seed and migrations)
+   1699  preeti           PLANNER          last 25 Dec
+   1565  utkarsh          ADMIN            last 27 Dec
+   1493  anushka          DATA_ENTRY_FULL  last 30 Dec
+    198  deepak           ADMIN            last 14 Sep
+     86  pradeep          ACCOUNTS         last 15 Dec
+     21  punit            ORDER_DESK       last 8 Dec
+      4  amit             OWNER            last 20 Nov
+      1  ajay             FLOOR            last 17 AUGUST
+```
+
+**Three office users carry the entire system.** The floor has made one entry since
+August, so stage updates are being typed in the office, after the fact.
+
+The consequence is measurable: **2.1 stage events per item.** Of 925 events, 436 are
+PO_RECEIVED and 194 are DISPATCHED — **two thirds of all production tracking is just
+"it arrived" and "it left"**, against only 107 PRINTING events for 396 items. So the
+8-to-30-day lateness bucket, which is the biggest one, has nothing recorded in it that
+could explain itself.
+
+Note also: **Punit has 21 writes ever, last on 8 December** — three sittings were spent
+in late December widening his permissions and building him registers.
+
+## What is built and not used
+
+Fourteen tables are empty, and they are almost everything built in December:
+
+```
+job_work_in, job_work_in_process, job_work_in_return, job_work_out,
+job_work_receipt, job_work_party, job_work_followup, job_work_party_followup,
+design_approval_event, quotation, invoice, invoice_line, receipt, receipt_allocation
+```
+
+The last five are expected (R1 dropped Phase 5). The first nine are three weeks of
+work with nothing in them. **Features are going in faster than anyone adopts them.**
+That is a fact about how this project is being run, not about the code.
+
+## Things that are not working as they should
+
+- **The global search box is dead on every screen.** Its tooltip says "Global search
+  arrives with the Item Tracker in Phase 2". The Item Tracker SHIPPED — `/items` is in
+  the sidebar. The most prominent control in the shell is waiting for something that
+  already exists. Smallest available win.
+- **The reorder engine computes nothing for 83% of the store.** 385 of 464 materials
+  are `reorder_method = 'On demand'`, and 152 have no `lead_time_days`. P2 built
+  consumption-based reordering and it is idle.
+- **Petty cash shows ₹2,39,595 in the tin, last entry 14 December.** Either the tin is
+  not being recorded or the balance is wrong.
+- **`grn.vendor` is still free text** while `vendor` now exists with one row. Two
+  places to name the same supplier. (Carried from P17.)
+- **396 of 396 po_items have no `design_id`.** Not sparse — EMPTY. This is the one
+  that reorders the roadmap; see below.
+- **Only 125 of 396 items have a job card** (115 cards).
+- `design` has 3 rows, `tooling` 1 (last touched 7 Sep), `enquiry` 1 (24 Sep),
+  `delegation_task` 5 (29 Aug), `plan_entry` 45 and **dead since 24 November**,
+  `costing_sheet` 4, `press_run` 7, `machine` 2.
+
+What IS working, and heavily: materials (1797 issues, 1467 batches, 141 GRNs),
+dispatch (354 lines, written daily), purchase orders (433 items), job card
+fabrication (1666 rows).
+
+## What a packaging ERP has that this does not
+
+Billing, invoicing, receipts and AR are excluded throughout — Busy's, per the spec
+header and R1. Grounded against vendor descriptions of packaging ERP and converting
+MES (Amtech, ePS CommandCore, Advantive/Kiwiplan, Aptean Flex-Pack, Fabrico,
+Shoplogix, Vorne); **that material is vendor marketing and should be read as the
+industry describing itself, not as verified fact.**
+
+### Estimating — the core module this system does not have
+
+Every packaging ERP found is built around estimating, not order entry. For cartons
+that means board grade and GSM, **ups per sheet, blank size, trim and sheet
+optimisation**, make-ready allowance and waste norms, producing a cost before a price
+is quoted.
+
+- costing_sheet exists — **4 sheets**, last used 8 Dec.
+- Ups / imposition / sheet optimisation — **missing**.
+- Estimate → quote → order conversion — **missing**.
+- Quote revisions and win/loss reasons — table exists, **empty**.
+
+### Product specification and BOM
+
+- Carton spec (L×W×H, board, flute, colours, coating, dieline, blank size) — `design`
+  is half of this, **3 rows**.
+- **Bill of materials — absent.** Called the most important gap on 6 Oct.
+- Spec version control and customer sign-off — built (design_approval_event), **0 rows**.
+
+**WHY BOM IS NOT NEXT, against the 6 Oct entry.** A BOM hangs off a product master; the
+product master here is `design`; and **every one of 396 order lines has no design
+linked**. There is nothing to attach a bill of materials to. Fixing the linkage comes
+first, and that is an order-desk habit, not a schema.
+
+### Planning and scheduling
+
+- Job planning — **45 entries, dead since 24 November**.
+- Finite capacity scheduling per machine — **missing**.
+- **Make-ready minimisation** — sequencing by board, colour and die — **missing**.
+  Changeover, from the last good sheet of one job to the first good sheet of the next,
+  is described as the largest single loss in a short-run converting plant.
+- Machine and shift calendar — **missing**.
+
+### Shop floor / MES — the biggest true hole
+
+- Stage tracking — **2.1 events per item**, office-entered.
+- Machine run records — `press_run`, **7 rows**.
+- Make-ready time vs run time — **missing**.
+- Downtime with reasons — **missing**.
+- **Setup waste vs running waste counted apart** — missing; `wastage_qty` is one number.
+- OEE / utilisation — **missing**. Spec §1 excluded this for a stated reason (no
+  process timestamps), which remains true.
+
+### Quality — absent entirely
+
+Rejection reasons and quantities, in-process checks, rework orders, hold/quarantine,
+customer complaints and CAPA. **A short delivery from a rejected lot is currently
+indistinguishable from one caused by under-printing.** With 90 items 8–30 days late,
+this is the likeliest place the explanation lives.
+
+### Procurement
+
+- Goods receipt — **141 GRNs, works**.
+- Supplier master with rates and lead times — `vendor` has **1 row**.
+- Requisition → supplier PO → receipt against that PO — **missing**. Still the biggest
+  structural ERP hole after the floor.
+
+### Actual cost against estimate — what a packaging ERP is for
+
+Material consumed vs estimate, machine hours vs estimate, waste vs norm, margin per job
+and per client. **Absent.** The quantity half is within reach: material_issue is the
+busiest table in the system.
+
+### Also missing
+
+Maintenance and breakdown history. Transporter master and LR number (the challan carries
+transporter, vehicle and e-way bill as free text). **Credit limit enforcement** —
+captured on 16 of 18 clients, checked nowhere. Batch traceability for food or pharma
+customers, if any.
+
+## The build order this audit argues for
+
+1. ~~**QR on the job card → stage update.**~~ **BUILT 30 Dec (CC16).** Fixes the data,
+   not a module.
+2. **Rejection and rework.** The missing explanation for lateness.
+3. **Make-ready and run time on press_run.** Turns 7 rows into the costing input.
+4. **Supplier PO.** Completes procure-to-pay as far as R1 allows.
+5. **Estimating properly** — ups, sheet optimisation, waste norms.
+6. **BOM** — only once designs are actually linked to order lines.
+
+And the two that are process rather than code, and matter more than any of the six:
+**somebody owns the OTD figure and reviews it weekly**, and **stage entry becomes a
+gate rather than a request** (an item that cannot be dispatched without a printing
+event produces the data by itself).
+
+## Not done, and why
+
+The adoption problem is not solvable by me. I can make entry easier — CC16 does — but
+"the floor updates the card" is a decision somebody at JSS enforces. Everything in the
+list above is worth less than that happening.

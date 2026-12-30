@@ -8206,3 +8206,90 @@ navigation.
 the grouping decisions are covered by tests and the production build compiles
 every route, but whether a ten-group folding sidebar is pleasant to use is not
 something a test can say.
+
+
+## CC16 — the job card is the way onto the phone (30 Dec 2026)
+
+Utkarsh, 30 Dec: *"yes, write it in backlog and build the QR job card"*, after an audit
+of the production database that he asked for.
+
+**THE MEASUREMENT THIS COMES FROM.** 2.1 stage events per item. Of 925 events, 436 are
+PO_RECEIVED and 194 DISPATCHED — two thirds of all production tracking is the two ends.
+Ajay (FLOOR) has made **one write since August**; stage updates are being typed in the
+office after the fact by Preeti and Anushka. So the middle of the process is invisible,
+and the biggest lateness bucket (90 items 8–30 days late) has nothing in it that could
+explain itself.
+
+**THE CHOICE.** Not a floor app, not a device per machine, not training. The card is
+already printed and already in the operator's hand with its number in 13pt. A QR on it
+opens `/stage-update?card=JC-2026-0042` — the screen that already exists, narrowed to
+that card's lines. One shared phone at the press is the whole deployment.
+
+**WHAT IT REUSES RATHER THAN REBUILDS.** The stage update screen, its stage picker, its
+precedence rules, its gang collapsing and its append-only event writing are all
+untouched. The feature is a filter and four sentences.
+
+### Decisions inside it
+
+- **The URL carries the CARD NUMBER, not the row id.** The number is already on the
+  sheet in large type, so when a camera will not focus it can be typed into the same
+  screen by hand. A QR whose fallback is "find an admin" is not a fallback. It also
+  keeps internal ids off the shop floor.
+- **Matched case-insensitively and trimmed.** The number arrives scanned, pasted, or
+  typed on a phone keyboard that capitalises. `jc-2026-0001` is not a different card.
+- **No QR on a consignment-only card.** A card raised over a party's material has no
+  stages at all by the 29 Dec decision. A code leading to a screen that can only say
+  "nothing to update here" is worse than no code: the operator scans, is refused, and
+  stops trusting the square.
+- **FOUR ANSWERS THAT MUST NOT COLLAPSE**, which is the whole of `scan.ts`:
+  `not-found`, `no-stages`, `done`, `ok`. All but the last show no rows, and they mean
+  entirely different things. Told the wrong one, an operator either hunts for a screen
+  that does not exist or believes a delivered job is still owed. `not-found` keeps the
+  full grid on purpose — somebody holding a card this system does not know still has a
+  job to update, and a dead end is the one outcome that guarantees he goes back to paper.
+- **Gang counts are computed from what is on screen.** Counting a plate's members across
+  the whole order book would print "3 jobs on this plate" beside a row that is the only
+  one the operator can see.
+- **The origin comes from the request headers, not an env var.** Correct on localhost,
+  on jss-mis.vercel.app and on whatever domain follows, with nothing to configure and
+  nothing to forget. There is no APP_URL in this project and this does not add one.
+
+### The dependency
+
+`qrcode-svg`, **zero runtime dependencies**. The obvious alternative, `qrcode`, pulls in
+`yargs` — a CLI argument parser — and `pngjs`, for a server-rendered SVG that needs
+neither.
+
+**Not an image service.** `api.qrserver.com/?data=…` is one line and no dependency. It
+would also send every job card number this factory prints to a third party, and would
+print a broken box whenever the press room's internet is down — which is exactly when
+somebody is holding the card.
+
+`join: true` merges the modules into one `<path>`. Measured on a real card URL: joined,
+one rect and one path, 23 KB; unjoined, **548 rects and 87 KB**, all of which the print
+driver then rasterises. Error correction M (~15% recovery) rather than L, because a job
+card lives in a press room and picks up ink, oil and folds. 100px ≈ 26mm printed, about
+0.9mm a module — readable at arm's length in press-room light, which a tidier 15mm
+square is not.
+
+### Verified
+
+20 tests. The four-way classification is exhaustively covered because it is pure.
+`cardByNumber` is executed against the real database rather than typechecked —
+`cardsForPicker` shipped on 22 Dec having never been run, with an enum value that does
+not exist, and took Job Work In down for five of eight roles. The test looks a card up
+rather than hard-coding JC-2026-0001, so reseeding dev does not fail it for a reason
+that is not a bug.
+
+Production build compiles; **the print route's client bundle is unchanged at 514 B**,
+because the SVG is generated on the server and nothing went to the browser.
+
+**NOT VERIFIED: nobody has scanned one.** The symbol was rendered and inspected and is
+well formed, but whether a particular phone reads a particular printed card at a
+particular press is not something a test can answer. The first real scan is the test.
+
+### What this does not fix
+
+Entry is now easier. It is still **optional**. The data appears when stage entry becomes
+a gate — an item that cannot be dispatched without a printing event — and that is a
+decision somebody at JSS enforces, not a thing this repository can contain.
