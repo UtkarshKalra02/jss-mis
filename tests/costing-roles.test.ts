@@ -219,6 +219,93 @@ describe("costing_sheet constraints", () => {
     });
   });
 
+  it("refuses a negative HSL coating or primer, and accepts zero", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ACCOUNTS");
+
+      /*
+       * 0067 DROPPED AND REBUILT costing_sheet_charges_not_negative to name
+       * these two columns. A rebuilt constraint is the kind of thing that can
+       * silently come back missing a term — the columns would then be
+       * unbounded and nothing would say so — which is why this asserts on the
+       * constraint BY NAME rather than merely that something threw.
+       */
+      for (const bad of [{ hslCoating: "-1.00" }, { primer: "-0.01" }]) {
+        const refused = await expectFailure(tx, (sp) =>
+          auditedInsert(actor, costingSheet, draft(bad), sp),
+        );
+        expect(refused.threw, JSON.stringify(bad)).toBe(true);
+        expect(refused.message).toContain("costing_sheet_charges_not_negative");
+      }
+
+      // The rebuilt constraint must still pass everything it passed before,
+      // so an existing term is checked too — a dropped one would be invisible.
+      const oldTerm = await expectFailure(tx, (sp) =>
+        auditedInsert(actor, costingSheet, draft({ pvc: "-5.00" }), sp),
+      );
+      expect(oldTerm.threw).toBe(true);
+      expect(oldTerm.message).toContain("costing_sheet_charges_not_negative");
+
+      // Zero is an answer, not a blank: the job was coated at no charge.
+      const nil = await auditedInsert(
+        actor,
+        costingSheet,
+        draft({ hslCoating: "0.00", primer: "0.00" }),
+        tx,
+      );
+      expect(nil.hslCoating).toBe("0.00");
+      expect(nil.primer).toBe("0.00");
+
+      // And a real amount goes through.
+      const real = await auditedInsert(
+        actor,
+        costingSheet,
+        draft({ hslCoating: "1850.00", primer: "640.00" }),
+        tx,
+      );
+      expect(real.hslCoating).toBe("1850.00");
+      expect(real.primer).toBe("640.00");
+    });
+  });
+
+  it("carries a typed HSL coating and primer all the way into the total", async () => {
+    await inRollback(async (tx) => {
+      const actor = await makeUser(tx, "ACCOUNTS");
+
+      /*
+       * THE WIRING, not the arithmetic. Four separate pieces have to agree for
+       * a typed amount to reach a quoted price: the column, the query that
+       * reads it back, toInput that turns the row into engine input, and the
+       * engine line itself. Each is tested on its own elsewhere; each passing
+       * alone is exactly the state in which a field saves, reads back, and
+       * silently contributes nothing. This is the one test that would fail if
+       * any single link were missing.
+       */
+      const bare = await auditedInsert(actor, costingSheet, draft({ labour: "0.00", freight: "0.00" }), tx);
+      const coated = await auditedInsert(
+        actor,
+        costingSheet,
+        draft({ labour: "0.00", freight: "0.00", hslCoating: "1850.00", primer: "640.00" }),
+        tx,
+      );
+
+      expect(toInput(coated).hslCoating).toBe(1850);
+      expect(toInput(coated).primer).toBe(640);
+      expect(toInput(bare).hslCoating).toBeUndefined();
+      expect(toInput(bare).primer).toBeUndefined();
+
+      const a = derive(bare).result;
+      const b = derive(coated).result;
+
+      expect(b.lines.some((l) => l.component === "HSL coating")).toBe(true);
+      expect(b.lines.some((l) => l.component === "Primer")).toBe(true);
+      expect(a.lines.some((l) => l.component === "HSL coating")).toBe(false);
+
+      // 1,850 + 640. If any link in the chain dropped the value, this is zero.
+      expect(b.total - a.total).toBeCloseTo(2490, 2);
+    });
+  });
+
   it("refuses an approval with nobody's name, no date, no rate or no margin", async () => {
     await inRollback(async (tx) => {
       const actor = await makeUser(tx, "ADMIN");

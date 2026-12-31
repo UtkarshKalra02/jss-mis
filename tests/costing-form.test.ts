@@ -61,6 +61,8 @@ describe("a blank box is a question, not a zero", () => {
     expect(v.labour).toBeUndefined();
     expect(v.freight).toBeUndefined();
     expect(v.pvc).toBeUndefined();
+    expect(v.hslCoating).toBeUndefined();
+    expect(v.primer).toBeUndefined();
     expect(v.ups).toBeUndefined();
     expect(v.quotedQty).toBeUndefined();
     expect(v.marginPct).toBeUndefined();
@@ -70,7 +72,15 @@ describe("a blank box is a question, not a zero", () => {
     // Not the same case: an empty string reaches the server, and Number("") is
     // 0. This is the path that actually happens on a submitted form.
     const parsed = parseCostingSheet(
-      form({ paperRate: "", dieCharge: "", labour: "", ups: "", marginPct: "" }),
+      form({
+        paperRate: "",
+        dieCharge: "",
+        labour: "",
+        ups: "",
+        marginPct: "",
+        hslCoating: "",
+        primer: "",
+      }),
     );
     expect(parsed.success).toBe(true);
     if (!parsed.success) return;
@@ -80,6 +90,14 @@ describe("a blank box is a question, not a zero", () => {
     expect(parsed.data.labour).toBeUndefined();
     expect(parsed.data.ups).toBeUndefined();
     expect(parsed.data.marginPct).toBeUndefined();
+    /*
+     * 31 Dec 2026. These two matter more than most here: they are always
+     * rendered, with no tick box in front of them, so EVERY costing submits
+     * them empty. If "" became 0, every quotation would carry "HSL coating —
+     * Confirmed as nil" for a coating nobody was ever asked about.
+     */
+    expect(parsed.data.hslCoating).toBeUndefined();
+    expect(parsed.data.primer).toBeUndefined();
   });
 
   it("keeps a typed zero as a confirmed zero — an existing die costs nothing", () => {

@@ -39,7 +39,7 @@ export type RawRow = {
   committedDate: string;
   dispatchDate: string;
   dispatchedQty: string;
-  challanNo: string;
+  dispatchNo: string;
 };
 
 export type ClientLookup = { id: string; code: string; name: string };
@@ -97,7 +97,7 @@ export type ValidatedRow = {
     committedDate: string | null;
     dispatchDate: string | null;
     dispatchedQty: number;
-    challanNo: string | null;
+    dispatchNo: string | null;
     /** Rows sharing this become ONE purchase_order. */
     poKey: string;
     /** Rows sharing this become ONE dispatch. Null when nothing went out. */
@@ -422,7 +422,7 @@ export function validateRows(
       );
     }
 
-    const challan = raw.challanNo.trim();
+    const challan = raw.dispatchNo.trim();
 
     return {
       rowNumber: raw.rowNumber,
@@ -442,7 +442,7 @@ export function validateRows(
         committedDate,
         dispatchDate,
         dispatchedQty,
-        challanNo: challan.length > 0 ? challan : null,
+        dispatchNo: challan.length > 0 ? challan : null,
         // Two rows with the same client and PO number are two ITEMS on one
         // order, not two orders that happen to share a number.
         poKey: `${clientToken}|${normalise(raw.poNo)}`,

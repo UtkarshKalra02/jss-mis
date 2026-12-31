@@ -154,7 +154,24 @@ export function paperCount({
     return { ...EMPTY, sheetsPerBundle };
   }
 
-  const parentSheets = qty * sheetsPerBundle;
+  /*
+   * FLOORED, since 0068 let the quantity carry a fraction.
+   *
+   * A sheet is a physical thing somebody counts out of a godown; there is no
+   * half of one to issue. Every fixed bundle divides cleanly by a quarter
+   * (100, 500 and 144 all do), so the only way to arrive at a fraction is a
+   * MANUAL bundle of an odd size — 2.5 bundles of 7 is 17.5 — and printing
+   * "17.5 sheets" on a card at the press is not a number anybody can act on.
+   *
+   * Down, not nearest: the figure is what the godown can actually hand over,
+   * and rounding up invents a sheet that is not there.
+   *
+   * This changes NOTHING for any card that existed before 0068. An integer
+   * quantity times an integer bundle size is always whole, so the floor is a
+   * no-op on every one of them — which is what makes it safe to add here
+   * rather than only on the new path.
+   */
+  const parentSheets = Math.floor(qty * sheetsPerBundle);
 
   // Zero or negative parts is not "cut into nothing", it is a typo. Fall back
   // to uncut rather than reporting a press run of zero sheets.
@@ -227,3 +244,50 @@ export function partsLine(parts: number | null | undefined): string {
   return parts !== null && parts !== undefined && parts > 1 ? String(parts) : "1 (uncut)";
 }
 
+
+/* -------------------------------------------------------------------------- */
+/* The numeric boundary (31 Dec 2026)                                          */
+/*                                                                             */
+/* paper_qty became numeric(12,2) so that half a ream is sayable. The driver    */
+/* hands a numeric back as a STRING ("2.50"), and every reader downstream —     */
+/* paperCount, bundleWords, the printed card — takes a number. These two        */
+/* functions are the only place the conversion happens, so there is one answer  */
+/* to "what shape is a paper quantity" at each side of the database rather than */
+/* a Number() scattered through sixteen files.                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A stored paper quantity as a number. "2.50" → 2.5, and null stays null.
+ *
+ * A value Postgres cannot have written — anything non-numeric — comes back as
+ * null rather than NaN. NaN would propagate silently through every multiplier
+ * in paperCount and print as "NaN sheets" on a card at the press.
+ */
+export function paperQtyIn(stored: string | null | undefined): number | null {
+  if (stored === null || stored === undefined) return null;
+
+  /*
+   * THE EMPTY STRING IS NOT A ZERO. Number("") is 0, not NaN, so a blank
+   * reaching here would become "0 bundles" — a quantity, confidently stated,
+   * that nobody typed. It is the same trap the costing form guards against
+   * ("a blank box is a question, not a zero"), and a whitespace-only value is
+   * the same thing with a space in it.
+   */
+  if (stored.trim() === "") return null;
+
+  const n = Number(stored);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * A typed paper quantity on its way to the database.
+ *
+ * Fixed to two places because that is the column's scale: handing Postgres
+ * "2.5" is fine, but going through toFixed means what is written and what is
+ * read back are the same string, which is what makes a round-trip test mean
+ * anything.
+ */
+export function paperQtyOut(qty: number | null | undefined): string | null {
+  if (qty === null || qty === undefined || !Number.isFinite(qty)) return null;
+  return qty.toFixed(2);
+}

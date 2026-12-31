@@ -290,7 +290,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 <tbody>
                   {dispatches.map((d) => (
                     <tr key={d.id}>
-                      <td className="px-2 tabular-nums">{d.challanNo}</td>
+                      <td className="px-2 tabular-nums">{d.dispatchNo}</td>
                       <td className="px-2">{formatDate(d.dispatchDate)}</td>
                       <td className="px-2 text-right tabular-nums">{formatQty(d.qty)}</td>
                       <td

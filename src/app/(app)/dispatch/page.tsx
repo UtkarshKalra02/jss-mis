@@ -21,11 +21,11 @@ export default async function DispatchPage() {
     <div>
       <PageHeader
         title="Dispatch"
-        description="Entry only for now. Challan printing and the OTD dashboard arrive in Phase 3."
+        description="Busy issues the delivery challan that goes with the goods. This is the MIS's own record that a delivery happened, and what it consumed from the order."
         actions={
           canWrite ? (
             <Button asChild size="sm">
-              <Link href="/dispatch/new">New challan</Link>
+              <Link href="/dispatch/new">New dispatch note</Link>
             </Button>
           ) : null
         }
@@ -36,7 +36,7 @@ export default async function DispatchPage() {
           columns={dispatchColumns}
           data={dispatches}
           emptyMessage={
-            canWrite ? "No dispatches yet. Enter the first challan." : "No dispatches yet."
+            canWrite ? "No dispatches yet. Enter the first dispatch note." : "No dispatches yet."
           }
         />
       </div>

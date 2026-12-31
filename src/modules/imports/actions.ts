@@ -260,7 +260,7 @@ export async function undoImportAction(
       ok: true,
       error: null,
       message:
-        `Undone. ${removed.items} item${removed.items === 1 ? "" : "s"}, ${removed.orders} purchase order${removed.orders === 1 ? "" : "s"} and ${removed.challans} challan${removed.challans === 1 ? "" : "s"} removed` +
+        `Undone. ${removed.items} item${removed.items === 1 ? "" : "s"}, ${removed.orders} purchase order${removed.orders === 1 ? "" : "s"} and ${removed.challans} dispatch note${removed.challans === 1 ? "" : "s"} removed` +
         (removed.clients > 0
           ? `, along with ${removed.clients} client${removed.clients === 1 ? "" : "s"} this import created`
           : "") +

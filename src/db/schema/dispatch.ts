@@ -38,8 +38,12 @@ export const dispatch = pgTable(
   {
     ...baseColumns(),
 
-    /** CH-YYYY-NNNN, financial year. */
-    challanNo: text().notNull(),
+    /**
+     * DN-YYYY-NNNN, financial year. This system's own record that a delivery
+     * happened — not a document it issues. Busy issues the challan that
+     * travels with the goods (31 Dec 2026).
+     */
+    dispatchNo: text().notNull(),
 
     clientId: uuid()
       .notNull()
@@ -51,6 +55,15 @@ export const dispatch = pgTable(
     transporter: text(),
     ewayBillNo: text(),
 
+    /**
+     * The challan number Busy raised for this delivery. A reference and a
+     * date, nothing more — rule 5. Nullable because goods leave before the
+     * paperwork is raised, and a dispatch that waited for it would carry a
+     * later date than the day the lorry actually left, which is the date OTD
+     * is measured on.
+     */
+    busyChallanNo: text(),
+
     status: dispatchStatusEnum().notNull().default("Draft"),
     remarks: text(),
 
@@ -58,8 +71,8 @@ export const dispatch = pgTable(
     importBatchId: uuid().references(() => importBatch.id),
   },
   (t) => [
-    uniqueIndex("dispatch_challan_no_key")
-      .on(t.challanNo)
+    uniqueIndex("dispatch_dispatch_no_key")
+      .on(t.dispatchNo)
       .where(sql`${t.deletedAt} is null`),
     index("dispatch_client_idx").on(t.clientId),
     index("dispatch_date_idx").on(t.dispatchDate),

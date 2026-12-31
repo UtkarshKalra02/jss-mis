@@ -10,6 +10,7 @@ import { getRunMembers } from "@/modules/press-runs/queries";
 import { resolvedSheet } from "@/modules/press-runs/sheet";
 
 import { inRollback, makeCardFor, uniq } from "./helpers";
+import { paperQtyIn } from "@/modules/job-cards/paper";
 
 /**
  * Raising several cards on one plate — decision J20.
@@ -65,7 +66,7 @@ async function raiseGang(tx: Tx, itemIds: string[], runDate = "2026-09-10") {
       runDate,
       paperSize: '25" x 36"',
       paperGsm: "100",
-      paperQty: 5,
+      paperQty: "5.00",
       paperBundle: "Packet",
       paperParts: 2,
       plateJobId: "PL-9001",
@@ -174,6 +175,10 @@ describe("what a bulk release writes", () => {
       const sheet = resolvedSheet(
         {
           ...cards[0]!,
+          // Raw row: paper_qty is numeric since 0068, so the driver hands back
+          // a string. Production reaches resolvedSheet through getJobCard,
+          // which converts; this stands in for that conversion.
+          paperQty: paperQtyIn(cards[0]!.paperQty),
           paperSupplyBy: null,
           plateSupplyBy: null,
           machineName: null,
@@ -182,6 +187,7 @@ describe("what a bulk release writes", () => {
         {
           ...run,
           runNo: run.runNo,
+          paperQty: paperQtyIn(run.paperQty),
           paperSupplyBy: null,
           plateSupplyBy: null,
           machineName: null,
@@ -277,7 +283,7 @@ describe("the bulk release form contract", () => {
       paperSize: '25" x 36"',
       paperGsm: "100",
       paperFinish: "",
-      paperQty: "5",
+      paperQty: "5.00",
       paperBundle: "Packet",
       paperParts: "2",
       paperRemarks: "",
@@ -388,7 +394,7 @@ describe("a single release that joins a plate (J21)", () => {
           runDate: "2026-09-10",
           paperSize: '25" x 36"',
           paperGsm: "100",
-          paperQty: 4,
+          paperQty: "4.00",
           paperBundle: "Ream",
           paperParts: 2,
           plateJobId: "PL-7788",
@@ -409,6 +415,7 @@ describe("a single release that joins a plate (J21)", () => {
       const sheet = resolvedSheet(
         {
           ...card,
+          paperQty: paperQtyIn(card.paperQty),
           paperSupplyBy: null,
           plateSupplyBy: null,
           machineName: null,
@@ -417,6 +424,7 @@ describe("a single release that joins a plate (J21)", () => {
         {
           ...run,
           runNo: run.runNo,
+          paperQty: paperQtyIn(run.paperQty),
           paperSupplyBy: null,
           plateSupplyBy: null,
           machineName: null,

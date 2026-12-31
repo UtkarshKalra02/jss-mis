@@ -216,7 +216,7 @@ export const numberSeries = pgTable(
   {
     ...baseColumns(),
 
-    /** ENQ, QT, PO, ITM, JC, CH, RCP, DSN. */
+    /** ENQ, QT, PO, ITM, JC, DN, RCP, DSN. */
     prefix: text().notNull(),
 
     /**

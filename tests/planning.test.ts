@@ -304,7 +304,7 @@ describe("the dispatch list on the dashboard (M3)", () => {
         SYSTEM_ACTOR,
         dispatch,
         {
-          challanNo: await allocateNumber(tx, "CH", TODAY),
+          dispatchNo: await allocateNumber(tx, "DN", TODAY),
           clientId: item.clientId,
           dispatchDate: TODAY,
           status: "Dispatched",

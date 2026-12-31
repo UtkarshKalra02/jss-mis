@@ -71,7 +71,7 @@ describe("formatNumber", () => {
   it("pads year-scoped series to their configured width", () => {
     expect(formatNumber("PO", 2025, 1)).toBe("PO-2025-0001");
     expect(formatNumber("ITM", 2025, 1)).toBe("ITM-2025-00001");
-    expect(formatNumber("CH", 2025, 42)).toBe("CH-2025-0042");
+    expect(formatNumber("DN", 2025, 42)).toBe("DN-2025-0042");
   });
 
   it("omits the year entirely for series that do not restart", () => {
@@ -191,16 +191,16 @@ describe("allocateNumber", () => {
 
     try {
       const [a, b] = await Promise.all([
-        db.transaction((tx) => allocateNumber(tx, "CH", fyDate)),
-        db.transaction((tx) => allocateNumber(tx, "CH", fyDate)),
+        db.transaction((tx) => allocateNumber(tx, "DN", fyDate)),
+        db.transaction((tx) => allocateNumber(tx, "DN", fyDate)),
       ]);
 
       expect(a).not.toBe(b);
-      expect([a, b].sort()).toEqual(["CH-2097-0001", "CH-2097-0002"]);
+      expect([a, b].sort()).toEqual(["DN-2097-0001", "DN-2097-0002"]);
     } finally {
       await db
         .delete(numberSeries)
-        .where(and(eq(numberSeries.prefix, "CH"), eq(numberSeries.fyStart, 2097)));
+        .where(and(eq(numberSeries.prefix, "DN"), eq(numberSeries.fyStart, 2097)));
     }
   });
 });

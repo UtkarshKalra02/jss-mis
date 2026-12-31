@@ -79,7 +79,7 @@ describe("template round-trip", () => {
         committedDate: "20/04/2026",
         dispatchDate: "18/04/2026",
         dispatchedQty: "1000",
-        challanNo: "77",
+        dispatchNo: "77",
       },
     ]);
 

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { paperQtyIn } from "@/modules/job-cards/paper";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
@@ -93,7 +94,8 @@ export async function getPressRun(
     .where(and(eq(pressRun.id, id), isNull(pressRun.deletedAt)))
     .limit(1);
 
-  return row ?? null;
+  // See the note in job-cards/queries.ts — numeric since 0068.
+  return row ? { ...row, paperQty: paperQtyIn(row.paperQty) } : null;
 }
 
 export type RunMember = {

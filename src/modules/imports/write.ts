@@ -173,8 +173,8 @@ export async function writeImportBatch(
       let challan = challans.get(v.challanKey!);
 
       if (!challan) {
-        const existing = v.challanNo
-          ? await findDispatch(tx, clientId, v.challanNo)
+        const existing = v.dispatchNo
+          ? await findDispatch(tx, clientId, v.dispatchNo)
           : null;
 
         const id =
@@ -184,8 +184,8 @@ export async function writeImportBatch(
               actor,
               dispatch,
               {
-                challanNo:
-                  v.challanNo ?? (await allocateNumber(tx, "CH", v.dispatchDate)),
+                dispatchNo:
+                  v.dispatchNo ?? (await allocateNumber(tx, "DN", v.dispatchDate)),
                 clientId,
                 dispatchDate: v.dispatchDate,
                 // The goods went. A draft would consume nothing (F22) and

@@ -107,8 +107,8 @@ describe("monthly output", () => {
           select 'TST-DRAFT-1', p.id, 'Draft test item', 500, current_date from p returning id
         ),
         d as (
-          insert into dispatch (challan_no, client_id, dispatch_date, status)
-          select 'TST/CH/DRAFT', c.id, current_date, 'Draft' from c returning id
+          insert into dispatch (dispatch_no, client_id, dispatch_date, status)
+          select 'TST/DN/DRAFT', c.id, current_date, 'Draft' from c returning id
         )
         insert into dispatch_line (dispatch_id, po_item_id, qty)
         select d.id, i.id, 500 from d, i

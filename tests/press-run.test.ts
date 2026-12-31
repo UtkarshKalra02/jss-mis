@@ -300,10 +300,12 @@ describe("resolving which sheet a card prints on", () => {
     paperSize: 'CARD 20" x 30"',
     paperGsm: "250",
     paperFinish: "Gloss",
-    paperQty: 5,
+    // 2.5 packets — a half, so the resolver is exercised on the fraction 0068
+    // exists for rather than only on whole bundles.
+    paperQty: 2.5,
     paperBundle: "Packet" as const,
     paperSheetsPerBundle: null,
-            paperParts: 2,
+    paperParts: 2,
     paperRemarks: "card remark",
     plateJobId: "CARD-PLATE",
     paperSupplyBy: "Press",
@@ -380,7 +382,7 @@ describe("the press run as a document", () => {
           runDate: "2026-05-10",
           paperSize: '25" x 36"',
           paperGsm: "100",
-          paperQty: 3,
+          paperQty: "3.00",
           paperBundle: "Ream",
           paperSheetsPerBundle: null,
           paperParts: 4,

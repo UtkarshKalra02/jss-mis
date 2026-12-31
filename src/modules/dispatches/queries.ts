@@ -6,7 +6,7 @@ import { vPoItemStatus } from "@/db/views";
 
 export type DispatchRow = {
   id: string;
-  challanNo: string;
+  dispatchNo: string;
   clientCode: string;
   clientName: string;
   dispatchDate: string;
@@ -31,21 +31,9 @@ export async function listDispatches(): Promise<DispatchRow[]> {
   return db
     .select({
       id: dispatch.id,
-      challanNo: dispatch.challanNo,
+      dispatchNo: dispatch.dispatchNo,
       clientCode: client.code,
       clientName: client.name,
-      /*
-       * The consignee block on the printed challan. A challan leaves the
-       * building with the goods and is read by the receiving party's
-       * gatekeeper, so it has to name and address them on the paper — looking
-       * the address up on a screen is exactly what that person cannot do (J7).
-       */
-      clientGstin: client.gstin,
-      clientAddressLine1: client.addressLine1,
-      clientAddressLine2: client.addressLine2,
-      clientCity: client.city,
-      clientState: client.state,
-      clientPincode: client.pincode,
       dispatchDate: dispatch.dispatchDate,
       status: dispatch.status,
       lineCount: sql<number>`coalesce(${lines.lineCount}, 0)::int`,
@@ -56,33 +44,22 @@ export async function listDispatches(): Promise<DispatchRow[]> {
     .innerJoin(client, eq(client.id, dispatch.clientId))
     .leftJoin(lines, eq(lines.dispatchId, dispatch.id))
     .where(isNull(dispatch.deletedAt))
-    .orderBy(desc(dispatch.dispatchDate), desc(dispatch.challanNo));
+    .orderBy(desc(dispatch.dispatchDate), desc(dispatch.dispatchNo));
 }
 
 export async function getDispatch(id: string) {
   const [row] = await db
     .select({
       id: dispatch.id,
-      challanNo: dispatch.challanNo,
+      dispatchNo: dispatch.dispatchNo,
       clientId: dispatch.clientId,
       clientCode: client.code,
       clientName: client.name,
-      /*
-       * The consignee block on the printed challan. A challan leaves the
-       * building with the goods and is read by the receiving party's
-       * gatekeeper, so it has to name and address them on the paper — looking
-       * the address up on a screen is exactly what that person cannot do (J7).
-       */
-      clientGstin: client.gstin,
-      clientAddressLine1: client.addressLine1,
-      clientAddressLine2: client.addressLine2,
-      clientCity: client.city,
-      clientState: client.state,
-      clientPincode: client.pincode,
       dispatchDate: dispatch.dispatchDate,
       vehicleNo: dispatch.vehicleNo,
       transporter: dispatch.transporter,
       ewayBillNo: dispatch.ewayBillNo,
+      busyChallanNo: dispatch.busyChallanNo,
       status: dispatch.status,
       remarks: dispatch.remarks,
     })

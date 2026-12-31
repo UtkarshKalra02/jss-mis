@@ -226,6 +226,29 @@ export const costingSheet = pgTable(
     /** Manual pasting has no rate; this is the confirmed charge for the job. */
     manualPastingCharge: numeric(MONEY),
 
+    /* -- coatings typed by hand ------------------------------------------- */
+
+    /*
+     * Utkarsh, 31 Dec 2026: "Add HSL Coating and Primer cost as well
+     * (optional) in costing which will be added manually."
+     *
+     * BOTH ARE AMOUNTS, NOT RATES, and that is the whole design. The rulebook
+     * carries no rate for either, so there is nothing to multiply by an area
+     * or a sheet count — the person costing the job types what it costs. They
+     * follow PVC rather than lamination: absent means there is none, and the
+     * engine does not put either in `unresolved`, because a coating that
+     * applies to a minority of jobs would otherwise add two questions to
+     * every costing that has nothing to do with it, and noise in that list is
+     * what stops people reading it.
+     *
+     * NOT made exclusive with lamination or varnish. That exclusivity exists
+     * because the rulebook names charging varnish AND lamination as the
+     * mistake to prevent; it says nothing about these, and refusing a
+     * combination nobody has told me is wrong would reject real jobs.
+     */
+    hslCoating: numeric(MONEY),
+    primer: numeric(MONEY),
+
     /* -- job-level charges ------------------------------------------------ */
 
     labour: numeric(MONEY),
@@ -343,7 +366,9 @@ export const costingSheet = pgTable(
           and (${t.manualPastingCharge} is null or ${t.manualPastingCharge} >= 0)
           and (${t.labour} is null or ${t.labour} >= 0)
           and (${t.freight} is null or ${t.freight} >= 0)
-          and (${t.pvc} is null or ${t.pvc} >= 0)`,
+          and (${t.pvc} is null or ${t.pvc} >= 0)
+          and (${t.hslCoating} is null or ${t.hslCoating} >= 0)
+          and (${t.primer} is null or ${t.primer} >= 0)`,
     ),
 
     check(

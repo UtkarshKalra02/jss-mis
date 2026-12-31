@@ -83,11 +83,18 @@ export const SERIES = {
    */
   JWC: { padding: 4, yearScoped: true, label: "Job work job card" },
   PR: { padding: 4, yearScoped: true, label: "Press run" },
-  CH: { padding: 4, yearScoped: true, label: "Challan" },
+  /**
+   * The dispatch note. Renamed from CH on 31 Dec 2026: Busy issues the
+   * delivery challan that travels with the goods, so this number is the MIS's
+   * own record that a delivery happened, not a document it prints. 0066
+   * carried the sequence across, so DN-2026-0127 follows CH-2026-0126 and no
+   * number is issued twice.
+   */
+  DN: { padding: 4, yearScoped: true, label: "Dispatch note" },
 
   /**
    * The job work challan (section P17), for material going OUT for a process
-   * and coming back. Separate from CH on purpose: that one numbers dispatches
+   * and coming back. Separate from DN on purpose: that one numbers dispatches
    * to a customer, and goods leaving for lamination are not a dispatch. One
    * series for both would interleave two different documents and leave each
    * with gaps nobody could account for.

@@ -592,7 +592,7 @@ export function CostingForm({
       {/* ------------------------------------------------------------------ */}
       <Section
         title="Surface"
-        note="Varnish and lamination are alternatives, not extras. Hybrid UV and Full UV are different rates — they are not the same process."
+        note="Varnish and lamination are alternatives, not extras. Hybrid UV and Full UV are different rates — they are not the same process. HSL coating and primer have no rate: type what the job costs, or leave them blank."
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -679,6 +679,24 @@ export function CostingForm({
           {fullUv ? rate("fullUvDivisor") : null}
           {spotUv ? rate("spotUvPerSheet") : null}
           {spotUv ? rate("spotUvFrame") : null}
+        </div>
+
+        {/* AMOUNTS, NOT RATES (31 Dec 2026). Every other box in this section
+            is a divisor or a per-sheet rate the engine multiplies out; these
+            two are what the job costs, typed in. Always shown rather than
+            revealed by a tick box, because there is no tick box to reveal
+            them — leaving one blank IS the answer that the job has none. */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            name="hslCoating"
+            label="HSL coating (₹)"
+            defaultValue={trim(sheet?.hslCoating ?? null)}
+          />
+          <Field
+            name="primer"
+            label="Primer (₹)"
+            defaultValue={trim(sheet?.primer ?? null)}
+          />
         </div>
       </Section>
 

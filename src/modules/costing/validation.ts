@@ -263,6 +263,14 @@ export const costingSheetSchema = z
     freight: chargeField("freight and forwarding"),
     pvc: chargeField("the PVC charge"),
 
+    /*
+     * Amounts, not rates (31 Dec 2026). Blank means the job has none, which
+     * is why neither appears in the engine's `unresolved` list — see the note
+     * on the columns in schema/costing.ts.
+     */
+    hslCoating: chargeField("the HSL coating charge"),
+    primer: chargeField("the primer charge"),
+
     /* price */
     marginPct: z.preprocess(
       (v) => blankToUndefined(typeof v === "string" ? v.replace(/[,\s%]/g, "") : v),
@@ -484,6 +492,8 @@ export function parseCostingSheet(formData: FormData) {
     labour: f("labour"),
     freight: f("freight"),
     pvc: f("pvc"),
+    hslCoating: f("hslCoating"),
+    primer: f("primer"),
 
     marginPct: f("marginPct"),
     marginMode: f("marginMode") ?? "gross_margin",

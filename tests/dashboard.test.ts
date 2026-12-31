@@ -98,7 +98,7 @@ async function dispatchItem(
     SYSTEM_ACTOR,
     dispatch,
     {
-      challanNo: await allocateNumber(tx, "CH", d),
+      dispatchNo: await allocateNumber(tx, "DN", d),
       clientId,
       dispatchDate: d,
       status: "Dispatched",
@@ -389,7 +389,7 @@ describe("today's dispatch", () => {
         SYSTEM_ACTOR,
         dispatch,
         {
-          challanNo: await allocateNumber(tx, "CH", "2026-01-05"),
+          dispatchNo: await allocateNumber(tx, "DN", "2026-01-05"),
           clientId,
           dispatchDate: sql`today_ist()` as never,
           status: "Draft",

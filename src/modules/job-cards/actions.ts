@@ -20,6 +20,7 @@ import { allocateNumber, todayIST } from "@/lib/numbering";
 import { syncJobCardFabrication } from "@/modules/fabrication/write";
 import { getPressRun as getRun } from "@/modules/press-runs/queries";
 
+import { paperQtyOut } from "./paper";
 import {
   getJobCardRecord,
   jobCardItemIds,
@@ -187,7 +188,7 @@ export async function releaseJobCardAction(
       // O2. Dropped with the rest of the sheet when a run owns it: the run
       // has no material column, and a card on a plate reads the run's sheet.
       materialId: v.materialId ?? null,
-      paperQty: v.paperQty ?? null,
+      paperQty: paperQtyOut(v.paperQty),
       paperSheetsPerBundle: v.paperSheetsPerBundle ?? null,
       paperBundle: v.paperBundle ?? null,
       paperParts: v.paperParts ?? null,
@@ -388,7 +389,7 @@ export async function releaseGangAction(
           paperSize: v.paperSize ?? null,
           paperGsm: v.paperGsm ?? null,
           paperFinish: v.paperFinish ?? null,
-          paperQty: v.paperQty ?? null,
+          paperQty: paperQtyOut(v.paperQty),
           paperSheetsPerBundle: v.paperSheetsPerBundle ?? null,
           paperBundle: v.paperBundle ?? null,
           paperParts: v.paperParts ?? null,
@@ -506,7 +507,7 @@ export async function updateJobCardPlanAction(
           paperGsm: v.paperGsm ?? null,
           paperFinish: v.paperFinish ?? null,
           materialId: v.materialId ?? null,
-          paperQty: v.paperQty ?? null,
+          paperQty: paperQtyOut(v.paperQty),
           paperSheetsPerBundle: v.paperSheetsPerBundle ?? null,
           paperBundle: v.paperBundle ?? null,
           paperParts: v.paperParts ?? null,

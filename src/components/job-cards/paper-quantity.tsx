@@ -67,12 +67,30 @@ export function PaperQuantity({
       >
         <label className="space-y-1">
           <span className="text-muted-foreground text-xs">Quantity</span>
+          {/*
+            HALVES AND QUARTERS (31 Dec 2026). All three attributes had to
+            change together, and each one alone would have refused a half:
+
+              min={1}  refused 0.25 and 0.5 outright — half a packet on its own
+                       is a real thing to issue.
+              step     defaults to 1 when it is left off, so a typed 2.5 was
+                       refused by the browser with a message the person cannot
+                       act on, before the server ever saw it.
+              inputMode="numeric" gives a phone a digits-only keypad with NO
+                       decimal point, so on the floor a half was literally
+                       untypeable whatever the validators said.
+
+            step={0.25} matches the database CHECK and the zod refine exactly,
+            so the same rule is stated in all three places and nobody is
+            refused in one of them for something the others allow.
+          */}
           <input
             id={`${ids}-qty`}
             name="paperQty"
             type="number"
-            min={1}
-            inputMode="numeric"
+            min={0.25}
+            step={0.25}
+            inputMode="decimal"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className={inputClass}

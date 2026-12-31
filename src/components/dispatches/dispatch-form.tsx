@@ -82,7 +82,7 @@ export function DispatchForm({
   return (
     <form action={formAction} className="space-y-8">
       <section className="space-y-4">
-        <h2 className="text-sm font-medium">Challan</h2>
+        <h2 className="text-sm font-medium">Dispatch note</h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-2">
             <Label htmlFor={`${formId}-client`}>Client</Label>
@@ -123,7 +123,7 @@ export function DispatchForm({
             />
             <p className="text-muted-foreground text-xs">
               The date the goods left. It dates the DISPATCHED stage event too, so a
-              back-dated challan reads as history.
+              back-dated dispatch note reads as history.
             </p>
           </div>
 
@@ -162,6 +162,19 @@ export function DispatchForm({
           <div className="space-y-2">
             <Label htmlFor={`${formId}-eway`}>E-way bill no</Label>
             <Input id={`${formId}-eway`} name="ewayBillNo" className="tabular-nums" />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`${formId}-busy`}>Busy challan no</Label>
+            <Input
+              id={`${formId}-busy`}
+              name="busyChallanNo"
+              className="tabular-nums"
+              placeholder="Leave blank, fill in later"
+            />
+            <p className="text-muted-foreground text-[12px]">
+              The challan Busy raised. Optional — the goods can leave before the paperwork does.
+            </p>
           </div>
 
           <div className="space-y-2 sm:col-span-2 lg:col-span-3">
@@ -339,7 +352,7 @@ export function DispatchForm({
         </p>
       ) : null}
 
-      <Submit label="Save challan" />
+      <Submit label="Save dispatch note" />
     </form>
   );
 }

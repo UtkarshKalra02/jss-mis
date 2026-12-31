@@ -118,6 +118,8 @@ export function toInput(row: CostingSheetRow): CostingInput {
     labour: num(row.labour),
     freight: num(row.freight),
     pvc: num(row.pvc),
+    hslCoating: num(row.hslCoating),
+    primer: num(row.primer),
   };
 }
 

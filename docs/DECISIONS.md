@@ -8489,3 +8489,193 @@ while the old rule was still deployed, the first successful run on 1 January
 would have written off **seven** items — including all three of the small-order
 cases above, at 33%, 29% and 22%. The migration had to land first. It is not
 enough that each step is safe on its own.
+
+## CC20 — the dispatch note, and two coatings nobody has a rate for
+
+**31 Dec 2026.** Utkarsh: *"I also need a full challan generator for anything
+that goes out. Keep it different from Dispatch. Dispatch shouldn't have challan
+in the first place. I don't even know why you have that."* Then, on being told
+why it was there: *"Busy issues the challan, remove it from Dispatch."* Then,
+asked what the dispatch's own number should be called instead: **DN — Dispatch
+Note**, and **rename all of them in place**. Busy's number is to be recorded as
+a new field that may be **filled in later**.
+
+Separately, in the same sitting: *"Add HSL Coating and Primer cost as well
+(optional) in costing which will be added manually."*
+
+### Why Dispatch had a challan at all
+
+K14, 8 Sep 2026, on the rule *print what is read by somebody who cannot open a
+screen*. The argument was that goods leave with the paper and the person
+signing for them at the other end has no screen. It printed quantities only,
+no rates, said on its face that it was not a tax invoice, and left GSTIN blank.
+So it never broke rule 5 on money. **What it did duplicate was Busy's
+document**, and that is a fact about the office that no amount of reading the
+code could have established — only Utkarsh could say it.
+
+### What changed
+
+| | Before | After |
+|---|---|---|
+| The dispatch's own number | `CH-2026-0077` | `DN-2026-0077` |
+| What it means | a document this system issued | this system's record that a delivery happened |
+| Busy's challan | nowhere | `dispatch.busy_challan_no`, optional |
+| Printed delivery challan | `/dispatch/[id]/print` | **deleted** |
+
+**The number series carries straight across.** 0066 renames the `CH` row in
+`number_series` rather than starting a new one, so `DN-2026-0127` follows
+`CH-2026-0126` and no number is ever issued twice. 126 of production's 127
+dispatches were rewritten in place.
+
+**One row was left exactly as it stands: `"77"`**, imported 18 Apr 2026. Nobody
+knows whether 77 was Busy's challan, the client's, or the office's own
+counting, so the rewrite is guarded by `~ '^CH-[0-9]{4}-[0-9]+$'` and that row
+does not match it. Dev's 117 `DEMO/CH/...` fixtures are left alone by the same
+guard.
+
+**Busy's challan number is nullable, and that is load-bearing.** Goods leave
+before the paperwork is raised. A dispatch that could not be recorded until
+somebody had Busy's number would carry a later `dispatch_date` than the day the
+lorry actually left — and that date is what OTD is measured on. Requiring the
+field would have quietly made the on-time figure worse than the factory is.
+
+### What deleting the print page turned up
+
+The print page was the **only** reader of six client fields that both dispatch
+queries select: GSTIN, two address lines, city, state and pincode. They were
+being fetched on every dispatch list load and every dispatch detail load for a
+page that no longer exists. Removed. This is the kind of thing only deleting a
+file finds — nothing types-errors when a `select` returns a column nobody uses.
+
+### HSL coating and primer: amounts, not rates
+
+Built on **PVC**, not on lamination, and the difference is the whole design.
+Lamination and varnish are rate-driven: a divisor, an area, a sheet count. The
+rulebook carries **no rate** for HSL coating or primer, so there is nothing to
+multiply — the person costing the job types what it costs.
+
+Following PVC also decides the thing that is easy to get wrong: **neither
+appears in `unresolved`.** Labour and freight are on every job, so silence
+about either is a question worth asking. A coating that applies to a minority
+of jobs would put two dead questions on every costing it has nothing to do
+with, and noise in that list is what makes people stop reading it — which is
+how a real unresolved head gets missed.
+
+**Not made exclusive with lamination or varnish.** That exclusivity exists at
+the database level because the rulebook names charging *varnish and lamination
+together* as the mistake to prevent. It says nothing about these two, and
+refusing a combination nobody has told me is wrong would reject real jobs.
+**If HSL coating cannot sit on a laminated sheet, say so and it becomes one
+CHECK.**
+
+**The lines sit with the surface work, not after freight.** Order is not
+cosmetic on a printed breakdown that somebody reads against how the job is
+actually made; a coating listed after freight and forwarding reads as an
+afterthought nobody can place. A test pins the position.
+
+### The CHECK was dropped and rebuilt, which is worth knowing
+
+Postgres has no "add a term to an existing CHECK". `costing_sheet_charges_not_
+negative` names each charge explicitly — the 0045/0046 lesson, that `col >= 0`
+on a nullable column **passes** when the value is NULL and so is not a rule at
+all. The two new columns had to be named the same way or they would be
+unbounded. A rebuilt constraint can silently come back missing a term, so the
+test asserts on the constraint **by name** and checks an old term (`pvc`) as
+well as the new ones.
+
+### Still open
+
+- **The outward challan generator** — the thing Utkarsh actually asked for
+  first. `JW-YYYY-NNNN` numbers have existed since P17; no printable document
+  does. Removing the dispatch challan was the prerequisite, not the feature.
+- **The importer's column is now "Dispatch no"** and still works as a grouping
+  key — blank allocates, repeated groups. Whether the number the office types
+  into that spreadsheet is really Busy's challan is an open question; if it is,
+  the column should feed `busy_challan_no` and the DN should always be
+  allocated. Behaviour was preserved rather than guessed at.
+
+## CC21 — half a ream is a real quantity
+
+**31 Dec 2026.** Utkarsh: *"Add something like we can use .5 paper units as well
+in the job card."*
+
+### The validator was the symptom, the column was the bug
+
+The zod schema refused a fraction with a clear sentence — *"Quantity must be a
+whole number of bundles"* — so nothing was broken. Underneath it,
+`job_card.paper_qty` was an `integer`, and **Postgres rounds on assignment to
+an integer rather than refusing.** Measured on the dev branch:
+
+```
+2.5::integer = 3     1.5::integer = 2     0.5::integer = 1
+```
+
+So half a ream arriving by any path that does not go through zod — a seed
+script, an import, a psql session, an action somebody writes next year — would
+have become a **whole** ream. 500 sheets out of nothing, in the figure the
+godown issues against and the press plans from, with nothing anywhere saying it
+happened. **Relaxing the validator alone would have created exactly that bug.**
+Both columns are `numeric(12,2)` now.
+
+### press_run too, though the request said "job card"
+
+A press run's paper quantity falls back to its card's (`press-runs/sheet.ts`).
+Leaving `press_run.paper_qty` an integer would have meant a card reading 2.5
+reams and the run sheet printed off it reading 3 — two sheets of paper in the
+same hand disagreeing about the same paper. Not scope creep; the same bug.
+
+### Quarters, not arbitrary decimals
+
+`numeric(12,2)` alone admits 2.37 reams, which nobody hands over and which
+prints 1,185 sheets off a typo. A CHECK admits multiples of **0.25**: halves
+(what was asked for) and quarters (which the trade also deals in). The same
+rule is stated in three places that must agree — the CHECK, the zod refine, and
+the input's `step` — so nobody is refused in one for something the others
+allow. **One line to loosen** if eighths turn out to be real.
+
+`paper_parts` and `paper_sheets_per_bundle` **stay integer**. A sheet is not cut
+into two and a half pieces, and a bundle does not hold 500.5 sheets.
+
+### Three attributes on one input, each of which alone refused a half
+
+| | was | why it refused |
+|---|---|---|
+| `min` | `1` | 0.25 and 0.5 refused outright — half a packet on its own is real |
+| `step` | absent | defaults to `1`, so the browser refused a typed 2.5 before the server saw it |
+| `inputMode` | `numeric` | a phone keypad with **no decimal point** — on the floor a half was untypeable |
+
+The third is the one that would have survived a desktop test and failed at the
+press. The component is shared by the card form and the run sheet form, so one
+fix covers both.
+
+### The derived sheet count is now floored
+
+Every fixed bundle divides cleanly by a quarter — 100, 500 and 144 all do — so
+the only route to a fractional sheet count is a **manual** bundle of an odd
+size: 2.5 × 7 is 17.5. "17.5 sheets" on a card at the press is not a number
+anybody can act on. Floored **down**, because rounding up invents a sheet that
+is not in the godown.
+
+This changes nothing for any card that existed before 0068: an integer quantity
+times an integer bundle size is always whole, so the floor is a no-op on every
+one of them. That is what made it safe to put in the shared function rather than
+only on the new path.
+
+### One conversion boundary, not a Number() in sixteen files
+
+`paper_qty` is read back by the driver as a **string** (`"2.50"`), and every
+reader downstream takes a number. `paperQtyIn` and `paperQtyOut` in
+`job-cards/paper.ts` are the only places the conversion happens — the same
+shape costing uses for money. Five write sites and two read sites, and nothing
+else in the sixteen files that mention `paperQty` had to change.
+
+**`paperQtyIn("")` returns null, not zero.** `Number("")` is `0`, not NaN, so a
+blank reaching the boundary would have become "0 bundles" — a quantity,
+confidently stated, that nobody typed. A test caught it. It is the same trap
+the costing form names as *a blank box is a question, not a zero*.
+
+### Still open
+
+- **Nobody has typed a half on a real card.** The arithmetic, the CHECK, the
+  boundary and the round trip are all proven against the real dev branch; the
+  mobile keypad is reasoned about from `inputMode`, not observed on a phone.

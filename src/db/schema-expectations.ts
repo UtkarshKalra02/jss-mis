@@ -401,6 +401,56 @@ export const SCHEMA_EXPECTATIONS: {
     sql: sql`select 1 from app_setting where key = 'auto_close_pending_below_pct'`,
   },
   {
+    what: "dispatch.dispatch_no",
+    since: "0066_dispatch_note_not_challan",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'dispatch' and column_name = 'dispatch_no'`,
+  },
+  {
+    // The point of 0066 is that the old name is gone, not merely that the new
+    // one exists. A database carrying both would mean the rename half ran.
+    what: "dispatch.challan_no gone",
+    since: "0066_dispatch_note_not_challan",
+    expect: "absent",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'dispatch' and column_name = 'challan_no'`,
+  },
+  {
+    what: "dispatch.busy_challan_no",
+    since: "0066_dispatch_note_not_challan",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'dispatch' and column_name = 'busy_challan_no'`,
+  },
+  {
+    what: "costing_sheet.hsl_coating",
+    since: "0067_costing_hsl_and_primer",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'costing_sheet' and column_name = 'hsl_coating'`,
+  },
+  {
+    what: "costing_sheet.primer",
+    since: "0067_costing_hsl_and_primer",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'costing_sheet' and column_name = 'primer'`,
+  },
+  {
+    // The TYPE is the point, not the column — paper_qty existed before 0068 as
+    // an integer, and an integer column rounds a fraction rather than refusing
+    // it. A database still on integer would silently turn 2.5 reams into 3.
+    what: "job_card.paper_qty takes a fraction",
+    since: "0068_half_paper_units",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_card' and column_name = 'paper_qty'
+               and data_type = 'numeric'`,
+  },
+  {
+    what: "press_run.paper_qty takes a fraction",
+    since: "0068_half_paper_units",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'press_run' and column_name = 'paper_qty'
+               and data_type = 'numeric'`,
+  },
+  {
     what: "the DATA_ENTRY_FULL role",
     since: "0042_data_entry_full_role",
     sql: sql`select 1 from pg_enum e

@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { paperQtyIn } from "./paper";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
@@ -265,7 +266,9 @@ export async function getJobCard(
     .orderBy(sql`${jobCardItem.poItemId} nulls last`, asc(jobCardItem.createdAt))
     .limit(1);
 
-  return row ?? null;
+  // paper_qty is numeric since 0068, so the driver hands back "2.50". One
+  // conversion here rather than a Number() at each of the places that read it.
+  return row ? { ...row, paperQty: paperQtyIn(row.paperQty) } : null;
 }
 
 /** The raw row, for actions that check before writing. */

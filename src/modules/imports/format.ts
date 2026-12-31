@@ -34,7 +34,7 @@ export const COLUMNS: {
   { isDate: true, field: "committedDate", header: "Committed date", width: 16, hint: "DD/MM/YYYY, or blank if none was recorded" },
   { isDate: true, field: "dispatchDate", header: "Dispatch date", width: 15, hint: "DD/MM/YYYY. Blank if not dispatched" },
   { field: "dispatchedQty", header: "Dispatched qty", width: 15, hint: "Blank or 0 if not dispatched" },
-  { field: "challanNo", header: "Challan no", width: 14, hint: "Blank allocates one. Repeat it to put items on one challan" },
+  { field: "dispatchNo", header: "Dispatch no", width: 14, hint: "Blank allocates one. Repeat it to put items on one dispatch note" },
 ];
 
 /** One filled-in row, so nobody has to guess what a date should look like. */
@@ -48,7 +48,7 @@ export const EXAMPLE_ROW: Record<ImportField, string> = {
   committedDate: "20/04/2026",
   dispatchDate: "18/04/2026",
   dispatchedQty: "1000",
-  challanNo: "77",
+  dispatchNo: "77",
 };
 
 export const SHEET_NAME = "Jobs";

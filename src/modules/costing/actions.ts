@@ -146,6 +146,8 @@ function toColumns(v: CostingSheetInput) {
     labour: money(v.labour),
     freight: money(v.freight),
     pvc: money(v.pvc),
+    hslCoating: money(v.hslCoating),
+    primer: money(v.primer),
 
     marginPct: v.marginPct === undefined ? null : v.marginPct.toFixed(2),
     marginMode: v.marginMode,

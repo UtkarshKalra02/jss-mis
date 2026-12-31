@@ -184,6 +184,13 @@ export type CostingInput = {
   /** Packing is INSIDE freight and forwarding. Never charged twice. */
   freight?: number;
   pvc?: number;
+  /**
+   * Amounts somebody typed, not rates (31 Dec 2026). Undefined means the job
+   * has none — see the note beside the columns in schema/costing.ts for why
+   * neither of these is asked about the way labour and freight are.
+   */
+  hslCoating?: number;
+  primer?: number;
 };
 
 export type CostLine = {
@@ -486,6 +493,30 @@ export function computeCosting(
         add("Spot UV frame", `₹${inrRate(frame)}, confirmed as applicable`, frame);
       }
     }
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Coatings typed by hand                                                   */
+  /*                                                                          */
+  /* Here rather than beside labour and freight so the breakdown reads in the  */
+  /* order the sheet is actually made: coatings sit with the other surface     */
+  /* work, not after freight. Both follow PVC — silence means none, so neither */
+  /* goes in `unresolved`.                                                    */
+  /* ---------------------------------------------------------------------- */
+  if (input.hslCoating !== undefined) {
+    add(
+      "HSL coating",
+      input.hslCoating === 0 ? "Confirmed as nil" : `₹${inr(input.hslCoating)}, confirmed`,
+      input.hslCoating,
+    );
+  }
+
+  if (input.primer !== undefined) {
+    add(
+      "Primer",
+      input.primer === 0 ? "Confirmed as nil" : `₹${inr(input.primer)}, confirmed`,
+      input.primer,
+    );
   }
 
   /* ---------------------------------------------------------------------- */

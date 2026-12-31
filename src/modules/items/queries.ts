@@ -334,7 +334,7 @@ export async function getItemTimeline(poItemId: string): Promise<TimelineEntry[]
 
 export type ItemDispatch = {
   id: string;
-  challanNo: string;
+  dispatchNo: string;
   dispatchDate: string;
   qty: number;
   rate: string | null;
@@ -347,7 +347,7 @@ export async function getItemDispatches(poItemId: string): Promise<ItemDispatch[
   return db
     .select({
       id: dispatch.id,
-      challanNo: dispatch.challanNo,
+      dispatchNo: dispatch.dispatchNo,
       dispatchDate: dispatch.dispatchDate,
       qty: dispatchLine.qty,
       rate: dispatchLine.rate,

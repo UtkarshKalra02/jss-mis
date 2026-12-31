@@ -20,7 +20,7 @@ import {
   listDispatchLines,
 } from "@/modules/dispatches/queries";
 
-export const metadata: Metadata = { title: "Challan · JSS MIS" };
+export const metadata: Metadata = { title: "Dispatch note · JSS MIS" };
 
 export default async function DispatchDetailPage({
   params,
@@ -53,7 +53,7 @@ export default async function DispatchDetailPage({
     <div>
       <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="page-title tabular-nums">{head.challanNo}</h1>
+          <h1 className="page-title tabular-nums">{head.dispatchNo}</h1>
           <span className="text-muted-foreground text-[13px]">
             {head.clientCode} — {head.clientName} · {formatDate(head.dispatchDate)}
           </span>
@@ -64,21 +64,16 @@ export default async function DispatchDetailPage({
           </span>
         </div>
 
-        {/* Offered whatever the status: a draft and a cancelled challan both
-            print, and both say on the sheet what they are. Hiding the link
-            would mean somebody prints the real one and hand-annotates it. */}
-        <Link
-          href={`/dispatch/${head.id}/print`}
-          className="text-primary text-[13px] hover:underline"
-        >
-          Print challan
-        </Link>
+        {/* No print link. Busy issues the delivery challan that travels
+            with the goods (31 Dec 2026), so this screen has nothing to put
+            on paper — the dispatch note is this system's own record, not a
+            document anybody signs for. */}
       </div>
 
       {cancelled ? (
         <p className="border-at-risk/40 bg-at-risk-bg mt-4 rounded-lg border p-3 text-[13px]">
-          This challan is cancelled, so it consumes no order quantity — everything on it is
-          owed again. The lines below are kept as the record of what was entered.
+          This dispatch note is cancelled, so it consumes no order quantity — everything on
+          it is owed again. The lines below are kept as the record of what was entered.
         </p>
       ) : null}
 
@@ -91,7 +86,7 @@ export default async function DispatchDetailPage({
               <th className="px-3">PO</th>
               <th className="px-3">Stage</th>
               <th className="px-3 text-right">Ordered</th>
-              <th className="px-3 text-right">On this challan</th>
+              <th className="px-3 text-right">On this note</th>
               <th className="px-3 text-right">Still pending</th>
               <th className="px-3 text-right">Rate</th>
               {canWrite && !cancelled ? <th className="w-20 px-3"></th> : null}
@@ -101,7 +96,7 @@ export default async function DispatchDetailPage({
             {lines.length === 0 ? (
               <tr>
                 <td colSpan={9} className="text-muted-foreground px-3 py-6 text-center">
-                  No lines on this challan.
+                  No lines on this dispatch note.
                 </td>
               </tr>
             ) : (
@@ -151,7 +146,7 @@ export default async function DispatchDetailPage({
             <tfoot>
               <tr className="border-t font-medium">
                 {/* Item, Name, PO, Stage, Ordered — so the total below lands
-                    under "On this challan" and not beside it. */}
+                    under "On this note" and not beside it. */}
                 <td className="px-3 py-2" colSpan={5}>
                   {lines.length} line{lines.length === 1 ? "" : "s"}
                 </td>
@@ -171,7 +166,7 @@ export default async function DispatchDetailPage({
           ) : null}
           <DispatchCancelControl
             dispatchId={head.id}
-            challanNo={head.challanNo}
+            dispatchNo={head.dispatchNo}
             status={head.status}
           />
         </div>

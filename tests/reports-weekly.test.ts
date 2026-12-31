@@ -76,7 +76,7 @@ async function dispatchOn(tx: Tx, clientId: string, itemId: string, date: string
     SYSTEM_ACTOR,
     dispatch,
     {
-      challanNo: uniq("WK/CH/"),
+      dispatchNo: uniq("WK/CH/"),
       clientId,
       dispatchDate: date,
       status: "Dispatched",

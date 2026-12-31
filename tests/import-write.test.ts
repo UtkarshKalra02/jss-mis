@@ -47,7 +47,7 @@ const rawRow = (over: Partial<RawRow>): RawRow => ({
   committedDate: "20/04/2026",
   dispatchDate: "18/04/2026",
   dispatchedQty: "1000",
-  challanNo: "77",
+  dispatchNo: "77",
   ...over,
 });
 
@@ -302,10 +302,10 @@ describe("import write — clients (F32)", () => {
       const counts = await importRows(
         tx,
         [
-          // Distinct challan numbers: challan_no is unique across the whole
+          // Distinct dispatch numbers: dispatch_no is unique across the whole
           // table, not per client, and these are two different customers.
-          rawRow({ rowNumber: 4, clientName: `${stem}ith Graphics`, poNo: "Z-1", challanNo: uniq("C") }),
-          rawRow({ rowNumber: 5, clientName: `${stem}obia Trading House`, poNo: "Z-2", challanNo: uniq("C") }),
+          rawRow({ rowNumber: 4, clientName: `${stem}ith Graphics`, poNo: "Z-1", dispatchNo: uniq("C") }),
+          rawRow({ rowNumber: 5, clientName: `${stem}obia Trading House`, poNo: "Z-2", dispatchNo: uniq("C") }),
         ],
         [other],
       );
@@ -464,12 +464,12 @@ describe("import undo", () => {
       const counts = await importRows(
         tx,
         [
-          rawRow({ rowNumber: 4, clientName: existing.name, poNo: "E-1", challanNo: uniq("C") }),
+          rawRow({ rowNumber: 4, clientName: existing.name, poNo: "E-1", dispatchNo: uniq("C") }),
           rawRow({
             rowNumber: 5,
             clientName: `Zenith Graphics ${uniq("")}`,
             poNo: "Z-1",
-            challanNo: uniq("C"),
+            dispatchNo: uniq("C"),
           }),
         ],
         [existing],

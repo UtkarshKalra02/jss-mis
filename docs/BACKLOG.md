@@ -1470,3 +1470,66 @@ reopened — does not belong in a function that runs on every dispatch.
 **How it would show up:** somebody reopens a job, tells the client the balance is
 coming, and finds it Closed again the next time they look, with no record of
 anyone closing it.
+
+## The outward challan generator (asked for 31 Dec 2026, not built)
+
+Utkarsh: *"I also need a full challan generator for anything that goes out.
+Keep it different from Dispatch."* Removing the dispatch challan (CC20) was the
+prerequisite. The generator itself is not built.
+
+**What exists already:** `JW-YYYY-NNNN` numbers for `job_work_out`, since P17,
+with a comment explaining why they are a separate series from the dispatch's
+own. `job_work_in` has `our_challan_no` for a party's material going back.
+
+**What does not exist:** any printable document for either. The `(print)` group
+now holds costing, items, job cards, planning and press runs — nothing for job
+work in or out.
+
+**What "anything that goes out" has to cover**, by what the schema already
+knows: material sent to a vendor for a process (`job_work_out`, with
+`sent_qty`, the processes and the expected-back date), and a party's own
+material going back to them when the work is done (`job_work_in`, whose
+`our_challan_no` is the number it would carry). Both are goods leaving the
+building on a document somebody signs for, and neither is a sale.
+
+**The rule that constrains it:** rule 5. Quantities, descriptions, dates and
+references — no rates, no amounts, no GST. The deleted dispatch challan is the
+shape to copy for that, not for its purpose.
+
+## Does HSL coating sit on a laminated sheet? (31 Dec 2026)
+
+`costing_sheet` refuses varnish together with lamination at the database level,
+because the rulebook names charging both as the mistake to prevent. HSL coating
+and primer were deliberately **not** given that treatment — nobody has said they
+conflict with anything, and refusing a combination on a guess would reject real
+jobs. If either cannot coexist with lamination, varnish or UV, it is one CHECK
+and one test.
+
+## The importer's dispatch-number column (31 Dec 2026)
+
+`format.ts` now offers a column headed **Dispatch no**, which still behaves as a
+grouping key: blank allocates one, repeating it puts several rows on one
+dispatch note. Production's one non-CH dispatch, `"77"`, came in through that
+column — so the office may well be typing **Busy's** challan number there. If
+so, the column should feed `busy_challan_no` and the DN should always be
+allocated. CC20 preserved the existing behaviour rather than guess.
+
+## Eighths of a bundle? (31 Dec 2026)
+
+0068 admits multiples of 0.25 — halves and quarters — enforced identically by
+`job_card_paper_qty_quarter`, `press_run_paper_qty_quarter`, a zod refine in
+both validation modules, and `step={0.25}` on the shared input. If an eighth or
+a third turns out to be a real quantity, all four have to move together, or
+somebody is refused in one place for something the others allow.
+
+## Other quantities that are still whole numbers
+
+0068 changed `paper_qty` only. These are still `integer`, deliberately, and
+each would round rather than refuse if a fraction ever reached it:
+
+- `paper_parts` — a sheet is not cut into two and a half pieces.
+- `paper_sheets_per_bundle` — a bundle does not hold 500.5 sheets.
+- `planned_qty`, `ordered_qty`, `dispatched_qty` — pieces, not bundles.
+
+Listed so that the next person asking "can this take a half" has the answer
+without reading four schema files.

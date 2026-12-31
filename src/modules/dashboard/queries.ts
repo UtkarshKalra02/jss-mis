@@ -275,7 +275,7 @@ export async function wipByStage(runner: Runner = db): Promise<WipStage[]> {
 
 export type TodaysChallan = {
   dispatchId: string;
-  challanNo: string;
+  dispatchNo: string;
   clientCode: string;
   clientName: string;
   status: string;
@@ -338,7 +338,7 @@ export async function todaysDispatch(runner: Runner = db): Promise<TodaysDispatc
     runner
       .select({
         dispatchId: dispatch.id,
-        challanNo: dispatch.challanNo,
+        dispatchNo: dispatch.dispatchNo,
         clientCode: client.code,
         clientName: client.name,
         status: dispatch.status,
@@ -357,7 +357,7 @@ export async function todaysDispatch(runner: Runner = db): Promise<TodaysDispatc
           sql`${dispatch.dispatchDate} = today_ist()`,
         ),
       )
-      .orderBy(desc(dispatch.challanNo)),
+      .orderBy(desc(dispatch.dispatchNo)),
 
     runner
       .select({

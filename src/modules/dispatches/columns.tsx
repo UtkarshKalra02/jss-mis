@@ -9,23 +9,23 @@ import { cn } from "@/lib/utils";
 import type { DispatchRow } from "./queries";
 
 /**
- * The challan grid.
+ * The dispatch note grid.
  *
  * Cancelled is the only status coloured, because it is the only one that
- * changes what the numbers mean: a cancelled challan consumes no order
+ * changes what the numbers mean: a cancelled dispatch note consumes no order
  * quantity, so its line count and pieces are shown but do not count.
  */
 export const dispatchColumns: LegacyColumnDef<DispatchRow>[] = [
   {
-    accessorKey: "challanNo",
-    header: "Challan",
+    accessorKey: "dispatchNo",
+    header: "Dispatch note",
     meta: { filterable: true, width: "9rem" },
     cell: ({ row }) => (
       <Link
         href={`/dispatch/${row.original.id}`}
         className="text-primary font-medium tabular-nums hover:underline"
       >
-        {row.original.challanNo}
+        {row.original.dispatchNo}
       </Link>
     ),
   },
@@ -71,19 +71,6 @@ export const dispatchColumns: LegacyColumnDef<DispatchRow>[] = [
       >
         {row.original.status}
       </span>
-    ),
-  },
-  {
-    id: "print",
-    header: "",
-    meta: { width: "4.5rem" },
-    cell: ({ row }) => (
-      <Link
-        href={`/dispatch/${row.original.id}/print`}
-        className="text-muted-foreground text-[12px] hover:underline"
-      >
-        Print
-      </Link>
     ),
   },
 ];

@@ -80,8 +80,8 @@ async function scenario(tx: Tx) {
 
   const [d] = (
     await tx.execute(
-      sql`insert into dispatch (challan_no, client_id, dispatch_date, status)
-          values (${uniq("CH-")}, ${c!.id}, today_ist(), 'Dispatched') returning id`,
+      sql`insert into dispatch (dispatch_no, client_id, dispatch_date, status)
+          values (${uniq("DN-")}, ${c!.id}, today_ist(), 'Dispatched') returning id`,
     )
   ).rows as { id: string }[];
 

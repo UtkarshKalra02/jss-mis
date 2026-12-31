@@ -5,7 +5,7 @@ import { dispatchStatusEnum } from "@/db/schema/enums";
 /**
  * Dispatch entry validation — spec 6.8, ENTRY ONLY in Phase 2.
  *
- * No challan print and no OTD dashboard here; both are Phase 3. What this
+ * No money here; Busy is the book of record for that. What this
  * covers is getting real deliveries into the system, including the historical
  * ones being backfilled by hand.
  *
@@ -47,6 +47,16 @@ export const dispatchHeaderSchema = z.object({
   vehicleNo: trimmed,
   transporter: trimmed,
   ewayBillNo: trimmed,
+
+  /**
+   * The challan number Busy raised for this delivery. Optional on purpose
+   * (31 Dec 2026): goods leave before the paperwork is raised, and a dispatch
+   * that could not be recorded until somebody had this number would carry a
+   * later dispatch_date than the day the lorry actually left — and that date
+   * is what decides whether a delivery was on time.
+   */
+  busyChallanNo: trimmed,
+
   remarks: trimmed,
 });
 
@@ -60,7 +70,7 @@ export const dispatchLineSchema = z.object({
 });
 
 export const createDispatchSchema = dispatchHeaderSchema.extend({
-  lines: z.array(dispatchLineSchema).min(1, "Add at least one item to the challan."),
+  lines: z.array(dispatchLineSchema).min(1, "Add at least one item to the dispatch note."),
 });
 
 export type DispatchHeaderInput = z.infer<typeof dispatchHeaderSchema>;

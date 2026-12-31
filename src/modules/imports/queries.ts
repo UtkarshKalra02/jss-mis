@@ -100,7 +100,7 @@ export async function findPurchaseOrder(
 export async function findDispatch(
   tx: Tx,
   clientId: string,
-  challanNo: string,
+  dispatchNo: string,
 ): Promise<{ id: string } | null> {
   const [row] = await tx
     .select({ id: dispatch.id })
@@ -108,7 +108,7 @@ export async function findDispatch(
     .where(
       and(
         eq(dispatch.clientId, clientId),
-        eq(dispatch.challanNo, challanNo),
+        eq(dispatch.dispatchNo, dispatchNo),
         isNull(dispatch.deletedAt),
       ),
     )

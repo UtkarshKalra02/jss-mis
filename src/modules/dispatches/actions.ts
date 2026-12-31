@@ -144,6 +144,7 @@ export async function createDispatchAction(
       vehicleNo: formData.get("vehicleNo"),
       transporter: formData.get("transporter"),
       ewayBillNo: formData.get("ewayBillNo"),
+      busyChallanNo: formData.get("busyChallanNo"),
       remarks: formData.get("remarks"),
       lines: parseLines(formData),
     });
@@ -152,18 +153,19 @@ export async function createDispatchAction(
     const v = parsed.data;
 
     const result = await db.transaction(async (tx) => {
-      const challanNo = await allocateNumber(tx, "CH", v.dispatchDate);
+      const dispatchNo = await allocateNumber(tx, "DN", v.dispatchDate);
 
       const head = await auditedInsert(
         actor,
         dispatch,
         {
-          challanNo,
+          dispatchNo,
           clientId: v.clientId,
           dispatchDate: v.dispatchDate,
           vehicleNo: orNull(v.vehicleNo),
           transporter: orNull(v.transporter),
           ewayBillNo: orNull(v.ewayBillNo),
+          busyChallanNo: orNull(v.busyChallanNo),
           status: v.status,
           remarks: orNull(v.remarks),
         },
@@ -205,7 +207,7 @@ export async function createDispatchAction(
 
     return ok({
       message:
-        `${result.head.challanNo} saved with ${v.lines.length} line${v.lines.length === 1 ? "" : "s"}` +
+        `${result.head.dispatchNo} saved with ${v.lines.length} line${v.lines.length === 1 ? "" : "s"}` +
         (v.status !== CONSUMES
           ? ` as a ${v.status.toLowerCase()}. Nothing is delivered until it is marked Dispatched.`
           : result.completed > 0
@@ -253,6 +255,7 @@ export async function updateDispatchHeaderAction(
       vehicleNo: formData.get("vehicleNo"),
       transporter: formData.get("transporter"),
       ewayBillNo: formData.get("ewayBillNo"),
+      busyChallanNo: formData.get("busyChallanNo"),
       remarks: formData.get("remarks"),
     });
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
@@ -271,6 +274,7 @@ export async function updateDispatchHeaderAction(
           vehicleNo: orNull(v.vehicleNo),
           transporter: orNull(v.transporter),
           ewayBillNo: orNull(v.ewayBillNo),
+          busyChallanNo: orNull(v.busyChallanNo),
           remarks: orNull(v.remarks),
         },
         tx,
@@ -292,7 +296,7 @@ export async function updateDispatchHeaderAction(
 
     return ok({
       message: becomingConsuming
-        ? `${existing.challanNo} marked dispatched` +
+        ? `${existing.dispatchNo} marked dispatched` +
           (completed > 0
             ? `. ${completed} item${completed === 1 ? "" : "s"} now fully delivered.`
             : ".")
@@ -319,7 +323,7 @@ export async function addDispatchLineAction(
     const head = await getDispatch(dispatchId);
     if (!head) return fail("That dispatch no longer exists.");
     if (head.status === "Cancelled") {
-      return fail("This challan is cancelled. Reinstate it before adding lines.");
+      return fail("This dispatch note is cancelled. Reinstate it before adding lines.");
     }
 
     const parsed = dispatchLineSchema.safeParse({
@@ -428,11 +432,11 @@ export async function setDispatchCancelledAction(
 
     return ok({
       message: cancel
-        ? `${existing.challanNo} cancelled. Its quantity is owed again.`
-        : `${existing.challanNo} reinstated.`,
+        ? `${existing.dispatchNo} cancelled. Its quantity is owed again.`
+        : `${existing.dispatchNo} reinstated.`,
     });
   } catch (error) {
     unstable_rethrow(error);
-    return fail(actionError(error, "Could not change the challan."));
+    return fail(actionError(error, "Could not change the dispatch note."));
   }
 }

@@ -463,6 +463,27 @@
       "when": 1798652162022,
       "tag": "0065_auto_close_below_a_share",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798652163022,
+      "tag": "0066_dispatch_note_not_challan",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1798652164022,
+      "tag": "0067_costing_hsl_and_primer",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1798652165022,
+      "tag": "0068_half_paper_units",
+      "breakpoints": true
     }
   ]
 }

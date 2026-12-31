@@ -83,7 +83,7 @@ async function deliver(tx: Tx, clientId: string, itemId: string, qty: number) {
     SYSTEM_ACTOR,
     dispatch,
     {
-      challanNo: await allocateNumber(tx, "CH", d!.d),
+      dispatchNo: await allocateNumber(tx, "DN", d!.d),
       clientId,
       dispatchDate: d!.d,
       status: "Dispatched",

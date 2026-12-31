@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  numeric,
   pgTable,
   text,
   timestamp,
@@ -139,7 +140,18 @@ export const pressRun = pgTable(
     paperSize: text(),
     paperGsm: text(),
     paperFinish: text(),
-    paperQty: integer(),
+    /*
+     * QUARTERS ALLOWED (31 Dec 2026). Half a ream is a real quantity in a
+     * godown, so this is numeric, not integer — and the type matters more than
+     * the validator: Postgres ROUNDS on assignment to integer rather than
+     * refusing, so 2.5 reams reaching an integer column became 3, which is 500
+     * sheets out of nowhere in the figure the godown issues against.
+     *
+     * Read back as a string by the driver and converted to a number at the
+     * query boundary, the way costing handles money. Everything downstream —
+     * paperCount(), the printed card — still takes a number.
+     */
+    paperQty: numeric({ precision: 12, scale: 2 }),
     paperBundle: paperBundleEnum(),
     /**
      * Sheets in one bundle, when the bundle is the manual kind (V1).
@@ -188,6 +200,15 @@ export const pressRun = pgTable(
       sql`${t.wastageQty} is null or ${t.wastageQty} >= 0`,
     ),
     check("press_run_paper_qty_positive", sql`${t.paperQty} is null or ${t.paperQty} > 0`),
+    /*
+     * Multiples of a quarter: halves and quarters, nothing else. numeric(12,2)
+     * on its own would admit 2.37 reams, which is not a thing anybody hands
+     * over and which would print 1,185 sheets off a typo. One line to loosen.
+     */
+    check(
+      "press_run_paper_qty_quarter",
+      sql`${t.paperQty} is null or mod(${t.paperQty}, 0.25) = 0`,
+    ),
     check("press_run_paper_parts_positive", sql`${t.paperParts} is null or ${t.paperParts} > 0`),
     // Same pairing rule as the card's — see job_card_paper_bundle_required.
     /**
@@ -335,7 +356,18 @@ export const jobCard = pgTable(
      * by `paperCount()` wherever they are shown, on non-negotiable 2's rule:
      * a stored total is right until somebody corrects the quantity.
      */
-    paperQty: integer(),
+    /*
+     * QUARTERS ALLOWED (31 Dec 2026). Half a ream is a real quantity in a
+     * godown, so this is numeric, not integer — and the type matters more than
+     * the validator: Postgres ROUNDS on assignment to integer rather than
+     * refusing, so 2.5 reams reaching an integer column became 3, which is 500
+     * sheets out of nowhere in the figure the godown issues against.
+     *
+     * Read back as a string by the driver and converted to a number at the
+     * query boundary, the way costing handles money. Everything downstream —
+     * paperCount(), the printed card — still takes a number.
+     */
+    paperQty: numeric({ precision: 12, scale: 2 }),
     paperBundle: paperBundleEnum(),
     /**
      * Sheets in one bundle, when the bundle is the manual kind (V1).
@@ -446,6 +478,11 @@ export const jobCard = pgTable(
       sql`${t.wastageQty} is null or ${t.wastageQty} >= 0`,
     ),
     check("job_card_paper_qty_positive", sql`${t.paperQty} is null or ${t.paperQty} > 0`),
+    /* Quarters only — see press_run_paper_qty_quarter. */
+    check(
+      "job_card_paper_qty_quarter",
+      sql`${t.paperQty} is null or mod(${t.paperQty}, 0.25) = 0`,
+    ),
     check("job_card_paper_parts_positive", sql`${t.paperParts} is null or ${t.paperParts} > 0`),
 
     /**

@@ -655,10 +655,10 @@ function TodayPanel({
                 <p className="truncate">
                   {canSeeDispatch ? (
                     <Link href={`/dispatch/${c.dispatchId}`} className="text-primary tabular-nums hover:underline">
-                      {c.challanNo}
+                      {c.dispatchNo}
                     </Link>
                   ) : (
-                    <span className="tabular-nums">{c.challanNo}</span>
+                    <span className="tabular-nums">{c.dispatchNo}</span>
                   )}
                   <span className="ml-2" title={c.clientName}>
                     {c.clientCode}

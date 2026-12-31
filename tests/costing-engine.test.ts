@@ -620,6 +620,74 @@ describe("what it asks for rather than inventing", () => {
     expect(line(cost({ pvc: 2400 }), "PVC")).toBe(2400);
   });
 
+  /* ------------------------------------------------------------------ */
+  /* HSL coating and primer — 31 Dec 2026                                  */
+  /*                                                                       */
+  /* "Add HSL Coating and Primer cost as well (optional) in costing which   */
+  /* will be added manually." Built on the PVC pattern deliberately: both   */
+  /* are amounts with no rate behind them, so silence means the job has     */
+  /* none and neither may nag on a costing it has nothing to do with.       */
+  /* ------------------------------------------------------------------ */
+
+  it("leaves HSL coating and primer off the sheet entirely until they are typed", () => {
+    const bare = cost({});
+    expect(bare.lines.some((l) => l.component === "HSL coating")).toBe(false);
+    expect(bare.lines.some((l) => l.component === "Primer")).toBe(false);
+
+    expect(line(cost({ hslCoating: 1850 }), "HSL coating")).toBe(1850);
+    expect(line(cost({ primer: 640 }), "Primer")).toBe(640);
+  });
+
+  it("never asks for either of them, the way it asks for labour and freight", () => {
+    /*
+     * The asymmetry IS the feature. Labour and freight are on every job, so
+     * silence about them is a question. A coating on a minority of jobs would
+     * put two dead questions on every costing, and noise in that list is what
+     * makes people stop reading it — which is how a real unresolved head gets
+     * missed.
+     */
+    // labour and freight back to UNANSWERED. The shared fixture confirms them
+    // as nil so that other tests can ignore them, which means `cost({})` has
+    // an empty unresolved list — the contrast this test is about only exists
+    // once they are genuinely unanswered again.
+    const r = cost({ labour: undefined, freight: undefined });
+    expect(r.unresolved.join(" ")).toContain("Labour");
+    expect(r.unresolved.join(" ")).toContain("Freight");
+    expect(r.unresolved.join(" ")).not.toContain("HSL");
+    expect(r.unresolved.join(" ")).not.toContain("Primer");
+    expect(r.missing.join(" ")).not.toContain("HSL");
+    expect(r.missing.join(" ")).not.toContain("Primer");
+  });
+
+  it("treats a typed zero as an answer, not as silence", () => {
+    const r = cost({ hslCoating: 0, primer: 0 });
+    expect(line(r, "HSL coating")).toBe(0);
+    expect(line(r, "Primer")).toBe(0);
+    expect(r.lines.find((l) => l.component === "HSL coating")!.basis).toContain("nil");
+    expect(r.lines.find((l) => l.component === "Primer")!.basis).toContain("nil");
+  });
+
+  it("adds both into the total, and nothing else changes", () => {
+    const before = cost({ labour: 0, freight: 0 });
+    const after = cost({ labour: 0, freight: 0, hslCoating: 1850, primer: 640 });
+    expect(after.total - before.total).toBeCloseTo(2490, 2);
+  });
+
+  it("puts them with the surface work, not after freight", () => {
+    /*
+     * Order is not cosmetic here: these lines are read off a printed
+     * breakdown by somebody checking a quotation against how the job is
+     * actually made. A coating listed after freight and forwarding reads as
+     * an afterthought nobody can place.
+     */
+    const r = cost({ labour: 0, freight: 0, hslCoating: 1850, primer: 640, varnish: true });
+    const at = (c: string) => r.lines.findIndex((l) => l.component === c);
+    expect(at("HSL coating")).toBeGreaterThan(-1);
+    expect(at("HSL coating")).toBeLessThan(at("Labour"));
+    expect(at("Primer")).toBeLessThan(at("Labour"));
+    expect(at("HSL coating")).toBeLessThan(at("Freight and forwarding"));
+  });
+
   it("asks for ups and for the quantity being quoted", () => {
     const r = cost({});
     expect(r.missing.join(" ")).toContain("UPS");

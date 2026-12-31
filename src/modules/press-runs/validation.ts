@@ -57,9 +57,18 @@ export const runSheetSchema = z.object({
   paperQty: absentOrBlank(
     z.coerce
       .number()
-      .int("Quantity must be a whole number of bundles.")
       .positive("Quantity must be more than zero.")
-      .max(9_999_999),
+      .max(9_999_999)
+      /*
+       * QUARTERS, not whole bundles (31 Dec 2026). Half a ream is a real
+       * quantity in a godown. The bound is on the STEP rather than on being
+       * whole: 2.37 reams is not something anybody hands over, and it would
+       * print 1,185 sheets off a typo. Multiplying by 4 before the test
+       * avoids asking a float whether 2.5 %% 0.25 is exactly zero.
+       */
+      .refine((n) => Number.isInteger(n * 4), {
+        message: "Quantity goes in whole bundles or quarters — 2, 2.25, 2.5, 2.75.",
+      }),
   ),
   paperBundle: absentOrBlank(z.enum(paperBundleEnum.enumValues)),
 

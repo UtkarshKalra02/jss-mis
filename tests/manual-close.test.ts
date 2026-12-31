@@ -478,12 +478,12 @@ describe("the reason a person has to type", () => {
 /* OTD sees a job closed by hand — section AA                                 */
 /* -------------------------------------------------------------------------- */
 
-/** One dispatched challan against an item, on a given date. */
+/** One dispatched note against an item, on a given date. */
 async function dispatchSome(tx: Tx, itemId: string, qty: number, on: string) {
   const [d] = (
     await tx.execute(
-      sql`insert into dispatch (challan_no, client_id, dispatch_date, status)
-          select ${uniq("CH")}, po.client_id, ${on}::date, 'Dispatched'
+      sql`insert into dispatch (dispatch_no, client_id, dispatch_date, status)
+          select ${uniq("DN")}, po.client_id, ${on}::date, 'Dispatched'
           from po_item pi join purchase_order po on po.id = pi.purchase_order_id
           where pi.id = ${itemId}
           returning id`,

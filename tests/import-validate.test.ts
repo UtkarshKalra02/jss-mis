@@ -37,7 +37,7 @@ const row = (over: Partial<RawRow> = {}): RawRow => ({
   committedDate: "20/04/2026",
   dispatchDate: "18/04/2026",
   dispatchedQty: "1000",
-  challanNo: "CH-99",
+  dispatchNo: "CH-99",
   ...over,
 });
 
@@ -282,7 +282,7 @@ describe("validateRows — errors block one row only", () => {
   });
 
   it("accepts a job that has not been dispatched at all", () => {
-    const result = validate([row({ dispatchedQty: "", dispatchDate: "", challanNo: "" })]);
+    const result = validate([row({ dispatchedQty: "", dispatchDate: "", dispatchNo: "" })]);
     expect(result.rows[0]!.status).toBe("ok");
     expect(result.rows[0]!.parsed!.dispatchedQty).toBe(0);
     expect(result.rows[0]!.parsed!.challanKey).toBeNull();
@@ -354,8 +354,8 @@ describe("validateRows — grouping", () => {
 
   it("puts two rows sharing a challan number on ONE dispatch", () => {
     const result = validate([
-      row({ rowNumber: 2, itemName: "Outer carton", challanNo: "CH-77" }),
-      row({ rowNumber: 3, itemName: "Inner tray", challanNo: "CH-77" }),
+      row({ rowNumber: 2, itemName: "Outer carton", dispatchNo: "CH-77" }),
+      row({ rowNumber: 3, itemName: "Inner tray", dispatchNo: "CH-77" }),
     ]);
 
     expect(result.rows[0]!.parsed!.challanKey).toBe(result.rows[1]!.parsed!.challanKey);
@@ -365,8 +365,8 @@ describe("validateRows — grouping", () => {
     // Otherwise every un-numbered delivery in the file would merge into one
     // challan, which is not what happened.
     const result = validate([
-      row({ rowNumber: 2, itemName: "Outer carton", challanNo: "" }),
-      row({ rowNumber: 3, itemName: "Inner tray", challanNo: "" }),
+      row({ rowNumber: 2, itemName: "Outer carton", dispatchNo: "" }),
+      row({ rowNumber: 3, itemName: "Inner tray", dispatchNo: "" }),
     ]);
 
     expect(result.rows[0]!.parsed!.challanKey).not.toBe(result.rows[1]!.parsed!.challanKey);
@@ -374,8 +374,8 @@ describe("validateRows — grouping", () => {
 
   it("does not merge the same challan number across different clients", () => {
     const result = validate([
-      row({ rowNumber: 2, clientName: "NAT", challanNo: "1" }),
-      row({ rowNumber: 3, clientName: "MUL", challanNo: "1", poNo: "MUL-1" }),
+      row({ rowNumber: 2, clientName: "NAT", dispatchNo: "1" }),
+      row({ rowNumber: 3, clientName: "MUL", dispatchNo: "1", poNo: "MUL-1" }),
     ]);
 
     // The database refuses a mixed-client challan (C8); this stops the

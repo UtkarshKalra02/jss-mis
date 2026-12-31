@@ -81,8 +81,8 @@ async function event(tx: Tx, poItemId: string, stageCode: string) {
 async function dispatch(tx: Tx, item: { id: string }, clientId: string, qty: number) {
   const [d] = (
     await tx.execute(
-      sql`insert into dispatch (challan_no, client_id, dispatch_date, status)
-          values (${uniq("CH")}, ${clientId}, ${todayIST()}::date, 'Dispatched')
+      sql`insert into dispatch (dispatch_no, client_id, dispatch_date, status)
+          values (${uniq("DN")}, ${clientId}, ${todayIST()}::date, 'Dispatched')
           returning id`,
     )
   ).rows as { id: string }[];

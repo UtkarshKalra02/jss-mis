@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
+import { paperQtyOut } from "@/modules/job-cards/paper";
 import { db } from "@/db";
 import { auditedInsert, auditedSoftDelete, auditedUpdate, type Actor } from "@/db/audit";
 import { jobCard, pressRun } from "@/db/schema";
@@ -266,7 +267,7 @@ export async function updateRunSheetAction(
       paperSize: v.paperSize ?? null,
       paperGsm: v.paperGsm ?? null,
       paperFinish: v.paperFinish ?? null,
-      paperQty: v.paperQty ?? null,
+      paperQty: paperQtyOut(v.paperQty),
       paperSheetsPerBundle: v.paperSheetsPerBundle ?? null,
       paperBundle: v.paperBundle ?? null,
       paperParts: v.paperParts ?? null,

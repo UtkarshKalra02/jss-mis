@@ -4,6 +4,8 @@ import {
   isManualBundle,
   paperCount,
   paperQuantityLine,
+  paperQtyIn,
+  paperQtyOut,
   paperWorking,
   partsLine,
   sheetsInBundle,
@@ -259,5 +261,97 @@ describe("pieces off the run", () => {
     const c = paperCount({ qty: null, bundle: "Packet", parts: 2, ups: 4 });
     expect(c.pieces).toBeNull();
     expect(c.sheetsPerBundle).toBe(100);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Half and quarter bundles — 31 Dec 2026                                      */
+/*                                                                             */
+/* Utkarsh: "Add something like we can use .5 paper units as well in the job    */
+/* card." The quantity became numeric(12,2) in 0068 because an integer column   */
+/* does not REFUSE a fraction, it rounds one — 2.5 became 3 on the dev branch,  */
+/* which is 500 sheets out of nothing in the figure the godown issues against.  */
+/* -------------------------------------------------------------------------- */
+
+describe("half and quarter bundles", () => {
+  it("counts a half of each fixed bundle exactly", () => {
+    // Every fixed bundle size divides cleanly by a quarter, so none of these
+    // needs rounding at all — which is the reason quarters were the step
+    // chosen rather than arbitrary decimals.
+    expect(paperCount({ qty: 2.5, bundle: "Packet", parts: null }).parentSheets).toBe(250);
+    expect(paperCount({ qty: 2.5, bundle: "Ream", parts: null }).parentSheets).toBe(1250);
+    expect(paperCount({ qty: 2.5, bundle: "Gross", parts: null }).parentSheets).toBe(360);
+
+    expect(paperCount({ qty: 0.5, bundle: "Ream", parts: null }).parentSheets).toBe(250);
+    expect(paperCount({ qty: 0.25, bundle: "Ream", parts: null }).parentSheets).toBe(125);
+    expect(paperCount({ qty: 0.75, bundle: "Packet", parts: null }).parentSheets).toBe(75);
+    expect(paperCount({ qty: 0.25, bundle: "Gross", parts: null }).parentSheets).toBe(36);
+  });
+
+  it("carries the fraction through parts and ups", () => {
+    const c = paperCount({ qty: 2.5, bundle: "Ream", parts: 2, ups: 4 });
+    expect(c.parentSheets).toBe(1250);
+    expect(c.pressSheets).toBe(2500);
+    expect(c.pieces).toBe(10_000);
+  });
+
+  it("floors a fraction that lands between two sheets", () => {
+    /*
+     * The only way to a fractional sheet count: a MANUAL bundle of an odd
+     * size. 2.5 × 7 is 17.5, and there is no half of a sheet to hand over —
+     * printing "17.5 sheets" on a card at the press is not a number anybody
+     * can act on. Down rather than nearest, because rounding up invents a
+     * sheet that is not in the godown.
+     */
+    expect(paperCount({ qty: 2.5, bundle: "Bundle", sheetsPerBundle: 7, parts: null }).parentSheets).toBe(17);
+    expect(paperCount({ qty: 0.5, bundle: "Bundle", sheetsPerBundle: 9, parts: null }).parentSheets).toBe(4);
+
+    // And the floor does not disturb a case that was already whole — which is
+    // what makes it safe on every card that existed before 0068.
+    expect(paperCount({ qty: 3, bundle: "Bundle", sheetsPerBundle: 7, parts: null }).parentSheets).toBe(21);
+    expect(paperCount({ qty: 2.5, bundle: "Bundle", sheetsPerBundle: 8, parts: null }).parentSheets).toBe(20);
+  });
+
+  it("says a fractional quantity the way the godown says it", () => {
+    expect(paperQuantityLine({ paperQty: 2.5, paperBundle: "Ream" })).toBe("2.5 reams");
+    expect(paperQuantityLine({ paperQty: 0.5, paperBundle: "Packet" })).toBe("0.5 packets");
+    // Gross still does not pluralise, fraction or not.
+    expect(paperQuantityLine({ paperQty: 1.5, paperBundle: "Gross" })).toBe("1.5 gross");
+    expect(paperWorking({ qty: 2.5, bundle: "Ream" })).toBe("2.5 reams × 500");
+  });
+});
+
+describe("the numeric boundary", () => {
+  it("turns a stored numeric string into a number, and back", () => {
+    // The driver hands a numeric back as "2.50". One conversion in each
+    // direction, so there is a single answer to what shape a paper quantity
+    // is at each side of the database.
+    expect(paperQtyIn("2.50")).toBe(2.5);
+    expect(paperQtyIn("5.00")).toBe(5);
+    expect(paperQtyIn("0.25")).toBe(0.25);
+    expect(paperQtyIn(null)).toBeNull();
+    expect(paperQtyIn(undefined)).toBeNull();
+
+    expect(paperQtyOut(2.5)).toBe("2.50");
+    expect(paperQtyOut(5)).toBe("5.00");
+    expect(paperQtyOut(null)).toBeNull();
+  });
+
+  it("refuses to hand NaN downstream", () => {
+    /*
+     * NaN would not stop anywhere: it would multiply through every figure in
+     * paperCount and print "NaN sheets" on a card at the press. Null at the
+     * boundary is the only place it can be caught once.
+     */
+    expect(paperQtyIn("not a number")).toBeNull();
+    expect(paperQtyIn("")).toBeNull();
+    expect(paperQtyOut(Number.NaN)).toBeNull();
+    expect(paperQtyOut(Number.POSITIVE_INFINITY)).toBeNull();
+  });
+
+  it("round-trips a half without drift", () => {
+    for (const q of [0.25, 0.5, 0.75, 1, 2.5, 17.25, 9_999_999]) {
+      expect(paperQtyIn(paperQtyOut(q))).toBe(q);
+    }
   });
 });

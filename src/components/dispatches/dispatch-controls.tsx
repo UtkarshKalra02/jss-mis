@@ -65,6 +65,7 @@ export function DispatchHeaderForm({
     vehicleNo: string | null;
     transporter: string | null;
     ewayBillNo: string | null;
+    busyChallanNo: string | null;
     remarks: string | null;
   };
 }) {
@@ -74,7 +75,7 @@ export function DispatchHeaderForm({
   return (
     <form action={formAction} className="rounded-lg border p-4">
       <input type="hidden" name="id" value={head.id} />
-      <h2 className="text-sm font-medium">Challan details</h2>
+      <h2 className="text-sm font-medium">Dispatch note details</h2>
 
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
@@ -130,6 +131,20 @@ export function DispatchHeaderForm({
             defaultValue={head.ewayBillNo ?? ""}
             className="tabular-nums"
           />
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor={`${formId}-busy`}>Busy challan no</Label>
+          <Input
+            id={`${formId}-busy`}
+            name="busyChallanNo"
+            defaultValue={head.busyChallanNo ?? ""}
+            className="tabular-nums"
+            placeholder="Leave blank, fill in later"
+          />
+          <p className="text-muted-foreground text-[12px]">
+            The challan Busy raised for this delivery.
+          </p>
         </div>
 
         <div className="space-y-2">
@@ -258,7 +273,7 @@ export function RemoveDispatchLine({
         size="sm"
         variant="ghost"
         className="text-muted-foreground hover:text-overdue h-7 px-2 text-[11px]"
-        aria-label={`Remove ${itemCode} from this challan`}
+        aria-label={`Remove ${itemCode} from this dispatch note`}
       >
         Remove
       </Button>
@@ -273,11 +288,11 @@ export function RemoveDispatchLine({
 
 export function DispatchCancelControl({
   dispatchId,
-  challanNo,
+  dispatchNo,
   status,
 }: {
   dispatchId: string;
-  challanNo: string;
+  dispatchNo: string;
   status: string;
 }) {
   const [state, formAction] = useActionState(setDispatchCancelledAction, initialState);
@@ -286,18 +301,18 @@ export function DispatchCancelControl({
   return (
     <section className="border-overdue/30 rounded-lg border p-4">
       <h2 className="text-sm font-medium">
-        {cancelled ? "Reinstate challan" : "Cancel challan"}
+        {cancelled ? "Reinstate dispatch note" : "Cancel dispatch note"}
       </h2>
       <p className="text-muted-foreground mt-1 text-[13px]">
         {cancelled
-          ? `${challanNo} counts against the order again, and its items go back to being delivered.`
-          : `${challanNo} stops consuming order quantity — every item on it is owed again. The challan and its lines stay, marked cancelled, and the DISPATCHED stage events it wrote remain in the timeline because they happened.`}
+          ? `${dispatchNo} counts against the order again, and its items go back to being delivered.`
+          : `${dispatchNo} stops consuming order quantity — every item on it is owed again. The note and its lines stay, marked cancelled, and the DISPATCHED stage events it wrote remain in the timeline because they happened.`}
       </p>
 
       <form action={formAction} className="mt-3">
         <input type="hidden" name="id" value={dispatchId} />
         <input type="hidden" name="cancel" value={cancelled ? "false" : "true"} />
-        <Submit label={cancelled ? "Reinstate" : "Cancel challan"} variant="outline" />
+        <Submit label={cancelled ? "Reinstate" : "Cancel dispatch note"} variant="outline" />
       </form>
       <Feedback state={state} />
     </section>

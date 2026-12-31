@@ -65,7 +65,7 @@ async function challan(
     SYSTEM_ACTOR,
     dispatch,
     {
-      challanNo: await allocateNumber(tx, "CH", args.dispatchDate),
+      dispatchNo: await allocateNumber(tx, "DN", args.dispatchDate),
       clientId: args.clientId,
       dispatchDate: args.dispatchDate,
       status: args.status ?? "Dispatched",
