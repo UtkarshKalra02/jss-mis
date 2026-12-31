@@ -53,3 +53,25 @@ const pool = new Pool({ connectionString: env.DATABASE_URL });
 export const db = drizzle(pool, { schema, casing: "snake_case" });
 
 export type Db = typeof db;
+
+/**
+ * Hands this module's pool back so a caller can close it.
+ *
+ * FOR THE TEST RUN, not for the app — Next keeps one pool for the life of the
+ * server process and closing it would be wrong there.
+ *
+ * Vitest gives each test FILE its own module graph, so each file constructs its
+ * own Pool here. Nothing closed them, so a full run left one pool per file open
+ * against Neon with its WebSockets still held. At 76 files the run was green; at
+ * 81 it exhausted the connection limit and 184 queries came back "Received
+ * network error or non-101 status code" — a failed WebSocket upgrade, which
+ * reads like a network fault rather than the resource leak it is. The files that
+ * ran after the limit was hit failed in 35ms, instantly, having passed in
+ * isolation moments before.
+ *
+ * `tests/setup.ts` closes it after each file. Exported rather than closed here
+ * because this module must not know it is under test.
+ */
+export function dbPool() {
+  return pool;
+}
