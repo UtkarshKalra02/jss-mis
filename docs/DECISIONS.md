@@ -8382,3 +8382,110 @@ whitespace and single tokens — and who closed it and when are still recorded a
 the actor. Utkarsh's words were "anytime **with proper reasoning**", and the second
 half was already built. Reopening is still available and still clears all three
 columns together.
+
+## CC19 — a residual retires on its share of the order, not just its count (31 Dec 2026)
+
+Utkarsh: *"If an item is owed below 10% of its original quantity, it should be
+closed automatically."*
+
+**There was already a rule, and this does not replace it.** 0043 (14 Oct 2026,
+his own request) closes a part-delivered item whose balance is under a flat
+1,500 pieces once its committed month has passed. It has fired 12 times; 11
+items are short-closed on production today. Asked whether 10% should replace it,
+stand beside it, or both hold, he chose **both must hold**, and added that
+**manual closing stays as it is**.
+
+### Why a flat number alone is mis-calibrated
+
+Measured on production the same day, not assumed. Order sizes run **700 to
+108,000 pieces against a median of 5,000**, so one threshold cannot fit both
+ends. For **84 of 96** open items 10% is stricter than 1,500; for **11** it is
+more generous.
+
+Three real items were one day from being written off by the flat rule alone:
+
+| Item | Ordered | Owed | Share |
+|---|---|---|---|
+| ITM-2026-00373 | 1,000 | 290 | **29%** |
+| ITM-2026-00355 | 3,000 | 1,000 | **33%** |
+| ITM-2026-00379 | 5,000 | 1,105 | **22%** |
+
+Abandoning a third of an order because the balance happens to be under 1,500
+pieces is not what 0043 was for. And at the other end, 10% of a 108,000-piece
+order is **10,800 pieces** — which is why the flat cap stays as the ceiling
+rather than being removed. Neither test works alone.
+
+### The month wait is gone
+
+His call: *"close on quantity alone."* 0043 held a balance open until its
+committed month had passed. Dropping it means the rule fires on the dispatch
+that takes the balance under the line, and no longer depends on a committed date
+existing at all. Two tests that asserted the opposite were rewritten.
+
+### 10% excludes 0043's own founding example, by one point
+
+0043's header reads: *"10,000 ordered, 8,900 delivered, 1,100 still owed. That
+1,100 is never going to be printed."* **That residual is 11%.** It no longer
+retires itself.
+
+This is pinned by a test of its own and named in the Admin help text, because
+the alternative is somebody noticing months later that jobs stopped closing. The
+threshold is a setting — 15 would readmit it — and 0065 added the form to change
+it, which 0043 never did for its own number.
+
+### What it closed on production
+
+Four items, **2,565 pieces** in total: 120 of 4,500 twice (3%), 970 of 10,000
+(10%) and 1,355 of 20,000 (7%). Three of the four score **on time** in v_otd
+(delivered before the committed date, only the tail never run), so OTD moved
+from 73/216 to 76/220.
+
+### The boundary is strict, and two tests were built on it
+
+"Owed below 10%" is read as strictly below. **1,000 of 10,000 is at 10%, not
+below it, so it stays open**; 999 goes. The piece threshold has always been
+strict in the same way (`pending < 1500`), so the pair are consistent.
+
+This surfaced as two failures in `manual-close.test.ts`, both dispatching 9,000
+of 10,000 — a residual of exactly 1,000. Neither was testing the auto-close:
+one was about a manual short close scoring late, the other about an auto-closed
+residual keeping its old scoring. **Both had silently depended on the flat rule
+firing** to put the item into `v_otd` at all, since v_otd admits a part-delivered
+item only once something has closed it. Changed to 9,200 — an 800 residual, 8% —
+so each is about what it names again, and the boundary itself is now pinned by
+its own test.
+
+That is the third set of tests this session found to be passing for a reason
+other than the one in its name.
+
+### A hazard created and recorded rather than fixed
+
+Auto-close leaves `closed_manually_at` NULL, so it is not "manual" — which means
+**an item a person reopens can be auto-closed again at once** if its balance is
+under both thresholds, and with the month wait gone there is no delay to save
+it. Nobody has ever reopened a manually closed job (0 in the audit log), so no
+suppression column was invented for a case that has not happened. But CC17 has
+just given Pradeep the power to close and removed the thirty-day fence, so this
+is about to become reachable. In BACKLOG.
+
+## CC19a — the nightly recompute has never run (31 Dec 2026)
+
+Found while answering the question *why is ITM-2026-00304 still open?* — 20,000
+ordered, 1,355 owed, committed 25 November, satisfying every clause of the flat
+rule and still Open.
+
+**`CRON_SECRET` was never set in Vercel.** The handler fails closed on purpose,
+so `/api/cron/recompute-po-status` has returned **503 every night since it was
+written**. Confirmed without knowing the secret: an unauthenticated request
+returns 503 (unset) rather than 401 (set but wrong).
+
+So the on-write triggers have been carrying the whole system. Anything that
+becomes true through the **passage of time** rather than a write — which is
+exactly what the month wait made this rule depend on — has never been noticed.
+The rule fired 12 times only because a dispatch happened to touch those items.
+
+**Sequencing this mattered.** Today is 31 December. Had the secret been set
+while the old rule was still deployed, the first successful run on 1 January
+would have written off **seven** items — including all three of the small-order
+cases above, at 33%, 29% and 22%. The migration had to land first. It is not
+enough that each step is safe on its own.

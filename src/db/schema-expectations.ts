@@ -396,6 +396,11 @@ export const SCHEMA_EXPECTATIONS: {
     sql: sql`select 1 from app_setting where key = 'auto_close_pending_below'`,
   },
   {
+    what: "auto_close_pending_below_pct",
+    since: "0065_auto_close_below_a_share",
+    sql: sql`select 1 from app_setting where key = 'auto_close_pending_below_pct'`,
+  },
+  {
     what: "the DATA_ENTRY_FULL role",
     since: "0042_data_entry_full_role",
     sql: sql`select 1 from pg_enum e

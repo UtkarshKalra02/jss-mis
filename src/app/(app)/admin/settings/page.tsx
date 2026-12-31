@@ -5,11 +5,19 @@ import { AdcWindowForm } from "@/components/materials/adc-window-form";
 import { GsmToleranceForm } from "@/components/materials/gsm-tolerance-form";
 import { PaymentChaseWindowForm } from "@/components/job-work-in/payment-chase-window-form";
 import { ChaseWindowForm } from "@/components/job-work-out/chase-window-form";
-import { AtRiskWindowForm, AutoCloseBelowForm } from "@/components/stages/settings-form";
+import {
+  AtRiskWindowForm,
+  AutoCloseBelowForm,
+  AutoClosePctForm,
+} from "@/components/stages/settings-form";
 import { getPaymentChaseAfterDays } from "@/modules/job-work-in/queries";
 import { getChaseAfterDays } from "@/modules/job-work-out/queries";
 import { getAdcWindowDays, getGsmTolerancePct } from "@/modules/materials/queries";
-import { getAtRiskWindowDays, getAutoCloseBelow } from "@/modules/stages/queries";
+import {
+  getAtRiskWindowDays,
+  getAutoCloseBelow,
+  getAutoClosePct,
+} from "@/modules/stages/queries";
 
 export const metadata: Metadata = { title: "Settings · JSS MIS" };
 
@@ -19,6 +27,7 @@ export default async function AdminSettingsPage() {
   const [
     atRiskWindowDays,
     autoCloseBelow,
+    autoClosePct,
     gsmTolerancePct,
     adcWindowDays,
     chaseAfterDays,
@@ -27,6 +36,7 @@ export default async function AdminSettingsPage() {
     await Promise.all([
       getAtRiskWindowDays(),
       getAutoCloseBelow(),
+      getAutoClosePct(),
       getGsmTolerancePct(),
       getAdcWindowDays(),
       getChaseAfterDays(),
@@ -49,6 +59,7 @@ export default async function AdminSettingsPage() {
           stop. */}
       <section className="mt-4 rounded-lg border p-4">
         <AutoCloseBelowForm current={autoCloseBelow} />
+        <AutoClosePctForm current={autoClosePct} />
       </section>
 
       <section className="mt-4 rounded-lg border p-4">

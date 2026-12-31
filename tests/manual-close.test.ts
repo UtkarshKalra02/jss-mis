@@ -546,11 +546,19 @@ describe("OTD counts a job closed by hand", () => {
       const { item } = await closableItem(tx, 10_000);
       const actor = await makeUser(tx, "ADMIN");
 
-      // 9,000 of 10,000, delivered well before the committed date.
+      // 9,200 of 10,000, delivered well before the committed date.
+      //
+      // THE RESIDUAL IS DELIBERATELY 800, NOT 1,000 (0065). This test needs the
+      // item to be IN v_otd before the manual close, and the only way a
+      // part-delivered item gets there is for the auto-close to have retired it
+      // — v_otd admits pending <= 0 or status Closed, nothing else. 1,000 of
+      // 10,000 is EXACTLY 10%, and "below 10%" is strictly below, so it no
+      // longer retires and this row used to vanish. 800 is 8%: it retires, and
+      // the test goes back to being about the manual close.
       const early = (
         await tx.execute(sql`select (today_ist() - 70)::text as d`)
       ).rows[0] as { d: string };
-      await dispatchSome(tx, item.id, 9_000, early.d);
+      await dispatchSome(tx, item.id, 9_200, early.d);
 
       // Before the close it is in v_otd and reads ON TIME — the old answer.
       const before = await otdRow(tx, item.id);
@@ -681,9 +689,14 @@ describe("OTD counts a job closed by hand", () => {
       const early = (
         await tx.execute(sql`select (today_ist() - 70)::text as d`)
       ).rows[0] as { d: string };
-      // 9,000 out early; 1,000 residual, under the 1,500 threshold, on a
-      // commitment whose month has passed — T1 closes it by itself.
-      await dispatchSome(tx, item.id, 9_000, early.d);
+      // 9,200 out early; an 800 residual — 8% of the order and under 1,500
+      // pieces, so it passes BOTH tests (0065) and retires by itself.
+      //
+      // It was 9,000 until 0065. That left exactly 10%, and "below 10%" is
+      // strictly below, so the item stayed Open and this test began asserting
+      // Closed against an item nothing had closed. The month no longer plays
+      // any part either — 0065 dropped that wait.
+      await dispatchSome(tx, item.id, 9_200, early.d);
       await recompute(tx, item.id);
 
       expect(await statusOf(tx, item.id)).toBe("Closed");

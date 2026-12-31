@@ -1446,3 +1446,27 @@ event produces the data by itself).
 The adoption problem is not solvable by me. I can make entry easier — CC16 does — but
 "the floor updates the card" is a decision somebody at JSS enforces. Everything in the
 list above is worth less than that happening.
+
+## Auto-close can undo a reopen (found 31 Dec 2026, CC19)
+
+`recompute_po_item_status` reads `closed_manually_at` first, so a manual close
+is never overturned. But a **reopen clears that column**, and the item is then
+judged on arithmetic alone — so a job reopened with a balance under both
+auto-close thresholds is closed again immediately. Since CC19 dropped the month
+wait, there is no longer any delay in which the floor could deliver the balance
+and make the reopen stick.
+
+**Not built, deliberately.** Nobody has ever reopened a manually closed job — 0
+such transitions in `audit_log` — so a suppression column would be machinery for
+a case that has not happened. But CC17 (31 Dec) gave Pradeep the power to close
+and removed the thirty-day fence, so manual closes are about to become common
+and reopens with them.
+
+**If it needs fixing**, the cheap form is a `reopened_at` timestamp set by the
+reopen action, which auto-close skips. One nullable column, and useful in its
+own right. The expensive form — asking `audit_log` whether this item was ever
+reopened — does not belong in a function that runs on every dispatch.
+
+**How it would show up:** somebody reopens a job, tells the client the balance is
+coming, and finds it Closed again the next time they look, with no record of
+anyone closing it.

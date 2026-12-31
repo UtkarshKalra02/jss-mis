@@ -449,6 +449,20 @@
       "when": 1798652162020,
       "tag": "0063_close_a_job_anytime",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798652162021,
+      "tag": "0064_job_card_status_follows_the_floor",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798652162022,
+      "tag": "0065_auto_close_below_a_share",
+      "breakpoints": true
     }
   ]
 }

@@ -13,14 +13,17 @@ import { actionError } from "@/lib/action-error";
 import { computeStageChanges } from "./diff";
 import {
   AT_RISK_SETTING_KEY,
+  AUTO_CLOSE_PCT_SETTING_KEY,
   AUTO_CLOSE_SETTING_KEY,
   getAtRiskWindowDays,
   getAutoCloseBelow,
+  getAutoClosePct,
   listStages,
 } from "./queries";
 import {
   atRiskWindowSchema,
   autoCloseBelowSchema,
+  autoClosePctSchema,
   stageRowSchema,
   type StageRowInput,
 } from "./validation";
@@ -155,6 +158,63 @@ export async function saveAtRiskWindowAction(
  * within a day. Closing a few hundred items inside a form submission, on a
  * number somebody might be mid-way through typing, is the wrong place for it.
  */
+/**
+ * The share of the order below which a residual retires itself (0065).
+ *
+ * Utkarsh, 31 Dec 2026: "If an item is owed below 10% of its original quantity,
+ * it should be closed automatically." It sits BESIDE the piece threshold rather
+ * than replacing it — both tests must pass — because a flat number alone
+ * mis-fires at both ends of an order book running from 700 to 108,000 pieces.
+ *
+ * WHY THIS FORM EXISTS AT ALL. 0043 justified the piece threshold as a setting
+ * on the grounds that "that judgement will change" and Admin can change it
+ * without a deploy. That was only half true for the percentage: the row existed
+ * and nothing on this screen could edit it. It matters more than usual here —
+ * 10% excludes 0043's own founding example, an 1,100 residual on 10,000, by one
+ * percentage point.
+ *
+ * NOTHING IS RECOMPUTED HERE, for the same reason as the piece threshold: the
+ * nightly run picks it up within a day, and closing hundreds of items inside a
+ * form submission on a half-typed number is the wrong place for it.
+ */
+export async function saveAutoClosePctAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireAdmin();
+
+    const parsed = autoClosePctSchema.safeParse(formData.get("autoClosePct"));
+    if (!parsed.success) return fail(parsed.error.issues[0]!.message);
+
+    const next = parsed.data;
+    if (next === (await getAutoClosePct())) return ok("No change.");
+
+    const [row] = await db
+      .select({ id: appSetting.id })
+      .from(appSetting)
+      .where(eq(appSetting.key, AUTO_CLOSE_PCT_SETTING_KEY))
+      .limit(1);
+
+    if (!row) return fail("The auto-close share row is missing. Re-run the migrations.");
+
+    await auditedUpdate(actor, appSetting, row.id, { value: String(next) });
+
+    revalidatePath("/admin/settings");
+    revalidatePath("/dashboard");
+    return ok(
+      next === 0
+        ? "Auto-closing switched off. Nothing will close on a residual."
+        : next === 100
+          ? `The share test is off. Residuals under ${await getAutoCloseBelow()} pieces will close on the piece threshold alone.`
+          : `Residuals under ${next}% of the order will close, provided they are also under ${await getAutoCloseBelow()} pieces.`,
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    return fail(actionError(error, "Could not save the setting."));
+  }
+}
+
 export async function saveAutoCloseBelowAction(
   _prev: FormState,
   formData: FormData,
@@ -183,7 +243,7 @@ export async function saveAutoCloseBelowAction(
     return ok(
       next === 0
         ? "Auto-closing switched off. Nothing will close on a residual."
-        : `Residuals under ${next} will close once their committed month has passed.`,
+        : `Residuals under ${next} pieces will close, provided they are also under ${await getAutoClosePct()}% of the order.`,
     );
   } catch (error) {
     unstable_rethrow(error);

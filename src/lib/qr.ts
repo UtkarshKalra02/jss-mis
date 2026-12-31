@@ -39,14 +39,23 @@ export function qrSvg(content: string, sizePx: number): string {
 }
 
 /**
- * Where a scanned job card should land: the stage update screen, narrowed to
- * that card.
+ * Where a scanned job card should land: that card's own page.
+ *
+ * CHANGED ON 31 DEC 2026 (CC18). CC16 pointed this at
+ * /stage-update?card=JC-… — the open-items grid, narrowed to the card. Utkarsh:
+ * "it should redirect to a page where it shows exactly the job card and an
+ * option to update the stage." He is right, and the old target was the wrong
+ * thing in a specific way: a man holding the sheet already knows which job it
+ * is, and a filtered table asks him to re-establish that before he can act.
+ *
+ * The old URL still works — /stage-update?card=X now redirects here — because
+ * every sheet printed since CC16 carries it in ink and cannot be reissued.
  *
  * The JOB CARD NUMBER, not the row id. It is already printed on the sheet in
- * large type, so when a camera will not focus the number can be typed into the
- * same screen's search by hand — a QR whose fallback is "find an admin" is not
- * a fallback. It also keeps internal ids off the shop floor.
+ * large type, so when a camera will not focus the number can be typed by hand
+ * — a QR whose fallback is "find an admin" is not a fallback. It also keeps
+ * internal ids off the shop floor.
  */
-export function stageUpdateUrlFor(origin: string, jcNo: string): string {
-  return `${origin}/stage-update?card=${encodeURIComponent(jcNo)}`;
+export function scanUrlFor(origin: string, jcNo: string): string {
+  return `${origin}/job-cards/scan/${encodeURIComponent(jcNo)}`;
 }

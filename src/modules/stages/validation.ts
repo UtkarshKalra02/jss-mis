@@ -66,3 +66,16 @@ export const autoCloseBelowSchema = z.coerce
   .int("Must be a whole number of pieces.")
   .min(0, "Cannot be negative. Zero switches the rule off.")
   .max(100000, "That would close almost every part-delivered order. Keep it to a residual.");
+
+/**
+ * The share of the order below which a residual retires itself (0065).
+ *
+ * Capped at 100 rather than at some judgement about what is "too much": 100
+ * means the share test never refuses anything and the piece threshold decides
+ * alone, which is a coherent setting. Above 100 is not a percentage.
+ */
+export const autoClosePctSchema = z.coerce
+  .number()
+  .int("Must be a whole number of per cent.")
+  .min(0, "Cannot be negative. Zero switches the rule off.")
+  .max(100, "A share cannot be over 100%. Use 100 to let the piece threshold decide alone.");

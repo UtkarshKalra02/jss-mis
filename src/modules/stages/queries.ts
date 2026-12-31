@@ -48,6 +48,7 @@ export async function unverifiedStageCount(): Promise<number> {
 
 export const AT_RISK_SETTING_KEY = "at_risk_window_days";
 export const AUTO_CLOSE_SETTING_KEY = "auto_close_pending_below";
+export const AUTO_CLOSE_PCT_SETTING_KEY = "auto_close_pending_below_pct";
 
 export async function getAtRiskWindowDays(): Promise<number> {
   const [row] = await db
@@ -77,5 +78,23 @@ export async function getAutoCloseBelow(): Promise<number> {
 
   const parsed = Number(row?.value);
   return Number.isFinite(parsed) ? parsed : 1500;
+}
+
+/**
+ * The share of the order below which a residual closes itself (0065).
+ *
+ * BOTH tests must pass, so this and getAutoCloseBelow are a pair rather than
+ * alternatives. Fallback matches app_setting_int('auto_close_pending_below_pct',
+ * 10) in 0065, so a missing row degrades identically in SQL and TypeScript.
+ */
+export async function getAutoClosePct(): Promise<number> {
+  const [row] = await db
+    .select({ value: appSetting.value })
+    .from(appSetting)
+    .where(eq(appSetting.key, AUTO_CLOSE_PCT_SETTING_KEY))
+    .limit(1);
+
+  const parsed = Number(row?.value);
+  return Number.isFinite(parsed) ? parsed : 10;
 }
 

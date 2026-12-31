@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { jobCard, jobCardItem, poItem, pressRun, stage } from "@/db/schema";
+import { jobCard, jobCardItem, machine, poItem, pressRun, stage } from "@/db/schema";
 import { vPoItemStatus } from "@/db/views";
 
 import type { StageOption } from "./precedence";
@@ -183,48 +183,135 @@ export async function runCardCounts(runIds: readonly string[]): Promise<Map<stri
  * Deleted cards are not found, so a scan of a withdrawn sheet says the card
  * does not exist instead of quietly resolving to its lines.
  */
-export type ScannedCard = {
+/*
+ * cardByNumber AND ScannedCard WERE HERE, and went with CC18.
+ *
+ * They served the old scan landing: the open-items grid narrowed by ?card=,
+ * which needed only a card's id and its po_item ids. The scan now lands on the
+ * card's own page, which needs the quantities, the committed date and where
+ * each line is — so scannedCardDetail below replaced them rather than sitting
+ * beside them. Two functions that both answer "which card is this?" is how a
+ * screen comes to disagree with the one next to it.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* The scanned card — CC18                                                     */
+/* -------------------------------------------------------------------------- */
+
+export type ScannedLine = {
+  poItemId: string;
+  itemCode: string;
+  itemName: string;
+  clientCode: string;
+  clientName: string;
+  poInternalNo: string;
+  orderedQty: number;
+  dispatchedQty: number;
+  pendingQty: number;
+  /** Open, Closed or Cancelled — the item's own, not the card's. */
+  itemStatus: string;
+  jobType: "New" | "Repeat";
+  committedDate: string | null;
+  daysToCommitted: number | null;
+  isOverdue: boolean;
+  currentStage: string | null;
+  currentStageName: string | null;
+  currentStageColour: string | null;
+  currentStageSequence: number | null;
+  currentStageSince: Date | null;
+  /** What this card was raised to run, which can be less than the order. */
+  plannedQty: number | null;
+};
+
+export type ScannedCardDetail = {
   id: string;
   jcNo: string;
-  poItemIds: string[];
+  status: string;
+  holdReason: string | null;
+  plannedDate: string | null;
+  machineName: string | null;
+  createdAt: Date;
+  lines: ScannedLine[];
+  /** A card over a party's own material (0062): no order line behind it. */
   isJobWorkOnly: boolean;
 };
 
-export async function cardByNumber(jcNo: string): Promise<ScannedCard | null> {
+/**
+ * Everything the phone needs after a scan, by card number.
+ *
+ * WHY BY NUMBER AND NOT BY ID. The number is what is printed on the sheet and
+ * what the QR carries, and it is also what somebody types when the camera will
+ * not focus. Matched case-insensitively and trimmed for the same reason
+ * cardByNumber is: "jc-2026-0042" is not a different card.
+ *
+ * ONE ROUND TRIP FOR THE CARD, ONE FOR ITS LINES. The lines come from
+ * v_po_item_status rather than po_item, so the quantities, the committed date
+ * and where the job is now are the same numbers every other screen shows —
+ * a second derivation of "pending" on the one screen the floor actually reads
+ * is how two screens come to disagree in front of an operator.
+ */
+export async function scannedCardDetail(jcNo: string): Promise<ScannedCardDetail | null> {
   const trimmed = jcNo.trim();
   if (trimmed === "") return null;
 
-  /*
-   * Matched case-insensitively and without surrounding space. The number
-   * reaches this function three ways — scanned, typed on a phone keyboard that
-   * capitalises, or pasted — and "jc-2026-0042" is not a different card.
-   */
   const [card] = await db
-    .select({ id: jobCard.id, jcNo: jobCard.jcNo })
+    .select({
+      id: jobCard.id,
+      jcNo: jobCard.jcNo,
+      status: jobCard.status,
+      holdReason: jobCard.holdReason,
+      plannedDate: jobCard.plannedDate,
+      machineName: machine.name,
+      createdAt: jobCard.createdAt,
+    })
     .from(jobCard)
+    .leftJoin(machine, eq(machine.id, jobCard.machineId))
     .where(and(sql`upper(${jobCard.jcNo}) = upper(${trimmed})`, isNull(jobCard.deletedAt)))
     .limit(1);
 
   if (!card) return null;
 
   const lines = await db
-    .select({ poItemId: jobCardItem.poItemId })
+    .select({
+      poItemId: vPoItemStatus.poItemId,
+      itemCode: vPoItemStatus.itemCode,
+      itemName: vPoItemStatus.itemName,
+      clientCode: vPoItemStatus.clientCode,
+      clientName: vPoItemStatus.clientName,
+      poInternalNo: vPoItemStatus.poInternalNo,
+      orderedQty: vPoItemStatus.orderedQty,
+      dispatchedQty: vPoItemStatus.dispatchedQty,
+      pendingQty: vPoItemStatus.pendingQty,
+      itemStatus: vPoItemStatus.status,
+      jobType: vPoItemStatus.jobType,
+      committedDate: vPoItemStatus.committedDate,
+      daysToCommitted: vPoItemStatus.daysToCommitted,
+      isOverdue: vPoItemStatus.isOverdue,
+      currentStage: vPoItemStatus.currentStage,
+      currentStageName: vPoItemStatus.currentStageName,
+      currentStageColour: vPoItemStatus.currentStageColour,
+      currentStageSequence: vPoItemStatus.currentStageSequence,
+      currentStageSince: vPoItemStatus.currentStageSince,
+      plannedQty: jobCardItem.plannedQty,
+    })
+    .from(jobCardItem)
+    .innerJoin(vPoItemStatus, eq(vPoItemStatus.poItemId, jobCardItem.poItemId))
+    .where(and(eq(jobCardItem.jobCardId, card.id), isNull(jobCardItem.deletedAt)))
+    .orderBy(asc(vPoItemStatus.itemCode));
+
+  /*
+   * Job-work only is decided by whether the card has ANY line at all versus
+   * any ORDER line, not by counting the lines above: a card can carry both a
+   * consignment and an order line, and that one has stages to update.
+   */
+  const [anyLine] = await db
+    .select({ n: sql<number>`count(*)::int` })
     .from(jobCardItem)
     .where(and(eq(jobCardItem.jobCardId, card.id), isNull(jobCardItem.deletedAt)));
 
-  const poItemIds = lines
-    .map((l) => l.poItemId)
-    .filter((id): id is string => id !== null);
-
   return {
-    id: card.id,
-    jcNo: card.jcNo,
-    poItemIds,
-    /*
-     * Lines exist but none of them is an order line — so every line on this
-     * card is a consignment. A card with NO lines at all is not job-work-only;
-     * it is an empty card, which is its own (pre-existing) oddity.
-     */
-    isJobWorkOnly: lines.length > 0 && poItemIds.length === 0,
+    ...card,
+    lines,
+    isJobWorkOnly: (anyLine?.n ?? 0) > 0 && lines.length === 0,
   };
 }

@@ -7,7 +7,7 @@ import { PrintLetterhead } from "@/components/brand/print-letterhead";
 import { PrintBar } from "@/components/job-cards/print-button";
 import { PO_AWAITED_TEXT } from "@/components/purchase-orders/po-awaited";
 import { formatCommittedDate, formatDate, formatQty } from "@/lib/format";
-import { qrSvg, stageUpdateUrlFor } from "@/lib/qr";
+import { qrSvg, scanUrlFor } from "@/lib/qr";
 import {
   designSelections,
   fabricationVocabulary,
@@ -122,7 +122,7 @@ export default async function JobCardPrintPage({
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  const scanUrl = host && card.poItemId ? stageUpdateUrlFor(`${proto}://${host}`, card.jcNo) : null;
+  const scanUrl = host && card.poItemId ? scanUrlFor(`${proto}://${host}`, card.jcNo) : null;
   /*
    * 100px is about 26mm printed. The URL encodes to a 29-module symbol, so
    * that is ~0.9mm a module: readable by a phone camera at arm's length in
