@@ -75,10 +75,16 @@ export function ReturnForm({
         />
       </div>
 
-      <div className="grid gap-1.5">
-        <Label htmlFor={`ret-ch-${jobWorkInId}`}>Our challan no.</Label>
-        <Input id={`ret-ch-${jobWorkInId}`} name="ourChallanNo" maxLength={60} />
-      </div>
+      {/*
+        THE CHALLAN NUMBER WAS TYPED HERE UNTIL 0071, and it was the only
+        outgoing document in the system with no series behind it. The register
+        writes it now, in the same transaction as the return, so there is
+        nothing to type and nothing to forget.
+      */}
+      <p className="text-muted-foreground text-xs">
+        A challan is written and numbered automatically when you record this,
+        and prints in three copies.
+      </p>
 
       <div className="flex items-end gap-3">
         {over ? (

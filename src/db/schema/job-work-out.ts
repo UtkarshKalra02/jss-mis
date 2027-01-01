@@ -114,12 +114,19 @@ export const jobWorkOut = pgTable(
     ...baseColumns(),
 
     /**
-     * JW-YYYY-NNNN from the shared allocator (C7).
+     * The number of the challan this consignment went out on.
      *
-     * A JOB WORK CHALLAN IS NOT A SALES CHALLAN. `CH` numbers dispatches to a
-     * customer; this numbers goods going out for a process and coming back.
-     * One series for both would interleave two different documents and leave
-     * each with gaps nobody could explain.
+     * CHL-YYYY-NNNN since 0071, from the challan register. It was JW before
+     * that, and the JW series stops being allocated — one register, one gapless
+     * sequence, so a missing challan is a missing number somebody can ask
+     * about.
+     *
+     * KEPT HERE RATHER THAN READ FROM THE REGISTER, and that is a considered
+     * trade rather than laziness: v_job_work_outstanding reads this column, and
+     * normalising it away means rebuilding a sixty-line view that the whole
+     * Sent Outside register is drawn from. The number is allocated ONCE, in the
+     * same transaction that writes the challan, and written to both rows there.
+     * Nothing updates it afterwards, so the two cannot drift.
      */
     challanNo: text().notNull(),
 

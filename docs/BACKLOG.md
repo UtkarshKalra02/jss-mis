@@ -1533,3 +1533,57 @@ each would round rather than refuse if a fraction ever reached it:
 
 Listed so that the next person asking "can this take a half" has the answer
 without reading four schema files.
+
+## EE follow-ups — the quotation document (opened 31 Dec 2026)
+
+Shipped: the typed multi-item quotation, on the letterhead, ACCOUNTS/Amit/ADMIN
+only. See `docs/DECISIONS.md` § EE. What it deliberately left:
+
+- **Default terms in `app_setting`.** Validity, payment, delivery and freight
+  start blank on every quotation. If JSS's usual terms are stable, store them
+  once and prefill. Small, and the first thing the office will ask for.
+- **A quotation from a costing sheet.** The two paths are separate on purpose
+  today — `/costing/[id]/quotation` prices one job from the engine, and EE is
+  typed by hand. A "bring this costing onto a quotation" button would join them
+  without forcing either. Blocked in practice by there being 3 costings, all
+  Draft, none approved.
+- **The accepted quotation does not become a purchase order.** Marking one
+  Accepted records what the customer said and nothing else. Turning an accepted
+  quotation into a PO with its items would close the pre-order loop, and is the
+  natural next step once anybody has actually sent one.
+- **No validity expiry.** `validity_days` prints on the sheet and is enforced by
+  nobody. A quotation past its validity still reads as live in the register. A
+  nightly pass could move those to `Expired`, now that the cron actually runs.
+- **`MAX_RATE` ₹1,00,000 and `MAX_QTY` ten million are unverified guesses.**
+
+## EE2 follow-ups — the challan register
+
+- **Nobody has printed a challan.** The three copies are proven by the build and
+  by reading the markup; whether a press-room printer puts the black copy bars
+  on the page, and whether three sheets come out in the right order, is
+  unverified. One real print answers it.
+- **`MAX_QTY` on a challan line is 10,000,000 — UNVERIFIED.** A guess, matching
+  the quotation's. Nobody has measured the largest quantity that really goes out
+  on one line.
+- **The gap panel has never had a gap to report.** Production has zero challans,
+  so `missingNumbers()` has only ever been exercised against test data. Its
+  first real answer will come from the first voided or skipped number.
+- **A challan cannot yet be raised from a job card or a PO item.** It is raised
+  from the job-work screens or standalone. If the floor wants "write a challan
+  for this job", that link does not exist.
+- **`grn.vendor` is still free text**, so a challan's party and a goods
+  receipt's vendor are two unrelated strings for the same firm. Moving goods
+  receipts onto the vendor master would let a vendor's whole history — what went
+  out, what came back, what was received — sit on one screen.
+- **Busy's challan number on a dispatch is optional and unchased.** 0066 added
+  the field; nothing lists dispatches that still have none. A panel like the
+  payment follow-ups one would close that loop.
+
+## EE3 follow-ups — the party job card
+
+- **Nobody has printed one.** The black title bar and the ruled blanks are
+  reasoned from CSS that is already in use, not watched coming off a printer.
+- **A party card still cannot move through stages.** Utkarsh chose card-only on
+  30 Dec. The card now reads as its own document, which strengthens rather than
+  weakens the case for stage tracking — there is no PO item behind it to confuse
+  the on-time figures with.

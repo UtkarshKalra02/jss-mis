@@ -2,7 +2,12 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
-import { jobCard, jobWorkInReturn, jobWorkParty, jobWorkPartyFollowup } from "@/db/schema";
+import {
+  jobCard,
+  jobWorkInReturn,
+  jobWorkParty,
+  jobWorkPartyFollowup,
+} from "@/db/schema";
 import { OPEN_JOB_CARD_STATUSES } from "@/modules/job-cards/queries";
 
 /**
@@ -153,6 +158,7 @@ export async function returnsFor(jobWorkInId: string, runner: Runner = db): Prom
       id: jobWorkInReturn.id,
       returnedAt: jobWorkInReturn.returnedAt,
       returnedQty: jobWorkInReturn.returnedQty,
+      /* Filled from the challan register since 0071, not typed. */
       ourChallanNo: jobWorkInReturn.ourChallanNo,
       remarks: jobWorkInReturn.remarks,
       deletedAt: jobWorkInReturn.deletedAt,

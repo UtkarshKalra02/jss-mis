@@ -80,14 +80,32 @@ describe("the sidebar holds no screens that do not exist", () => {
   });
 
   /*
-   * The five that were removed, named so that re-adding one is a decision
-   * somebody takes against a written record rather than a thing that happens.
+   * Four of the five that CC15 removed, named so that re-adding one is a
+   * decision somebody takes against a written record rather than a thing that
+   * happens.
+   *
+   * /quotations IS BACK, and on purpose — Utkarsh asked for the document on
+   * 31 Dec 2026 and section EE built it. It left this list by being BUILT, not
+   * by the assertion being loosened: the four below still have no screen, and
+   * three of them (invoices, receipts, AR) may never get one, because Busy is
+   * the book of record for money.
    */
-  it("the five removed placeholders have not come back", () => {
+  it("the four remaining placeholders have not come back", () => {
     const hrefs = new Set(NAV.flatMap((g) => g.items).map((i) => i.href));
-    for (const gone of ["/quotations", "/invoices", "/receipts", "/ar", "/reports"]) {
+    for (const gone of ["/invoices", "/receipts", "/ar", "/reports"]) {
       expect(hrefs.has(gone), gone).toBe(false);
     }
+  });
+
+  it("/quotations is in the nav because its screen exists", () => {
+    /*
+     * The rule the list above protects, applied the other way round: an entry
+     * earns its place by having a page, and this one checks the page is really
+     * there rather than taking the nav's word for it.
+     */
+    const entry = NAV.flatMap((g) => g.items).find((i) => i.href === "/quotations");
+    expect(entry?.resource).toBe("quotation");
+    expect(existsSync("src/app/(app)/quotations/page.tsx")).toBe(true);
   });
 });
 

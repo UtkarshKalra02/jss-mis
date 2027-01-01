@@ -136,3 +136,34 @@
   font-size: 8.5pt;
   color: #333;
 }
+
+/* ---------------------------------------------------------------------- */
+/* A document that prints in several copies (0071)                          */
+/* ---------------------------------------------------------------------- */
+/*
+ * Utkarsh, 31 Dec 2026: "challan should have 3 copies when printed."
+ *
+ * THREE PAGES, not three panels on one A4. Each copy is signed for and kept by
+ * a different person — the consignee, the transporter, and us — so each needs
+ * full-size boxes and its own signature block. A third of a page gives none of
+ * them room, and a challan nobody can sign is not a challan.
+ *
+ * The LAST copy must not force a trailing blank page, so the break is set
+ * `after` on every copy but the last.
+ */
+.print-copy-break {
+  break-after: page;
+  page-break-after: always;
+}
+
+@media screen {
+  /* On screen the copies run one after another with a visible seam, so what is
+     being sent to the printer is obvious before anybody sends it. */
+  .print-copy-break {
+    break-after: auto;
+    page-break-after: auto;
+    border-bottom: 2px dashed var(--border, #999);
+    padding-bottom: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+}

@@ -284,7 +284,17 @@ export const jobWorkInReturn = pgTable(
     returnedAt: timestamp({ withTimezone: true }).notNull(),
     returnedQty: integer().notNull(),
 
-    /** Our challan, the one that went out with their goods. */
+    /**
+     * Our challan, the one that went out with their goods.
+     *
+     * FREE-TYPED TEXT UNTIL 0071, which made it the only outgoing document in
+     * this system with no series behind it. The form no longer asks: the
+     * challan register allocates CHL-YYYY-NNNN and the action writes it here,
+     * in the same transaction as the return.
+     *
+     * Still nullable, because returns recorded before 0071 have no challan row
+     * to take a number from.
+     */
     ourChallanNo: text(),
     remarks: text(),
   },

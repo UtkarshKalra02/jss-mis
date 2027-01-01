@@ -1,0 +1,30 @@
+-- ---------------------------------------------------------------------------
+-- 0069 — 'Draft' joins quotation_status, and nothing else
+--
+-- THIS FILE EXISTS ONLY BECAUSE IT HAS TO BE ALONE.
+--
+-- A typed quotation starts as a draft, so `quotation.status` needs a 'Draft'
+-- label and that label as its default. Both cannot happen in one migration:
+--
+--     ALTER TYPE "quotation_status" ADD VALUE 'Draft';
+--     ALTER TABLE "quotation" ALTER COLUMN "status" SET DEFAULT 'Draft';
+--     -> ERROR: unsafe use of new value "Draft" of enum type quotation_status
+--
+-- Postgres will not let a transaction USE a value it just added to an EXISTING
+-- enum type, because the label is not durable until the transaction commits.
+--
+-- I checked this before writing it and got the wrong answer: my probe did
+-- `create type` + `add value` + use, all in one transaction, and it passed. A
+-- type CREATED in the same transaction is exempt — a pre-existing one is not,
+-- and `quotation_status` has existed since 0001. The real migration failed on
+-- its second statement. Recorded here so the next person tests the case they
+-- actually have.
+--
+-- So: this file adds the label and stops. 0070 does the work.
+--
+-- PURELY ADDITIVE. Nothing refuses an enum value it never sees, so this is
+-- safe to apply ahead of the code that uses it — and it must be, because it
+-- cannot travel with it.
+-- ---------------------------------------------------------------------------
+
+ALTER TYPE "quotation_status" ADD VALUE IF NOT EXISTS 'Draft' BEFORE 'Sent';

@@ -1,0 +1,22 @@
+-- ===========================================================================
+-- DOWN for 0069 — 'Draft' joins quotation_status
+--
+-- THERE IS NOTHING TO UNDO HERE, and that is the honest answer rather than a
+-- missing file.
+--
+-- Postgres cannot remove a value from an enum type. The only route is to build
+-- a replacement type, rewrite every column that uses it, swap them and drop the
+-- old one — a table rewrite under live data to delete a label that costs
+-- nothing to leave. Nothing refuses an enum value it never sees.
+--
+-- The DEFAULT that 0070 set to 'Draft' is what actually changes behaviour, and
+-- 0070's own down file puts it back to 'Sent' and moves any remaining draft
+-- rows with it. Run that one.
+--
+-- If the label genuinely has to go — and it almost certainly does not — the
+-- order is: run 0070's down first, confirm no row anywhere holds 'Draft', then
+-- do the type swap by hand with the table locked.
+-- ===========================================================================
+
+-- Deliberately empty. See above.
+SELECT 1;

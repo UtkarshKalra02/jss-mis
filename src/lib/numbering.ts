@@ -59,6 +59,25 @@ export const SERIES = {
   QT: { padding: 4, yearScoped: true, label: "Quotation" },
 
   /**
+   * The challan register (0071). Every challan JSS writes by hand, whatever it
+   * is for — material out to a vendor, a party's own goods going home, or a
+   * one-off that fits neither.
+   *
+   * ONE SERIES ON PURPOSE. Utkarsh's reason for the register was *"so no
+   * challan is lost"*, and a single gapless sequence is what makes a missing
+   * one visible: CHL-2026-0041 absent between 0040 and 0042 is a question
+   * somebody can ask. Split it by kind and a gap in any one of them is
+   * indistinguishable from a number never reached.
+   *
+   * NOT the client delivery challan — Busy issues that, and 0066 removed ours
+   * the same day. `dispatch.busy_challan_no` records its number instead.
+   *
+   * JW is kept in the list below only because it was allocated before 0071
+   * moved this document into its own register; nothing takes a JW number now.
+   */
+  CHL: { padding: 4, yearScoped: true, label: "Challan" },
+
+  /**
    * The costing sheet (section DD). Separate from QT on purpose: most costings
    * never become a quotation — a job is priced, the customer does not go ahead,
    * and that sheet is still worth keeping and referring to. One series for both

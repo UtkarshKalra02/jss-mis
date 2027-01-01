@@ -82,6 +82,24 @@ export default async function JobCardPrintPage({
    */
   const consignments = await consignmentsOnCard(id);
 
+  /*
+   * IS THIS A PARTY'S CARD OR OURS?
+   *
+   * A card with no PO item behind it and a consignment on it exists only for
+   * somebody else's material. Utkarsh, 31 Dec 2026, on the five detail bands:
+   * *"Don't remove those 5 bands. Because sometimes we order the paper or plate
+   * for job work. But it should be distinguishably different from the current
+   * Job Card of JSS."*
+   *
+   * So nothing is hidden. JSS does buy paper and make plates for job work, and
+   * a card that dropped those bands would be a card the floor cannot record
+   * them on. What changes is how the sheet announces itself.
+   *
+   * A card carrying BOTH a PO item and a consignment stays an ordinary job
+   * card: it is our job, with a party's material attached to it.
+   */
+  const isJobWorkCard = !card.poItemId && consignments.length > 0;
+
   const sheet = resolvedSheet(
     card,
     run ? { ...run, machineName: run.machineName ?? run.machine } : null,
@@ -149,9 +167,29 @@ export default async function JobCardPrintPage({
 
           <div className="flex items-start gap-3">
             <div className="text-right">
-              <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Job Card</p>
+              {/*
+                REVERSED OUT, not merely reworded.
+                
+                The two kinds of card sit in the same tray and are read at arm's
+                length by somebody whose hands are inky. A different word in the
+                same typeface is not a difference you notice across a room; a
+                solid black bar is. print.css sets `print-color-adjust: exact`
+                on the sheet, so the fill survives the printer — without it this
+                would come out white text on white paper.
+              */}
+              {isJobWorkCard ? (
+                <p className="bg-black px-2 py-1 text-[13pt] font-bold tracking-[0.06em] text-white uppercase">
+                  Job Work Card
+                </p>
+              ) : (
+                <p className="text-[13pt] font-bold tracking-[0.06em] uppercase">Job Card</p>
+              )}
               <p className="text-[13pt] font-bold tabular-nums">{card.jcNo}</p>
               <p className="text-[9pt]">Date: {formatDate(card.plannedDate ?? card.createdAt)}</p>
+              {isJobWorkCard ? (
+                /* Said once at the top, where the number is read. */
+                <p className="text-[8.5pt] font-medium">Not our material</p>
+              ) : null}
             </div>
 
             {scanQr ? (
@@ -215,7 +253,12 @@ export default async function JobCardPrintPage({
             </Row>
           </section>
         ) : consignments.length > 0 ? (
-          <section className="print-avoid-break print-box mt-2">
+          /*
+            border-2, where our own job's band is a single rule. The party's
+            name is the single most important fact on this sheet — run the wrong
+            material and it is somebody else's stock that is spoiled, not ours.
+          */
+          <section className="print-avoid-break print-box mt-2 border-2">
             <Row>
               <Cell
                 label="Job work for"
@@ -324,8 +367,7 @@ export default async function JobCardPrintPage({
             <SupplyBy label="Paper supply by" value={sheet.paperSupplyBy} />
             <SupplyBy label="Plate supply by" value={sheet.plateSupplyBy} />
             <div>
-              <p className="print-label">Plate / job ID</p>
-              <p className="print-value mt-0.5">{sheet.plateJobId ?? "—"}</p>
+              <Slot blankAsRule={isJobWorkCard} label="Plate / job ID" value={sheet.plateJobId} />
             </div>
           </div>
 
@@ -346,11 +388,11 @@ export default async function JobCardPrintPage({
             Paper detail{sheet.fromRun ? ` — from run ${sheet.runNo}` : ""}
           </h2>
           <div className="grid grid-cols-5 gap-x-4">
-            <Slot label="Size" value={sheet.paperSize} />
-            <Slot label="GSM" value={sheet.paperGsm} />
-            <Slot label="Matt / gloss" value={sheet.paperFinish} />
-            <Slot label="Quantity" value={paperQuantityLine(sheet)} />
-            <Slot label="Remarks" value={sheet.paperRemarks} />
+            <Slot blankAsRule={isJobWorkCard} label="Size" value={sheet.paperSize} />
+            <Slot blankAsRule={isJobWorkCard} label="GSM" value={sheet.paperGsm} />
+            <Slot blankAsRule={isJobWorkCard} label="Matt / gloss" value={sheet.paperFinish} />
+            <Slot blankAsRule={isJobWorkCard} label="Quantity" value={paperQuantityLine(sheet)} />
+            <Slot blankAsRule={isJobWorkCard} label="Remarks" value={sheet.paperRemarks} />
           </div>
 
           {/* Every figure on the sheet the floor works from: the godown reads
@@ -529,11 +571,39 @@ function BlankCell({ label, grow }: { label: string; grow?: boolean }) {
 }
 
 /** A recorded field. Prints its value, or an em dash where nothing was given. */
-function Slot({ label, value }: { label: string; value: string | null }) {
+function Slot({
+  label,
+  value,
+  blankAsRule,
+}: {
+  label: string;
+  value: string | null;
+  /**
+   * On a job work card, an empty paper figure is a BLANK TO FILL IN, not a
+   * fact that is missing.
+   *
+   * Utkarsh keeps these bands because *"sometimes we order the paper or plate
+   * for job work"* — and a party's consignment has no design and no press run
+   * behind it, so the system holds nothing to print. A dash reads as "not
+   * applicable" and gets skipped; a ruled line reads as "write it here". The
+   * same rule as the quotation's unstated terms and the letterhead's absent
+   * GSTIN: a space to write in, never an invented value.
+   */
+  blankAsRule?: boolean;
+}) {
+  const filled = value !== null && value.trim() !== "";
   return (
     <div>
       <p className="print-label">{label}</p>
-      <p className="print-value mt-0.5">{value && value.trim() !== "" ? value : "—"}</p>
+      {filled ? (
+        <p className="print-value mt-0.5">{value}</p>
+      ) : blankAsRule ? (
+        <p className="mt-0.5">
+          <span className="print-rule block" style={{ minHeight: "1.1rem" }} />
+        </p>
+      ) : (
+        <p className="print-value mt-0.5">—</p>
+      )}
     </div>
   );
 }

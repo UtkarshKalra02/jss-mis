@@ -129,7 +129,7 @@ export const returnOutSchema = z.object({
   jobWorkInId: z.string().uuid(),
   returnedAt: isoDateTime,
   returnedQty: qty("how many went back"),
-  ourChallanNo: optionalText(60),
+  /* ourChallanNo left this form in 0071 — the register numbers it now. */
   remarks: optionalText(300),
 });
 
@@ -138,7 +138,6 @@ export function parseReturnOut(formData: FormData) {
     jobWorkInId: formData.get("jobWorkInId"),
     returnedAt: formData.get("returnedAt"),
     returnedQty: formData.get("returnedQty"),
-    ourChallanNo: formData.get("ourChallanNo") ?? undefined,
     remarks: formData.get("remarks") ?? undefined,
   });
 }

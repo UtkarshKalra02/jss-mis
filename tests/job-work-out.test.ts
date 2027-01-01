@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import { SYSTEM_ACTOR, auditedInsert, auditedSoftDelete, type Tx } from "@/db/audit";
 import { jobWorkOut, jobWorkReceipt, vendor } from "@/db/schema";
-import { allocateNumber } from "@/lib/numbering";
 import {
   getJobWork,
   jobWorkRegister,
@@ -67,7 +66,7 @@ async function makeConsignment(
     SYSTEM_ACTOR,
     jobWorkOut,
     {
-      challanNo: await allocateNumber(tx, "JW", "2026-09-01"),
+      challanNo: uniq("CHL-TEST-"),
       poItemId: item.id,
       stageCode: "LAMINATION",
       vendorId: v.id,

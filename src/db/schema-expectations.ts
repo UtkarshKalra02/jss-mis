@@ -450,6 +450,112 @@ export const SCHEMA_EXPECTATIONS: {
              where table_name = 'press_run' and column_name = 'paper_qty'
                and data_type = 'numeric'`,
   },
+
+  /* ------------------------------------------------------------------ */
+  /* EE — the quotation document, 0069 and 0070.                          */
+  /* ------------------------------------------------------------------ */
+  {
+    what: "quotation_status has a Draft",
+    since: "0069_quotation_status_draft",
+    sql: sql`select 1 from pg_enum e
+             join pg_type t on t.oid = e.enumtypid
+             where t.typname = 'quotation_status' and e.enumlabel = 'Draft'`,
+  },
+  {
+    /*
+     * The one that matters most on this table. A draft must be able to sit
+     * with no number, or starting one burns a QT number and abandoning it
+     * leaves a gap in an outgoing document series.
+     */
+    what: "quotation.quote_no may be empty on a draft",
+    since: "0070_the_quotation_document",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'quotation' and column_name = 'quote_no'
+               and is_nullable = 'YES'`,
+  },
+  {
+    what: "quotation.enquiry_id is optional",
+    since: "0070_the_quotation_document",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'quotation' and column_name = 'enquiry_id'
+               and is_nullable = 'YES'`,
+  },
+  {
+    what: "quotation.issued_at",
+    since: "0070_the_quotation_document",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'quotation' and column_name = 'issued_at'`,
+  },
+  {
+    what: "quotation.client_id",
+    since: "0070_the_quotation_document",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'quotation' and column_name = 'client_id'`,
+  },
+  {
+    what: "quotation.rate_per_unit gone",
+    since: "0070_the_quotation_document",
+    expect: "absent",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'quotation' and column_name = 'rate_per_unit'`,
+  },
+  {
+    what: "quotation_item",
+    since: "0070_the_quotation_document",
+    expect: "selectable",
+    sql: sql`select id, quotation_id, line_no, item_name, specifications
+             from quotation_item limit 0`,
+  },
+  {
+    what: "quotation_item_qty",
+    since: "0070_the_quotation_document",
+    expect: "selectable",
+    sql: sql`select id, quotation_item_id, qty, rate_per_unit
+             from quotation_item_qty limit 0`,
+  },
+  {
+    what: "an issued quotation must name a client",
+    since: "0070_the_quotation_document",
+    sql: sql`select 1 from pg_constraint
+             where conname = 'quotation_issued_needs_client'`,
+  },
+
+  /* ------------------------------------------------------------------ */
+  /* The challan register, 0071.                                          */
+  /* ------------------------------------------------------------------ */
+  {
+    what: "challan",
+    since: "0071_the_challan_register",
+    expect: "selectable",
+    sql: sql`select id, challan_no, challan_date, kind, origin, party_name,
+                    vehicle_no, eway_bill_no, job_work_out_id, job_work_in_return_id
+             from challan limit 0`,
+  },
+  {
+    what: "challan_item",
+    since: "0071_the_challan_register",
+    expect: "selectable",
+    sql: sql`select id, challan_id, line_no, description, qty, unit
+             from challan_item limit 0`,
+  },
+  {
+    what: "a challan belongs to at most one movement",
+    since: "0071_the_challan_register",
+    sql: sql`select 1 from pg_constraint
+             where conname = 'challan_one_movement_at_most'`,
+  },
+  {
+    /*
+     * The columns 0071 deliberately did NOT drop. The first draft removed
+     * job_work_out.challan_no and failed: v_job_work_outstanding reads it. If
+     * somebody later drops it without rebuilding that view, this says so before
+     * the Sent Outside register breaks in front of anybody.
+     */
+    what: "job_work_out.challan_no (v_job_work_outstanding reads it)",
+    since: "0071_the_challan_register",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_work_out' and column_name = 'challan_no'`,
+  },
   {
     what: "the DATA_ENTRY_FULL role",
     since: "0042_data_entry_full_role",

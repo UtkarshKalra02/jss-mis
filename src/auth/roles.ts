@@ -75,6 +75,25 @@ export type Role = (typeof ROLES)[number];
 export const RESOURCES = [
   "dashboard",
   "enquiry",
+  /**
+   * THE QUOTATION DOCUMENT. Utkarsh, 31 Dec 2026: *"This should only be
+   * accessible to Accounts, Amit Sir and Admin."*
+   *
+   * That instruction REDEFINED this resource. It was built for the phase-5
+   * enquiry pipeline and gave write to ORDER_DESK (Punit) and DATA_ENTRY_FULL
+   * (Anushka) with ACCOUNTS getting nothing at all — very nearly the opposite
+   * of the three named above. Both lost it here.
+   *
+   * Nothing was in flight when that happened: the table held zero rows in both
+   * databases, its sidebar entry had never been shown, and nothing in src/ read
+   * it. The cost is a capability Punit and Anushka had on paper and never used.
+   *
+   * OWNER goes from read to WRITE. Amit is read-only almost everywhere by
+   * design, and this is the second exception after closing a job. The reason is
+   * the one already written against `costing`: what this produces is a PRICE in
+   * front of a customer, and the three people trusted with that are the same
+   * three. One line to make it read again if Amit should only see them.
+   */
   "quotation",
   "purchase_order",
   "design",
@@ -141,6 +160,21 @@ export const RESOURCES = [
   "job_work_out",
 
   /*
+   * The challan register (EE2, 0071).
+   *
+   * Utkarsh, 31 Dec 2026: *"I need all challans which are made to be made here
+   * as well... So no challan is lost."*
+   *
+   * MIRRORS job_work_out EXACTLY, and the rule is one sentence: whoever may
+   * send goods out may write the challan that goes with them. The two actions
+   * that record goods leaving — sendOut and returnOut — now write a challan in
+   * the same transaction, so any role allowed to move material has to be
+   * allowed the paper, or it would be recording a movement whose document it
+   * cannot read.
+   */
+  "challan",
+
+  /*
    * P19 — job work coming IN, split into three resources rather than one.
    *
    * job_work_in      the register: whose material is here, what went back.
@@ -187,6 +221,7 @@ export const ACCESS: Matrix = {
     design: "write",
     tooling: "write",
     job_work_out: "write",
+    challan: "write",
     job_work_in: "write",
     job_work_billing: "write",
     job_work_party: "write",
@@ -231,7 +266,7 @@ export const ACCESS: Matrix = {
   ORDER_DESK: {
     dashboard: "read",
     enquiry: "write",
-    quotation: "write",
+    /* `quotation` removed 31 Dec 2026 — Accounts, Amit and Admin only. */
     purchase_order: "write",
     design: "write",
 
@@ -242,6 +277,7 @@ export const ACCESS: Matrix = {
      */
     tooling: "write",
     job_work_out: "write",
+    challan: "write",
     /*
      * Reads the register, like job_work_out above and for the same reason: the
      * judgement was flagged once and left consistent rather than guessed twice.
@@ -353,6 +389,7 @@ export const ACCESS: Matrix = {
     item_tracker: "read",
     tooling: "read",
     job_work_out: "write",
+    challan: "write",
     job_work_in: "write",
     /*
      * Writes the party master as well (24 Dec 2026). Planning already records
@@ -417,6 +454,18 @@ export const ACCESS: Matrix = {
     costing: "write",
 
     /**
+     * The quotation DOCUMENT (31 Dec 2026), which is a different thing from the
+     * costing sheet that used to be its only source: items and specifications
+     * are typed by hand now, so a quotation can be raised for a job this
+     * factory has never costed.
+     *
+     * Pradeep had NO access to this resource until tonight, which was the
+     * oversight Utkarsh's "only accessible to Accounts, Amit Sir and Admin"
+     * corrected — he is the one who sends the document.
+     */
+    quotation: "write",
+
+    /**
      * Pradeep may record an order and its items, at Utkarsh's direction (U1).
      *
      * "create", the same level P5 gave the PLANNER and for the same reason: he
@@ -463,6 +512,7 @@ export const ACCESS: Matrix = {
     press_run: "write",
     tooling: "read",
     job_work_out: "write",
+    challan: "write",
     /*
      * P19. Pradeep bills job work and chases the party for payment, and by
      * decision (22 Dec 2026) he may add and flag a party himself — he had
@@ -499,6 +549,7 @@ export const ACCESS: Matrix = {
      */
     tooling: "read",
     job_work_out: "write",
+    challan: "write",
     job_work_in: "write",
 
     delegation: "write",
@@ -532,11 +583,13 @@ export const ACCESS: Matrix = {
    */
   OWNER: {
     dashboard: "read",
-    quotation: "read",
+    /* WRITE, not read — Amit is one of the three who may put a price out. */
+    quotation: "write",
     purchase_order: "read",
     design: "read",
     tooling: "read",
     job_work_out: "read",
+    challan: "read",
     job_work_in: "read",
     job_work_billing: "read",
     job_work_party: "read",
@@ -634,12 +687,13 @@ export const ACCESS: Matrix = {
   DATA_ENTRY_FULL: {
     dashboard: "read",
     enquiry: "write",
-    quotation: "write",
+    /* `quotation` removed 31 Dec 2026 — Accounts, Amit and Admin only. */
     purchase_order: "write",
     design: "write",
     client: "write",
     tooling: "write",
     job_work_out: "write",
+    challan: "write",
     job_work_in: "write",
     // 0062 changed what this resource IS, from a boolean on the client record
     // to a master of its own. Write stays: this role enters what the factory
@@ -676,7 +730,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   ADMIN: "Everything, including users and configuration.",
-  ORDER_DESK: "Enquiries, quotations, POs and designs.",
+  ORDER_DESK: "Enquiries, POs, designs and job work.",
   PLANNER: "Job planning, stage updates, dispatch, capturing POs, and adding a client.",
   ACCOUNTS: "Dispatch, petty cash, and the money screens Busy has not taken over.",
   FLOOR: "Stage updates only, on a phone.",

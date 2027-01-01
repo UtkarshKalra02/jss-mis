@@ -71,6 +71,24 @@ describe("DATA_ENTRY_FULL", () => {
          * so.
          */
         "job_work_billing",
+        /**
+         * The quotation DOCUMENT (EE). The fourth resource withheld for a
+         * reason unrelated to S4, and the same reason as costing two entries
+         * above: Utkarsh, 31 Dec 2026, named the three roles that may have it
+         * — *"This should only be accessible to Accounts, Amit Sir and
+         * Admin."*
+         *
+         * THIS ROLE HAD IT, AND LOST IT. Anushka could write quotations before
+         * EE; after it she cannot. That is a real reduction, taken because the
+         * instruction named three roles and this is not one of them — the same
+         * line already drawn through costing, which is the other screen that
+         * puts a price in front of a customer.
+         *
+         * What she keeps is everything the factory DOES: orders, items, job
+         * cards, dispatches, job work in. The boundary this role has always
+         * had is money and prices, and a quotation is a price.
+         */
+        "quotation",
       ].sort(),
     );
   });
@@ -78,7 +96,7 @@ describe("DATA_ENTRY_FULL", () => {
   it("writes everything the factory enters", () => {
     const writes: Resource[] = [
       "enquiry",
-      "quotation",
+      /* "quotation" was here until EE. See the withheld list above. */
       "purchase_order",
       "design",
       "client",

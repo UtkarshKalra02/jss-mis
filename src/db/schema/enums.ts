@@ -103,6 +103,14 @@ export const enquiryLostReasonEnum = pgEnum("enquiry_lost_reason", [
 ]);
 
 export const quotationStatusEnum = pgEnum("quotation_status", [
+  /*
+   * 'Draft' was added by 0069, which had to be a migration of its own: Postgres
+   * refuses to USE a new value of an EXISTING enum in the transaction that added
+   * it, and drizzle-kit applies every pending migration in ONE transaction. So
+   * the label and the DEFAULT that references it went out in two separate runs.
+   * First in the list because a quotation is a draft before it is anything else.
+   */
+  "Draft",
   "Sent",
   "Accepted",
   "Rejected",
@@ -443,3 +451,37 @@ export const costingPastingEnum = pgEnum("costing_pasting", ["None", "Side", "Lo
  * stored with it rather than being a setting somebody can change afterwards.
  */
 export const costingMarginModeEnum = pgEnum("costing_margin_mode", ["markup", "gross_margin"]);
+
+/* -------------------------------------------------------------------------- */
+/* The challan register (0071)                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * What a challan is for.
+ *
+ * Not free text: the wording on the printed sheet changes with it, and three
+ * spellings of "job work" would print three different documents.
+ *
+ * The client delivery challan is deliberately NOT a kind here. Busy issues
+ * that one, and 0066 removed ours on the same day for exactly that reason;
+ * `dispatch.busy_challan_no` records its number so the trail stays complete
+ * without two systems issuing paper for the same goods.
+ */
+export const challanKindEnum = pgEnum("challan_kind", [
+  "Material out for a process",
+  "Party's material returned",
+  "Other",
+]);
+
+/**
+ * Issued here, or written on paper and typed in afterwards.
+ *
+ * Utkarsh, 31 Dec 2026: *"if made on paper type the details in the system. So
+ * no challan is lost."* The difference shows on the PRINTED sheet — a challan
+ * that already left on paper must not be handed over a second time, so its
+ * print says it is a record of one already issued rather than the document.
+ */
+export const challanOriginEnum = pgEnum("challan_origin", [
+  "Issued here",
+  "Written on paper",
+]);

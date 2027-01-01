@@ -40,4 +40,6 @@ export * from "./accounts";
 export * from "./petty-cash";
 export * from "./costing";
 export * from "./delegation";
+/* The challan register (0071) — every challan JSS writes, in one place. */
+export * from "./challan";
 export * from "./audit";

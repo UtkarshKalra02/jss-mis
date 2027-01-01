@@ -8679,3 +8679,256 @@ the costing form names as *a blank box is a question, not a zero*.
 - **Nobody has typed a half on a real card.** The arithmetic, the CHECK, the
   boundary and the round trip are all proven against the real dev branch; the
   mobile keypad is reasoned about from `inputMode`, not observed on a phone.
+
+## EE — the quotation document (31 Dec 2026)
+
+Utkarsh, 31 Dec 2026:
+
+> There should be an option to print a PI or Quotation PDF which has: The
+> Client, Date, Ref No, Item Name (Could be multiple as well), along with items
+> there should be specifications (all types manually), Qty (Can quote on
+> multiple qties of the same item), +-10%, Total Cost, and add anything which
+> should be there. This should only be accessible to Accounts, Amit Sir and
+> Admin. All on JSS Letterhead
+
+and, in the same breath:
+
+> Also add terms and conditions which should be there in official quotation
+
+Migrations **0069** and **0070**. Five routes, two new tables, 40 tests.
+
+### No proforma invoice — asked and answered the same evening
+
+Busy issues it. The question was put because rule 5 is explicit that this
+system holds *references and dates*, not money documents, and because **0066
+had deleted the dispatch challan three hours earlier** for exactly that reason:
+Busy already issued it, so a second one was a second source of truth about
+goods leaving the factory.
+
+So this is one document, headed **Quotation**. It states that prices exclude
+GST. It never computes a tax figure. If a customer needs a proforma to raise
+their PO, that comes out of Busy.
+
+### Typed by hand, not drawn from costing — Utkarsh's choice
+
+The costing sheet already prints a quotation for **one** job it has costed, via
+`/costing/[id]/quotation` (section DD). That path is untouched and remains the
+right one when the engine has priced the job.
+
+This is the other case, and Utkarsh chose **"Entirely typed by hand"** over
+starting from a costing: several items on one sheet, each with its own typed
+specification, each priced at one or more quantities. Nothing checks the price
+against a cost, which is the known cost of that choice and is recorded here
+rather than argued with — the office quotes jobs the engine does not cover, and
+a quotation that cannot be written is worse than one that is not cost-checked.
+
+Worth knowing why the engine could not have been used anyway: production holds
+**3 costing sheets, all Draft, none approved, none with a client linked**, and
+no client has more than one. A multi-item quotation drawn from approved
+costings would currently have nothing to draw from.
+
+### The number is taken on ISSUE, not when typing starts
+
+`quote_no` was `NOT NULL`. A draft would therefore have burned a QT number the
+moment somebody began typing, and abandoning that draft would leave a **gap in
+an outgoing numbered document series** — the kind of thing an auditor asks
+about and nobody can answer.
+
+0070 makes it nullable, defaults the status to a new `Draft`, and
+`issueQuotationAction` calls `allocateNumber(tx, "QT", quoteDate)` once, at
+issue. Three CHECKs hold the shape the application promises:
+
+- `quotation_issued_has_number` — issued implies a number.
+- `quotation_issued_needs_client` — issued implies a client, linked or typed.
+- `quotation_validity_days_positive`.
+
+Each is written `issued_at is null or …`, because **a CHECK passes when its
+expression is NULL** — the 0045/0046 lesson, and the reason every nullable term
+in this codebase says `is null or` out loud.
+
+The QT series already existed, and its comment already said *"allocated when
+one is raised, so the series counts prices that were actually sent"*. The
+behaviour now matches what was written months ago.
+
+### 0069 and 0070 are two migrations because Postgres insists
+
+`ALTER TYPE … ADD VALUE` then using that value as a `DEFAULT` **in the same
+transaction** is refused: *unsafe use of new value "Draft" of enum type
+quotation_status*. Splitting the file was not enough, because **drizzle-kit
+applies all pending migrations in one transaction** — it took two separate
+`drizzle-kit migrate` runs.
+
+An earlier probe of mine said this was allowed. It was wrong: it created the
+type in the same transaction, and a type created in the transaction is exempt
+while a pre-existing one is not. The real failure was found by replaying the
+statements by hand in a `Pool`, because drizzle-kit reported exit 1 with no
+message.
+
+### An issued quotation is never edited
+
+It is a document a customer is holding. Changing its items or prices under the
+same number means two different papers both claim to be `QT-2026-0004`, and the
+factory cannot say which one binds it.
+
+`copyQuotationAction` is the way to revise a price: a fresh draft, today's
+date, same items, **no number** until it is issued. The edit screen redirects
+and the action refuses — the screen is the courtesy, the action is the rule.
+
+### Several quantities of one item are ALTERNATIVES, and the sheet will not total them
+
+The part of this most likely to be "fixed" by somebody who has not read why.
+
+`quotationTotal` **refuses to produce a grand total** when any item carries
+more than one quantity, and says so on the sheet. Adding ₹1,30,000 and
+₹1,15,000 and ₹2,05,000 for 5,000 / 10,000 / 20,000 of the same carton quotes
+for buying every option at once — which nobody is being offered, on a document
+a customer may sign and hold the factory to.
+
+It also refuses when any quantity has no rate: *a blank rate reads as free*.
+The screen and the sheet import the same function rather than each computing a
+total, so the figure on the screen and the figure on the paper cannot drift.
+
+Rates are `numeric(14,4)`. **Four decimals, not two**: a carton rate is
+₹2.5673, and rounding to ₹2.57 moves a 15,200-piece line by ₹41.04. The line
+amount is rounded to paise once, and the total sums the already-rounded lines,
+so the total equals what the printed column adds up to.
+
+### The ±10% appears twice, deliberately
+
+As clause 2 of the terms (*quantity delivered may vary by ±10%; billing is on
+the actual quantity delivered*), **and** against each quoted quantity — 10,000
+prints as `±10% → 9,000–11,000`.
+
+A customer reading only the price table sees 10,000 and expects exactly 10,000.
+A tolerance that lives only in the small print is a tolerance that gets argued
+about on delivery.
+
+### The terms: seven standing, four stored, and a ruled line for a blank
+
+Seven clauses print on **every** quotation and live in the print component, so
+they cannot drift document to document: GST excluded, ±10% tolerance, approved
+proof, shade variation within commercial limits, tooling charged separately,
+rates subject to material prices, Delhi jurisdiction.
+
+Four are **stored fields**, because only JSS knows them: `validity_days`,
+`payment_terms`, `delivery_terms`, `freight_terms`, plus free-text
+`extra_terms`. **A blank prints a ruled line, never an invented term.** The same
+rule as the letterhead's missing GSTIN: a quotation that commits the factory to
+payment terms nobody agreed is worse than one with a space to write them in.
+
+### Who may see it
+
+Exactly **ADMIN, ACCOUNTS and OWNER** — Utkarsh's three. The matrix before this
+was very nearly the opposite: ORDER_DESK and DATA_ENTRY_FULL had write,
+**ACCOUNTS had no key at all**, and OWNER had read. This is Amit's second
+write exception after costing, for the same reason: it produces a **price in
+front of a customer**.
+
+A test names all five roles that must *not* have it, so widening it later is a
+decision somebody makes rather than a side effect — which is how the two
+job-work permission leaks of 29 December happened.
+
+### The form reader walks declared ids, it does not count rows
+
+A form cannot post a tree, so fields are named `item.<lineNo>.qty.<i>` and two
+hidden fields declare which line numbers and which quantity rows are live.
+
+**Counting from zero would have worked until the first time somebody deleted
+item 2 of 3** — and then read line 3's fields into line 2's slot, printing the
+carton's specification under the label's name on a document going to a
+customer. There is a test that removes a middle row and asserts the deleted
+item's text appears nowhere in the parsed result.
+
+### Still open
+
+- **Nobody has typed a quotation.** 40 tests, every CHECK proven against the
+  real dev branch, all five routes compiling — but no sheet has been printed and
+  handed to anybody.
+- **`MAX_RATE` is ₹1,00,000 per piece and `MAX_QTY` is ten million. Both are my
+  guesses**, labelled UNVERIFIED in `validation.ts`, there to catch a stray
+  keypress rather than to express a rule anybody stated.
+- **Validity, payment, delivery and freight have no defaults.** Every quotation
+  starts with four blanks. If JSS's usual terms are stable, they belong in
+  `app_setting` so the office is not retyping them — worth doing the first time
+  somebody complains.
+
+## EE2 — the challan register, 31 Dec 2026
+
+Utkarsh: *"Also I need all challans which are made to be made here as well. Or if
+made on paper type the details in the system. So no challan is lost. And challan
+should have 3 copies when printed."*
+
+**EE2-1. Which challans.** The ones JSS writes by hand: material going out to a
+job-work vendor, and a party's material going back to them after we process it.
+Busy keeps issuing the client delivery challan — 0066 deleted ours an hour
+earlier for exactly that reason, and this does not reverse it. A client dispatch
+records Busy's challan number instead of issuing a second document.
+
+**EE2-2. One series, `CHL-YYYY-NNNN`, year-scoped on the goods' own financial
+year.** One pad, one sequence, whatever goes out. A sequence is how a missing
+challan becomes visible at all.
+
+**EE2-3. The number is allocated once and written in two places.** `sendOut` and
+`returnOut` allocate `CHL` inside the same transaction that writes the movement,
+then write it to both the movement row and the challan. The first draft of 0071
+dropped `job_work_out.challan_no` instead — it could not, because
+`v_job_work_outstanding` (the whole Sent Outside register) reads that column.
+The column stays. 0071 is therefore purely additive, which also means it
+migrates before its code deploys, with no window.
+
+**EE2-4. The register looks for gaps itself.** `missingNumbers()` reports every
+number below the highest in a financial year with no challan against it, grouped
+by the year inside the number so two years do not manufacture a gap of several
+hundred between them. Utkarsh's reason was "so no challan is lost", and a
+sequence only helps if somebody looks — so the register looks.
+
+**EE2-5. A voided challan leaves NO gap.** This is the one query in the system
+that deliberately reads soft-deleted rows. A voided number was still spent: the
+pad was written on and the mistake was recorded. Counting it as missing would
+raise an alarm every time somebody corrected themselves, and a panel people
+learn to click past is worse than no panel. Caught by a test after the first
+implementation filtered voided rows out — the comment above it had even excused
+the behaviour.
+
+**EE2-6. Three copies, plain words.** Consignee copy / Transporter copy / Our
+copy, in the order they are handed over, each on its own page with a filled
+black label bar. Utkarsh chose plain words over Original / Duplicate /
+Triplicate. Every sheet says "Not a tax invoice." — Busy issues those.
+
+**EE2-7. A challan written on paper is marked as a record, not a document.**
+`origin` is `'Issued here'` or `'Written on paper'`. A typed-in one prints with
+a band reading that it records a challan already issued, so nobody hands a
+vendor a second copy of one they already have.
+
+**EE2-8. Two blank ruled rows on every printed challan.** Goods get added at the
+gate after the paper is written. A ruled line invites the pen; a dash does not.
+Same rule as the letterhead's absent GSTIN and the party job card's blanks.
+
+**EE2-9. Who may write one mirrors who may send goods out, exactly.** Pinned as
+an equality in the tests rather than a copied list, because `sendOut` and
+`returnOut` write a challan in the same transaction as the movement — if the two
+drifted apart, sending goods out would start failing for whoever lost it.
+
+**EE2-10. The free-text "Our challan no." box is gone from the return form.**
+It was a clerk typing a number the system can allot. Replaced by a note saying
+the challan is written automatically, in three copies.
+
+## EE3 — the party job card reads as its own document, 31 Dec 2026
+
+Utkarsh: *"Don't remove those 5 bands. Because sometimes we order the paper or
+plate for job work. But it should be distinguishably different from the current
+Job Card of JSS."*
+
+**EE3-1. All five bands stay** — check list, paper supply by, plate supply by,
+plate job ID, paper detail. JSS does sometimes buy the paper or make the plate
+for a party's job, so the bands have to be there to be filled.
+
+**EE3-2. On a party's card a blank prints a ruled line, not a dash.** A party
+consignment has no design and no press run behind it, so the system holds
+nothing to print. `—` reads as "not applicable" and gets skipped; a line reads
+as "write it here". This is what makes keeping the bands worth anything.
+
+**EE3-3. The sheet is unmistakable at arm's length.** `JOB WORK CARD` reversed
+white on a solid black bar, "Not our material" under the number, and the party
+band at `border-2` against our own job's single rule. It survives printing
+because `print-color-adjust: exact` is already set on the sheet.

@@ -1,13 +1,21 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
 import { requireAccess } from "@/auth/guard";
 import { db } from "@/db";
 import { auditedInsert, auditedSoftDelete, auditedUpdate, type Actor } from "@/db/audit";
-import { appSetting, jobWorkFollowup, jobWorkOut, jobWorkReceipt, vendor } from "@/db/schema";
+import {
+  appSetting,
+  challan,
+  challanItem,
+  jobWorkFollowup,
+  jobWorkOut,
+  jobWorkReceipt,
+  vendor,
+} from "@/db/schema";
 import { actionError } from "@/lib/action-error";
 import { allocateNumber } from "@/lib/numbering";
 
@@ -104,11 +112,32 @@ export async function sendOutAction(_prev: FormState, formData: FormData): Promi
     const v = parsed.data;
 
     const challanNo = await db.transaction(async (tx) => {
-      const no = await allocateNumber(tx, "JW", v.sentAt.slice(0, 10));
-      await auditedInsert(
+      /*
+       * RECORDING MATERIAL GOING OUT *IS* WRITING A CHALLAN.
+       *
+       * Utkarsh, 31 Dec 2026: *"I need all challans which are made to be made
+       * here as well... So no challan is lost."* Making the clerk record the
+       * movement and then separately write its challan is how one of the two
+       * fails to happen. Both are written here, in one transaction, so a
+       * consignment cannot exist without the paper that went with it.
+       *
+       * The number is CHL now, not JW: one register, one gapless sequence, so
+       * a missing challan is visible as a missing number. See 0071.
+       */
+      const no = await allocateNumber(tx, "CHL", v.sentAt.slice(0, 10));
+
+      const [theVendor] = await tx
+        .select({ name: vendor.name })
+        .from(vendor)
+        .where(and(eq(vendor.id, v.vendorId), isNull(vendor.deletedAt)))
+        .limit(1);
+      if (!theVendor) throw new Error("That vendor is not on the list any more.");
+
+      const movement = await auditedInsert(
         actor,
         jobWorkOut,
         {
+          /* The same number the challan below gets, written once, here. */
           challanNo: no,
           poItemId: v.poItemId,
           jobCardId: v.jobCardId,
@@ -128,11 +157,52 @@ export async function sendOutAction(_prev: FormState, formData: FormData): Promi
         },
         tx,
       );
+
+      const doc = await auditedInsert(
+        actor,
+        challan,
+        {
+          challanNo: no,
+          /* The date the goods left, not the day somebody typed it. */
+          challanDate: v.sentAt.slice(0, 10),
+          kind: "Material out for a process" as const,
+          origin: "Issued here" as const,
+          /*
+           * The NAME, copied, not a reference to the vendor row. The sheet a
+           * vendor is holding must not change under them if somebody renames
+           * the vendor next month.
+           */
+          partyName: theVendor.name,
+          jobWorkOutId: movement.id,
+          remarks: v.remarks,
+        },
+        tx,
+      );
+
+      await auditedInsert(
+        actor,
+        challanItem,
+        {
+          challanId: doc.id,
+          lineNo: 1,
+          /*
+           * What is actually moving. The stage is the reason it is moving, and
+           * on the vendor's copy that reason is the instruction — "for
+           * lamination" is the whole point of the consignment.
+           */
+          description: `For ${v.stageCode}`,
+          qty: String(Number(v.sentQty).toFixed(2)),
+          unit: v.unit,
+        },
+        tx,
+      );
+
       return no;
     });
 
     revalidate();
-    return ok(`${challanNo} — ${Number(v.sentQty).toLocaleString("en-IN")} ${v.unit} sent out.`);
+    revalidatePath("/challans");
+    return ok(`${challanNo} — ${Number(v.sentQty).toLocaleString("en-IN")} ${v.unit} sent out, challan written.`);
   } catch (error) {
     unstable_rethrow(error);
     return fail(actionError(error, "Could not record that consignment."));

@@ -14,6 +14,8 @@ import {
 } from "@/db/audit";
 import {
   appSetting,
+  challan,
+  challanItem,
   jobCard,
   jobCardItem,
   jobWorkIn,
@@ -201,28 +203,86 @@ export async function returnOutAction(_prev: FormState, formData: FormData): Pro
     const job = await getJobWorkIn(v.jobWorkInId);
     if (!job) return fail("That consignment is no longer in the register.");
 
-    await auditedInsert(
-      actor,
-      jobWorkInReturn,
-      {
-        jobWorkInId: v.jobWorkInId,
-        returnedAt: new Date(`${v.returnedAt}+05:30`),
-        returnedQty: Number(v.returnedQty),
-        ourChallanNo: v.ourChallanNo,
-        remarks: v.remarks,
-      },
-    );
+    /*
+     * SENDING A PARTY'S GOODS HOME IS WRITING THE ONE CHALLAN THEY RECEIVE.
+     *
+     * It used to be a free-typed box on this form — the only outgoing document
+     * in the whole system with no series behind it. 0071 numbers it from the
+     * challan register, written in the same transaction as the movement, so a
+     * return cannot exist without its paper.
+     */
+    const challanNo = await db.transaction(async (tx) => {
+      const no = await allocateNumber(tx, "CHL", v.returnedAt.slice(0, 10));
+
+      const movement = await auditedInsert(
+        actor,
+        jobWorkInReturn,
+        {
+          jobWorkInId: v.jobWorkInId,
+          returnedAt: new Date(`${v.returnedAt}+05:30`),
+          returnedQty: Number(v.returnedQty),
+          /* The same number the challan below gets, written once, here. */
+          ourChallanNo: no,
+          remarks: v.remarks,
+        },
+        tx,
+      );
+
+      const doc = await auditedInsert(
+        actor,
+        challan,
+        {
+          challanNo: no,
+          challanDate: v.returnedAt.slice(0, 10),
+          kind: "Party's material returned" as const,
+          origin: "Issued here" as const,
+          /* Copied, so the sheet cannot change under a party who is renamed. */
+          partyName: `${job.partyCode} — ${job.partyName}`,
+          jobWorkInReturnId: movement.id,
+          remarks: v.remarks,
+        },
+        tx,
+      );
+
+      await auditedInsert(
+        actor,
+        challanItem,
+        {
+          challanId: doc.id,
+          lineNo: 1,
+          /*
+           * THEIR OWN DESCRIPTION OF THEIR OWN GOODS, as typed when it
+           * arrived. A party reading the challan for material coming back
+           * should see the words they sent it in under, not ours.
+           */
+          description: job.description,
+          qty: String(Number(v.returnedQty).toFixed(2)),
+          unit: job.unit,
+        },
+        tx,
+      );
+
+      return no;
+    });
 
     revalidate();
+    revalidatePath("/challans");
 
     const back = Number(v.returnedQty);
     const balance = job.balanceQty - back;
+    /*
+     * THE CHALLAN NUMBER IS SAID OUT LOUD, because the goods are about to leave
+     * with it. A clerk who has just recorded a return needs to write that
+     * number on the gate pass or quote it to the driver, and sending them to
+     * another screen to find it is how it gets written down wrong.
+     */
+    const wrote = `Challan ${challanNo} written — three copies.`;
     return ok(
       balance > 0
-        ? `${back.toLocaleString("en-IN")} ${job.unit} back to ${job.partyName}. ${balance.toLocaleString("en-IN")} still here.`
+        ? `${back.toLocaleString("en-IN")} ${job.unit} back to ${job.partyName}. ${balance.toLocaleString("en-IN")} still here. ${wrote}`
         : balance === 0
-          ? `${back.toLocaleString("en-IN")} ${job.unit} back — all of ${job.partyName}'s material has gone. It now needs billing.`
-          : `${back.toLocaleString("en-IN")} ${job.unit} back, which is ${Math.abs(balance).toLocaleString("en-IN")} MORE than arrived. Check the figures.`,
+          ? `${back.toLocaleString("en-IN")} ${job.unit} back — all of ${job.partyName}'s material has gone. It now needs billing. ${wrote}`
+          : `${back.toLocaleString("en-IN")} ${job.unit} back, which is ${Math.abs(balance).toLocaleString("en-IN")} MORE than arrived. Check the figures. ${wrote}`,
     );
   } catch (error) {
     unstable_rethrow(error);

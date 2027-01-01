@@ -1,8 +1,5 @@
 import {
   ArrowLeftRight,
-  PackageOpen,
-  Users,
-  PhoneCall,
   BarChart3,
   Building2,
   Calculator,
@@ -12,17 +9,21 @@ import {
   ClipboardList,
   Factory,
   FileSpreadsheet,
+  FileText,
   Layers,
   LayoutDashboard,
   MessageSquareQuote,
   Package,
+  PackageOpen,
   PenTool,
+  PhoneCall,
   Printer,
   Send,
   Settings,
   Stamp,
   Target,
   Truck,
+  Users,
   Wallet,
   Warehouse,
   Workflow,
@@ -118,15 +119,30 @@ export const NAV: NavGroup[] = [
         phase: 3,
       },
       /**
-       * Costing (section DD), and it sits where Quotations used to be read
-       * from: a price in this factory starts as a costing sheet, and the
-       * quotation is a document that sheet prints once it is approved.
+       * Costing (section DD). A price in this factory starts as a costing
+       * sheet, and that sheet prints its own one-job quotation once approved.
        */
       {
         resource: "costing",
         label: "Costing",
         href: "/costing",
         icon: Calculator,
+        phase: 1,
+      },
+      /**
+       * The quotation DOCUMENT (section EE), which is a different thing from
+       * the sheet above and sits next to it on purpose.
+       *
+       * The costing sheet prints a quotation for ONE job it has costed. This
+       * one is typed by hand: several items, several quantities each, and a
+       * specification in whatever shape the job needs. Utkarsh asked for it on
+       * 31 Dec 2026 for the jobs the engine does not cover.
+       */
+      {
+        resource: "quotation",
+        label: "Quotations",
+        href: "/quotations",
+        icon: FileText,
         phase: 1,
       },
       {
@@ -259,6 +275,21 @@ export const NAV: NavGroup[] = [
         href: "/job-work-out",
         icon: Send,
         phase: 2,
+      },
+      /**
+       * The challan register (0071).
+       *
+       * Beside Sent Outside, because that is where most of these are written —
+       * recording material out for a process writes its challan in the same
+       * transaction. The register is where you look for the ones that were
+       * written by hand, and for a number with nothing against it.
+       */
+      {
+        resource: "challan",
+        label: "Challans",
+        href: "/challans",
+        icon: FileText,
+        phase: 1,
       },
       {
         // P19. A party's own material, here for a process. Both labels say the
@@ -436,6 +467,10 @@ export const BUILT: ReadonlySet<Resource> = new Set<Resource>([
   "job_work_billing",
   // 0062, released 22 Dec 2026 once it was on production.
   "job_work_party",
+  // EE, 0069/0070. Released once those are on production.
+  "quotation",
+  // 0071 — the challan register. Held back until it is on production.
+  "challan",
 ]);
 
 /**
