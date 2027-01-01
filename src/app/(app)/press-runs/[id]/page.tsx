@@ -33,7 +33,7 @@ export const metadata: Metadata = { title: "Press run · JSS MIS" };
  */
 export default async function PressRunPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAccess("press_run");
-  const canWrite = can(user.role, "press_run", "write");
+  const canWrite = can(user, "press_run", "write");
 
   const { id } = await params;
   const run = await getPressRun(id);

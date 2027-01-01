@@ -20,7 +20,7 @@ export default async function ClientDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAccess("client");
-  const canWrite = can(user.role, "client", "write");
+  const canWrite = can(user, "client", "write");
 
   const { id } = await params;
   const record = await getClient(id);

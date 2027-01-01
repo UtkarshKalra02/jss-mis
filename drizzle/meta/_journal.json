@@ -505,6 +505,13 @@
       "when": 1798724549897,
       "tag": "0071_the_challan_register",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798724550897,
+      "tag": "0072_permissions_you_can_edit",
+      "breakpoints": true
     }
   ]
 }

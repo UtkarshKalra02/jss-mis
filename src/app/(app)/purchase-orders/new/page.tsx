@@ -20,7 +20,7 @@ export default async function NewPurchaseOrderPage() {
   const actor = await requireAccess("purchase_order", "create");
 
   // K20a: whether the client box may invent a client, or only find one.
-  const canCreateClient = can(actor.role, "client", "create");
+  const canCreateClient = can(actor, "client", "create");
 
   const [clients, designs, repeatableItems, confirmationTakers] = await Promise.all([
     listClientOptions(),

@@ -8932,3 +8932,90 @@ as "write it here". This is what makes keeping the bands worth anything.
 white on a solid black bar, "Not our material" under the number, and the party
 band at `border-2` against our own job's single rule. It survives printing
 because `print-color-adjust: exact` is already set on the sheet.
+
+## FF — permissions an administrator can change, 1 Jan 2027
+
+Utkarsh: *"Make an admin panel so I can take and give perms to people. Only
+available to ADMIN."* He chose **role-level** over per-person when asked: one
+rule per role, so "what can Accounts do" keeps a single answer.
+
+**FF-1. The table holds overrides only, never the whole matrix.** No row means
+"use the default in roles.ts". A resource added in code therefore arrives with
+the access it was designed with, instead of being invisible until somebody
+edits a grid; "put it back" is a delete rather than a guess at what it was; and
+the decisions written beside each role in roles.ts keep meaning something.
+
+**FF-2. Setting a cell back to its default DELETES the row.** Storing a row
+that says the default would freeze today's design into the database — change
+the default in code later and a role nobody deliberately touched would silently
+keep the old answer.
+
+**FF-3. `'none'` is a stored value.** It is the only way to TAKE AWAY something
+the code grants; leaving the row out merely restores the default, which is the
+opposite of what was asked for.
+
+**FF-4. The database refuses to let ADMIN lose the admin screen**, by CHECK —
+not only in the action. One wrong click would otherwise lock every
+administrator out of the only screen that could undo it, and the way back is a
+developer with database credentials at night. The action adds a second refusal:
+you cannot take the admin screen from your own role either.
+
+**FF-5. Permissions are loaded on every request, in the lookup that was already
+there.** `readActiveUser()` already re-read the user per page so that
+deactivating an account means something before the 8-hour token expires. The
+same argument applies exactly to a permission change, so the grants ride along
+with it. A change applies on the next page load; nobody signs out.
+
+**FF-6. `can()` still answers from the code when given a bare role.** The
+1,300-odd tests that pin this matrix are asserting the DESIGN. If a row in a
+database branch could change their answer they would stop testing the design
+and start testing whatever somebody last clicked. `can(user, …)` uses the
+request's grants; `can("ADMIN", …)` uses the file.
+
+**FF-7. Pairings are warned about, not enforced.** Four resource pairs exist
+where a control is offered on one and the action behind it checks another. Each
+was a real bug found by Utkarsh rather than by a test. The screen names them
+and says what will happen; it does not overrule, because wanting one without
+the other is sometimes legitimate.
+
+**FF-8. Four resources are labelled "no screen yet".** invoice, receipt,
+ar_ledger and reports are enforced nowhere. They are shown and labelled rather
+than hidden, because hiding a row the matrix still contains is how somebody
+later concludes the panel lies.
+
+## FG — the confirm dialog never reached its form, 8 Dec 2026 – 1 Jan 2027
+
+Utkarsh: *"voiding a quotation draft isn't happening."*
+
+**FG-1. What was wrong.** `ConfirmButton` put a `type="submit"` inside
+`AlertDialog.Portal`, which renders into `document.body`. A submit button's
+form owner is its nearest ANCESTOR form element — portalled out, it had none,
+so the browser ignored every click. The comment above it claimed the button was
+"inside the form": it was, in the React tree, and nowhere near it in the DOM.
+
+**FG-2. What it cost.** Fourteen guarded actions did nothing at all for three
+and a half weeks: voiding and issuing a quotation, voiding a challan, recording
+a job-work return, receiving material back from a vendor, retiring a design,
+removing a tool, attaching a consignment to a card, adding a job-work party or
+process, and the large petty-cash entry confirm. **No test caught it, because
+nothing in the suite renders a component.** Utkarsh found it.
+
+**FG-3. The fix.** A marker span that is NOT portalled finds the form with
+`closest("form")`, the form is given an id if it has none, and the dialog's
+button points at it with the `form` attribute. One code path, a real submit, no
+scripted `.click()`.
+
+**FG-4. `form.id` is a trap, and the first fix fell into it.** A form exposes
+its named controls as its own properties, and nearly every form here carries
+`<input type="hidden" name="id">` — so `form.id` returns that INPUT ELEMENT.
+The first attempt would have written `form="[object HTMLInputElement]"` on
+every screen: the same silence in a new coat. `getAttribute("id")` is the only
+safe read. **TypeScript cannot see this** — `HTMLFormElement.id` is declared as
+a string. A browser probe caught it.
+
+**FG-5. The dialog closes when the submission starts, not on the click.**
+Closing in the click handler can unmount the button before the browser reaches
+the default action, which would reintroduce the same silence by another route.
+
+**FG-6. The button is disabled until the form is found**, so it is never a
+control that silently does nothing — the exact failure being replaced.

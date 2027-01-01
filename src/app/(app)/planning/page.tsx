@@ -47,7 +47,7 @@ export default async function PlanningPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const user = await requireAccess("job_planning");
-  const canWrite = can(user.role, "job_planning", "write");
+  const canWrite = can(user, "job_planning", "write");
 
   const today = todayIST();
   const tomorrow = addDaysISO(today, 1);

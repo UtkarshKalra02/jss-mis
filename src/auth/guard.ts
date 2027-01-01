@@ -2,10 +2,17 @@ import { and, eq, isNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
 
 import { db } from "@/db";
-import { appUser } from "@/db/schema";
+import { appUser, rolePermission } from "@/db/schema";
 
 import { currentUser } from "./index";
-import { can, type Access, type Resource, type Role } from "./roles";
+import {
+  can,
+  RESOURCES,
+  type Access,
+  type Grants,
+  type Resource,
+  type Role,
+} from "./roles";
 
 export type ActiveUser = {
   id: string;
@@ -13,6 +20,12 @@ export type ActiveUser = {
   name: string;
   role: Role;
   mustChangePassword: boolean;
+  /**
+   * What an administrator has changed for this person's role, loaded on this
+   * request. Empty means the defaults in roles.ts stand, which is the normal
+   * case — the table holds differences only.
+   */
+  grants: Grants;
 };
 
 /**
@@ -54,12 +67,35 @@ async function readActiveUser(): Promise<ActiveUser | null> {
   // token outlived the account it describes.
   if (!row || !row.isActive) return null;
 
+  /*
+   * The second lookup, for the same reason as the first: a permission change
+   * has to mean something before the token expires. It is indexed on role and
+   * returns only the cells an administrator has actually changed — normally
+   * none at all.
+   *
+   * A resource no longer in the code is SKIPPED rather than carried. Renaming
+   * one in code would otherwise leave a row granting something that no longer
+   * exists, and nothing would ever say so.
+   */
+  const overrides = await db
+    .select({ resource: rolePermission.resource, access: rolePermission.access })
+    .from(rolePermission)
+    .where(and(eq(rolePermission.role, row.role), isNull(rolePermission.deletedAt)));
+
+  const known = new Set<string>(RESOURCES);
+  const grants: Grants = {};
+  for (const o of overrides) {
+    if (!known.has(o.resource)) continue;
+    grants[o.resource as Resource] = o.access as Access | "none";
+  }
+
   return {
     id: row.id,
     username: row.username,
     name: row.name,
     role: row.role,
     mustChangePassword: row.mustChangePassword,
+    grants,
   };
 }
 
@@ -81,7 +117,7 @@ export async function requireAccess(
 ): Promise<ActiveUser> {
   const user = await readActiveUser();
   if (!user) redirect("/login");
-  if (!can(user.role, resource, access)) redirect("/forbidden");
+  if (!can(user, resource, access)) redirect("/forbidden");
   return user;
 }
 

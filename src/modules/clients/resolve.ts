@@ -134,7 +134,7 @@ export async function resolveClientId(
     };
   }
 
-  if (!can(actor.role, "client", "create")) {
+  if (!can(actor, "client", "create")) {
     return {
       ok: false,
       error: `“${input.clientName}” is not a client yet, and your role cannot create one. Choose an existing client, or ask an admin to add them first.`,

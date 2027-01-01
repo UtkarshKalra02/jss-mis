@@ -61,7 +61,7 @@ export const metadata: Metadata = { title: "Sent outside · JSS MIS" };
  */
 export default async function JobWorkPage() {
   const user = await requireAccess("job_work_out");
-  const mayWrite = can(user.role, "job_work_out", "write");
+  const mayWrite = can(user, "job_work_out", "write");
 
   const [register, vendors, items, stages, load, chaseAfter] = await Promise.all([
     jobWorkRegister(),

@@ -42,7 +42,7 @@ export default async function MaterialPage({
   searchParams: Promise<{ removed?: string }>;
 }) {
   const user = await requireAccess("material");
-  const canWrite = can(user.role, "material", "write");
+  const canWrite = can(user, "material", "write");
 
   const { id } = await params;
   const { removed } = await searchParams;

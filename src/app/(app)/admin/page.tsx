@@ -15,6 +15,13 @@ const SECTIONS = [
     ready: true,
   },
   {
+    href: "/admin/permissions",
+    title: "Permissions",
+    description:
+      "What each role can open and change, screen by screen. Changes the access rules themselves, rather than who has which role.",
+    ready: true,
+  },
+  {
     href: "/admin/stages",
     title: "Stages",
     description:

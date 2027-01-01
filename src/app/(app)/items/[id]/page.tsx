@@ -97,10 +97,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
    */
   const designFab = detail?.designId ? await designSelections(detail.designId) : new Map();
 
-  const canSeePo = can(user.role, "purchase_order");
-  const canWritePo = can(user.role, "purchase_order", "write");
-  const canGang = can(user.role, "press_run", "write");
-  const canReleaseCard = can(user.role, "job_card", "write");
+  const canSeePo = can(user, "purchase_order");
+  const canWritePo = can(user, "purchase_order", "write");
+  const canGang = can(user, "press_run", "write");
+  const canReleaseCard = can(user, "job_card", "write");
   /*
    * X9. The control already existed on this item's page UNDER ITS ORDER,
    * which is two clicks from the tracker and from here — the two screens
@@ -246,7 +246,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {detail?.designCode ? (
               <div className="space-y-2 text-[13px]">
                 <p>
-                  {can(user.role, "design") ? (
+                  {can(user, "design") ? (
                     <Link
                       href={`/designs/${detail.designId}`}
                       className="text-primary tabular-nums hover:underline"

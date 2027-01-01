@@ -832,6 +832,28 @@ export const SCHEMA_EXPECTATIONS: {
              where code in ('HYBRID_UV', 'EMBOSSING', 'EMBOSS_DIE_CUT')
              group by 1 = 1 having count(*) = 3`,
   },
+  /* ------------------------------------------------------------------ */
+  /* Permissions an administrator can change, 0072.                       */
+  /* ------------------------------------------------------------------ */
+  {
+    what: "role_permission",
+    since: "0072_permissions_you_can_edit",
+    expect: "selectable",
+    sql: sql`select id, role, resource, access from role_permission limit 0`,
+  },
+  {
+    what: "ADMIN cannot lose the admin screen",
+    since: "0072_permissions_you_can_edit",
+    sql: sql`select 1 from pg_constraint
+             where conname = 'role_permission_admin_keeps_admin'`,
+  },
+  {
+    what: "one live permission per role and resource",
+    since: "0072_permissions_you_can_edit",
+    sql: sql`select 1 from pg_indexes
+             where indexname = 'role_permission_role_resource_key'`,
+  },
+
 ];
 
 /**

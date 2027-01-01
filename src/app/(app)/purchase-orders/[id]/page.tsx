@@ -37,7 +37,7 @@ export default async function PurchaseOrderPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAccess("purchase_order");
-  const canWrite = can(user.role, "purchase_order", "write");
+  const canWrite = can(user, "purchase_order", "write");
 
   const { id } = await params;
   const po = await getPurchaseOrder(id);

@@ -43,7 +43,7 @@ export const metadata: Metadata = { title: "Payment follow-ups · JSS MIS" };
  */
 export default async function DuesPage() {
   const user = await requireAccess("job_work_billing");
-  const mayChase = can(user.role, "job_work_billing", "write");
+  const mayChase = can(user, "job_work_billing", "write");
 
   const [parties, chaseAfter] = await Promise.all([partyDues(), getPaymentChaseAfterDays()]);
 

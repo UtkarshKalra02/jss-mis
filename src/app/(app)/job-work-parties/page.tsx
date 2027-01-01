@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: "Job work parties · JSS MIS" };
  */
 export default async function JobWorkPartiesPage() {
   const user = await requireAccess("job_work_party");
-  const mayWrite = can(user.role, "job_work_party", "write");
+  const mayWrite = can(user, "job_work_party", "write");
 
   const parties = await listParties();
   const active = parties.filter((p) => p.isActive);

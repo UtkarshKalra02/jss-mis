@@ -52,7 +52,7 @@ export default async function NewItemPage({
   const fromJobCard = returnTo === "job-card";
 
   // K20a: whether the client box may invent a client, or only find one.
-  const canCreateClient = can(actor.role, "client", "create");
+  const canCreateClient = can(actor, "client", "create");
 
   const [clients, designs, repeatableItems, confirmationTakers] = await Promise.all([
     listClientOptions(),

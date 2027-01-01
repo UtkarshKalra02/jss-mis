@@ -67,7 +67,7 @@ export default async function CostingSheetPage({
   const { sheet, clientLabel, raisedBy, approvedByName } = found;
   const { result, price, incomplete } = derive(sheet);
 
-  const mayWrite = can(user.role, "costing", "write");
+  const mayWrite = can(user, "costing", "write");
   const voided = sheet.deletedAt !== null;
   const approved = sheet.status === "Approved";
 

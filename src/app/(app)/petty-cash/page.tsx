@@ -66,7 +66,7 @@ export default async function PettyCashPage({
     monthTopUps(monthStart),
   ]);
 
-  const mayWrite = can(user.role, "petty_cash", "write");
+  const mayWrite = can(user, "petty_cash", "write");
 
   /*
    * Both sides of the month, each summed from the rows shown beside it. Out

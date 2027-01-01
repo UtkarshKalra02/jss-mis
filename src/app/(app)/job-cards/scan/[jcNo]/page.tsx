@@ -46,7 +46,7 @@ export default async function ScannedCardPage({
   params: Promise<{ jcNo: string }>;
 }) {
   const user = await requireAccess("job_card");
-  const mayUpdate = can(user.role, "stage_update", "write");
+  const mayUpdate = can(user, "stage_update", "write");
 
   const { jcNo } = await params;
   const wanted = decodeURIComponent(jcNo);

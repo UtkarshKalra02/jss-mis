@@ -23,7 +23,7 @@ export const metadata = { title: "Challans" };
 export default async function ChallansPage() {
   const user = await requireAccess("challan");
   const [rows, gaps] = await Promise.all([listChallans(), missingNumbers()]);
-  const mayWrite = can(user.role, "challan", "write");
+  const mayWrite = can(user, "challan", "write");
 
   return (
     <div className="space-y-6">

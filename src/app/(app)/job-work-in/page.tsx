@@ -63,20 +63,20 @@ export const metadata: Metadata = { title: "Job work in · JSS MIS" };
  */
 export default async function JobWorkInPage() {
   const user = await requireAccess("job_work_in");
-  const mayWrite = can(user.role, "job_work_in", "write");
+  const mayWrite = can(user, "job_work_in", "write");
   /*
    * Raising or attaching a card touches job_card, and FLOOR may write this
    * register while only READING job cards. Both actions check both resources;
    * this is the screen agreeing with them rather than offering a refusal.
    */
-  const mayRaiseCard = mayWrite && can(user.role, "job_card", "write");
+  const mayRaiseCard = mayWrite && can(user, "job_card", "write");
   /*
    * Creating a party is job_work_party, not job_work_in. FLOOR may record a
    * party's material and may not create the party — so the "+ New" button is
    * hidden from them rather than offered and then refused.
    */
-  const mayAddParty = can(user.role, "job_work_party", "write");
-  const mayBill = can(user.role, "job_work_billing", "write");
+  const mayAddParty = can(user, "job_work_party", "write");
+  const mayBill = can(user, "job_work_billing", "write");
 
   const [register, unbilled, parties, stages, openCards] = await Promise.all([
     jobWorkInRegister(),

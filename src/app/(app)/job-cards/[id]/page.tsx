@@ -54,7 +54,7 @@ export const metadata: Metadata = { title: "Job card · JSS MIS" };
  */
 export default async function JobCardPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAccess("job_card");
-  const canWrite = can(user.role, "job_card", "write");
+  const canWrite = can(user, "job_card", "write");
 
   const { id } = await params;
   const card = await getJobCard(id);
@@ -79,7 +79,7 @@ export default async function JobCardPage({ params }: { params: Promise<{ id: st
       getGsmTolerancePct(),
       issuesForJobCard(id),
     ]);
-  const canIssue = can(user.role, "material", "write");
+  const canIssue = can(user, "material", "write");
 
   const designFab = card.designId ? await designSelections(card.designId) : new Map();
   const checklist = printedChecklist(vocabulary, designFab, cardFab, {

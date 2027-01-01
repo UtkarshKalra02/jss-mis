@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { requireAccess } from "@/auth/guard";
-import { can, type Role } from "@/auth/roles";
+import { can } from "@/auth/roles";
 import { JobCardForm } from "@/components/job-cards/job-card-form";
 import { PoForm } from "@/components/purchase-orders/po-form";
 import { JobCardSearch } from "@/components/job-cards/job-card-filters";
@@ -104,7 +104,7 @@ export default async function NewJobCardPage({
             replaces was rendered for everybody who can raise a card, including
             roles that would have been refused on arrival.
           */}
-          {can(actor.role, "purchase_order", "create") ? (
+          {can(actor, "purchase_order", "create") ? (
             <details className="group mt-4 rounded-lg border">
               <summary className="cursor-pointer px-4 py-3 text-[13px] font-medium">
                 No PO yet? Add the item here
@@ -119,7 +119,7 @@ export default async function NewJobCardPage({
                   one — tick it below and the client box takes a name nobody has entered yet.
                 </p>
                 <Suspense fallback={<Skeleton className="h-96 w-full" />}>
-                  <InlineItemCapture actorId={actor.id} role={actor.role} />
+                  <InlineItemCapture actorId={actor.id} canCreateClient={can(actor, "client", "create")} />
                 </Suspense>
               </div>
             </details>
@@ -153,7 +153,18 @@ export default async function NewJobCardPage({
  * single new item straight back to this page with it selected, so the whole
  * thing is one screen rather than a visit to the order desk's.
  */
-async function InlineItemCapture({ actorId, role }: { actorId: string; role: Role }) {
+/*
+ * Takes the ANSWER, not the role. Deciding a permission inside a child means
+ * a second place that has to be given the request's grants, and the one that
+ * gets forgotten is the one that quietly answers from the code defaults.
+ */
+async function InlineItemCapture({
+  actorId,
+  canCreateClient,
+}: {
+  actorId: string;
+  canCreateClient: boolean;
+}) {
   const [clients, designs, repeatableItems, confirmationTakers] = await Promise.all([
     listClientOptions(),
     listDesignOptions(),
@@ -165,7 +176,7 @@ async function InlineItemCapture({ actorId, role }: { actorId: string; role: Rol
     <PoForm
       mode="item"
       clients={clients}
-      canCreateClient={can(role, "client", "create")}
+      canCreateClient={canCreateClient}
       designs={designs}
       repeatableItems={repeatableItems}
       confirmationTakers={confirmationTakers}

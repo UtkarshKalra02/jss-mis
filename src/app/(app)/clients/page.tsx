@@ -23,7 +23,7 @@ export default async function ClientsPage({
   // which OWNER holds as well as the writers (K20); what the list says about
   // itself follows the same line, since adding is the only thing it offers.
   const user = await requireAccess("client");
-  const canCreate = can(user.role, "client", "create");
+  const canCreate = can(user, "client", "create");
 
   const { imported } = await searchParams;
   const importedUnreviewed = imported === "1";

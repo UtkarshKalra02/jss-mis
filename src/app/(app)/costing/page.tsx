@@ -33,7 +33,7 @@ export default async function CostingPage() {
   const user = await requireAccess("costing");
   const rows = await listCostings();
 
-  const mayWrite = can(user.role, "costing", "write");
+  const mayWrite = can(user, "costing", "write");
 
   return (
     <div className="space-y-6">

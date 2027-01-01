@@ -15,8 +15,8 @@ export default async function PurchaseOrdersPage() {
   const user = await requireAccess("purchase_order");
   // "Capture PO" is offered on "create", which the PLANNER holds (P5).
   // Nothing on this list edits a row, so nothing here needs "write".
-  const canCreate = can(user.role, "purchase_order", "create");
-  const canImport = can(user.role, "import", "write");
+  const canCreate = can(user, "purchase_order", "create");
+  const canImport = can(user, "import", "write");
 
   const orders = await listPurchaseOrders();
 

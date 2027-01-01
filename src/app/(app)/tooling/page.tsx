@@ -37,7 +37,7 @@ export default async function ToolingPage({
   searchParams: Promise<{ q?: string; type?: string; condition?: string; status?: string }>;
 }) {
   const user = await requireAccess("tooling");
-  const canWrite = can(user.role, "tooling", "write");
+  const canWrite = can(user, "tooling", "write");
 
   const { q = "", type = "", condition = "", status = "" } = await searchParams;
 

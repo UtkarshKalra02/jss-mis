@@ -751,9 +751,36 @@ export const LANDING_ROUTE: Record<Role, string> = {
   DATA_ENTRY_FULL: "/dashboard",
 };
 
-export function can(role: Role, resource: Resource, access: Access = "read"): boolean {
-  const granted = ACCESS[role]?.[resource];
-  if (!granted) return false;
+/**
+ * What an administrator has changed, per resource. 0072.
+ *
+ * "none" is the value the code matrix has no word for: it is how a grant the
+ * code makes gets TAKEN AWAY. Absent means "the code default stands".
+ */
+export type Grants = Partial<Record<Resource, Access | "none">>;
+
+/**
+ * Who is asking. A bare Role means "by the defaults in this file" — that is
+ * what the tests pin and what a script without a request should see. An
+ * ActiveUser carries the grants loaded for their role on this request, so
+ * anything the panel changed is honoured.
+ *
+ * WHY BOTH, rather than making every caller load grants. The 1,341 tests that
+ * pin this matrix are asserting the DESIGN, and they must keep asserting the
+ * design rather than whatever happens to be in a database branch. Passing a
+ * role still answers from the file.
+ */
+export type AccessSubject = Role | { readonly role: Role; readonly grants?: Grants };
+
+export function can(
+  subject: AccessSubject,
+  resource: Resource,
+  access: Access = "read",
+): boolean {
+  const role = typeof subject === "string" ? subject : subject.role;
+  const override = typeof subject === "string" ? undefined : subject.grants?.[resource];
+  const granted = override ?? ACCESS[role]?.[resource];
+  if (!granted || granted === "none") return false;
   return RANK[granted] >= RANK[access];
 }
 
@@ -809,11 +836,16 @@ export class ForbiddenError extends Error {
  * Guard for server actions and route handlers. Throws rather than returning a
  * boolean, so forgetting to check the result is not a silent failure.
  */
-export function assertCan(role: Role, resource: Resource, access: Access = "read"): void {
-  if (!can(role, resource, access)) throw new ForbiddenError(role, resource, access);
+export function assertCan(
+  subject: AccessSubject,
+  resource: Resource,
+  access: Access = "read",
+): void {
+  const role = typeof subject === "string" ? subject : subject.role;
+  if (!can(subject, resource, access)) throw new ForbiddenError(role, resource, access);
 }
 
 /** Every resource a role can reach, in RESOURCES order. Used by the sidebar. */
-export function allowedResources(role: Role): Resource[] {
-  return RESOURCES.filter((r) => can(role, r));
+export function allowedResources(subject: AccessSubject): Resource[] {
+  return RESOURCES.filter((r) => can(subject, r));
 }

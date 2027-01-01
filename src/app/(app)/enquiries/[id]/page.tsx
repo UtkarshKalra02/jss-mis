@@ -42,7 +42,7 @@ export default async function EnquiryDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAccess("enquiry");
-  const canWrite = can(user.role, "enquiry", "write");
+  const canWrite = can(user, "enquiry", "write");
 
   const { id } = await params;
   const enquiry = await getEnquiry(id);

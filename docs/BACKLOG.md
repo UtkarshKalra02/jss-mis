@@ -1587,3 +1587,32 @@ only. See `docs/DECISIONS.md` § EE. What it deliberately left:
   30 Dec. The card now reads as its own document, which strengthens rather than
   weakens the case for stage tracking — there is no PO item behind it to confuse
   the on-time figures with.
+
+## FF follow-ups — the permissions panel
+
+- **Nobody has changed a permission yet.** Every rule is proven against the
+  real database and the lockout guard refuses four ways, but no administrator
+  has used the screen.
+- **Per-person exceptions were NOT built.** Utkarsh chose role-level on 1 Jan.
+  If one person ever needs something their role should not have, this is the
+  conversation to reopen.
+- **A permission change is audited but not listed.** The audit log records who
+  changed what; there is no screen that shows the history of a role's
+  permissions. Worth building the first time somebody asks "who gave them that".
+- **Four resources still lead nowhere** — invoice, receipt, ar_ledger, reports.
+  Three are money, which rule 5 keeps in Busy. If they are never going to be
+  built, the honest end state is deleting the resource and its grants.
+- **The grid is one role at a time.** Comparing two roles means two pages. A
+  read-only all-roles view would answer "who can see costing" at a glance.
+
+## FG follow-ups — the confirm dialog
+
+- **The suite still renders no components.** This bug was invisible to 1,341
+  tests for three and a half weeks. The standing check added on 1 Jan reads the
+  SOURCE of one file; it would not catch the same mistake made somewhere else.
+  Real component tests need jsdom and @testing-library/react, which this
+  project does not have. That is the gap worth closing.
+- **Thirteen of the fourteen actions have still never been exercised.** Only
+  the quotation void was reported. The others were equally dead and nobody
+  noticed — which says as much about how little of this system is in daily use
+  as it does about the bug.

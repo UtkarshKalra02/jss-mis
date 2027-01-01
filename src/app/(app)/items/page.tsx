@@ -28,7 +28,7 @@ export default async function ItemsPage({
 }) {
   const user = await requireAccess("item_tracker");
   // N1: adding an item is order-desk work, whichever screen it starts from.
-  const canAddItem = can(user.role, "purchase_order", "write");
+  const canAddItem = can(user, "purchase_order", "write");
   /*
    * X9: the row menu that closes a job. The same role list the action
    * enforces, read here so the column is absent rather than dead for the five

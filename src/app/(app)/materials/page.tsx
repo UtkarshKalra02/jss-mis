@@ -38,10 +38,10 @@ export default async function MaterialsPage({
   searchParams: Promise<{ category?: string; q?: string; removed?: string }>;
 }) {
   const user = await requireAccess("material");
-  const canWrite = can(user.role, "material", "write");
+  const canWrite = can(user, "material", "write");
   // The In/Out log is for checking on the store, so it is an admin's, not
   // the store's (P4).
-  const canAudit = can(user.role, "admin", "write");
+  const canAudit = can(user, "admin", "write");
 
   const { category = "", q = "", removed } = await searchParams;
 

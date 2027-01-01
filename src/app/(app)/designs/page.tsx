@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Designs · JSS MIS" };
 
 export default async function DesignsPage() {
   const user = await requireAccess("design");
-  const canWrite = can(user.role, "design", "write");
+  const canWrite = can(user, "design", "write");
 
   const designs = await listDesigns();
 

@@ -26,7 +26,7 @@ export const metadata: Metadata = { title: "Design · JSS MIS" };
 
 export default async function DesignPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireAccess("design");
-  const canWrite = can(user.role, "design", "write");
+  const canWrite = can(user, "design", "write");
 
   const { id } = await params;
   const design = await getDesign(id);
@@ -52,7 +52,7 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
     approvalHistory(id),
   ]);
 
-  const canAddTooling = can(user.role, "tooling", "write");
+  const canAddTooling = can(user, "tooling", "write");
 
   return (
     <div className="max-w-3xl">
@@ -87,7 +87,7 @@ export default async function DesignPage({ params }: { params: Promise<{ id: str
               mode="edit"
               design={design}
               clients={clients}
-            canCreateClient={can(user.role, "client", "create")}
+            canCreateClient={can(user, "client", "create")}
               fabricationOptions={fabricationOptions}
               fabricationSelected={fabricationSelected}
               papers={papers}

@@ -34,7 +34,7 @@ export default async function NewEnquiryPage() {
           owners={owners}
           defaultOwnerId={user.id}
           canAssign={canAssignEnquiryOwner(user.role)}
-          canCreateClient={can(user.role, "client", "create")}
+          canCreateClient={can(user, "client", "create")}
         />
       </div>
     </div>

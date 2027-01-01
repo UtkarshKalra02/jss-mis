@@ -46,7 +46,7 @@ export default async function EnquiriesPage({
   const user = await requireAccess("enquiry");
   // "New enquiry" is offered on "create", which OWNER holds (K20). Nothing on
   // this list edits a row, so nothing here needs "write".
-  const canCreate = can(user.role, "enquiry", "create");
+  const canCreate = can(user, "enquiry", "create");
 
   const sp = await searchParams;
 

@@ -44,7 +44,7 @@ export default async function PaperPage({
   searchParams: Promise<{ type?: string; q?: string; stock?: string }>;
 }) {
   const user = await requireAccess("material");
-  const canWrite = can(user.role, "material", "write");
+  const canWrite = can(user, "material", "write");
 
   const { type = "", q = "", stock = "" } = await searchParams;
   /* In stock unless asked otherwise — see AvailabilityTabs for why that is

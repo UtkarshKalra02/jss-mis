@@ -47,7 +47,7 @@ export default async function ToolingDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAccess("tooling");
-  const canWrite = can(user.role, "tooling", "write");
+  const canWrite = can(user, "tooling", "write");
 
   const { id } = await params;
   const tool = await getTooling(id);

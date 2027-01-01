@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // redirect cannot loop back into itself.
   if (user.mustChangePassword) redirect("/change-password");
 
-  const allowed = allowedResources(user.role);
+  const allowed = allowedResources(user);
   const jar = await cookies();
   const collapsed = jar.get(SIDEBAR_COOKIE)?.value === "collapsed";
   // Which nav groups this person has folded shut. Read here, on the server,

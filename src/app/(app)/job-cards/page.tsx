@@ -36,7 +36,7 @@ export default async function JobCardsPage({
   searchParams: Promise<{ q?: string; all?: string }>;
 }) {
   const user = await requireAccess("job_card");
-  const canWrite = can(user.role, "job_card", "write");
+  const canWrite = can(user, "job_card", "write");
 
   const { q = "", all } = await searchParams;
   const openOnly = all !== "1";

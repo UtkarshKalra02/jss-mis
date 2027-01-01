@@ -28,7 +28,7 @@ export default async function DispatchDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAccess("dispatch");
-  const canWrite = can(user.role, "dispatch", "write");
+  const canWrite = can(user, "dispatch", "write");
 
   const { id } = await params;
   const head = await getDispatch(id);

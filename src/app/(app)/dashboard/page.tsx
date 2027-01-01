@@ -70,12 +70,12 @@ export const metadata: Metadata = { title: "Dashboard · JSS MIS" };
 export default async function DashboardPage() {
   const user = await requireAccess("dashboard");
 
-  const showAr = can(user.role, "ar_ledger");
-  const showEnquiries = can(user.role, "enquiry");
-  const showTasks = can(user.role, "delegation");
-  const canSeeItems = can(user.role, "item_tracker");
-  const canSeeDispatch = can(user.role, "dispatch");
-  const showChasing = can(user.role, "job_work_out");
+  const showAr = can(user, "ar_ledger");
+  const showEnquiries = can(user, "enquiry");
+  const showTasks = can(user, "delegation");
+  const canSeeItems = can(user, "item_tracker");
+  const canSeeDispatch = can(user, "dispatch");
+  const showChasing = can(user, "job_work_out");
 
   /*
    * "Dispatched this month" is a RUPEE figure, and Utkarsh limited it to the
@@ -398,7 +398,7 @@ export default async function DashboardPage() {
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
         <ActiveOrders rows={active} canSeeItems={canSeeItems} />
-        <QuickActions allowed={new Set(allowedResources(user.role))} />
+        <QuickActions allowed={new Set(allowedResources(user))} />
       </div>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
@@ -410,7 +410,7 @@ export default async function DashboardPage() {
           plan={plan}
           canSeeDispatch={canSeeDispatch}
           canSeeItems={canSeeItems}
-          canPlan={can(user.role, "job_planning")}
+          canPlan={can(user, "job_planning")}
         />
 
         <div className="rounded-lg border px-4 py-3.5">

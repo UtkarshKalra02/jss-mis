@@ -21,7 +21,7 @@ export default async function ChallanPage({
   const doc = await getChallan(id);
   if (!doc) notFound();
 
-  const mayWrite = can(user.role, "challan", "write");
+  const mayWrite = can(user, "challan", "write");
   const linked = doc.jobWorkOutId !== null || doc.jobWorkInReturnId !== null;
 
   return (

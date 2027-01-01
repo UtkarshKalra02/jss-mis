@@ -20,7 +20,7 @@ export default async function JobWorkPartyPage({
 }) {
   const { id } = await params;
   const user = await requireAccess("job_work_party");
-  const mayWrite = can(user.role, "job_work_party", "write");
+  const mayWrite = can(user, "job_work_party", "write");
 
   const party = await getParty(id);
   if (!party) notFound();

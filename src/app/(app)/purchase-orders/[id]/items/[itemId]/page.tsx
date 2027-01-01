@@ -38,7 +38,7 @@ export default async function PoItemPage({
   params: Promise<{ id: string; itemId: string }>;
 }) {
   const user = await requireAccess("purchase_order");
-  const canWrite = can(user.role, "purchase_order", "write");
+  const canWrite = can(user, "purchase_order", "write");
   const canCloseJobs = JOB_CLOSE_ROLES.has(user.role);
 
   const { id, itemId } = await params;
