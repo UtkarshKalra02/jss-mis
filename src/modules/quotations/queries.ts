@@ -112,7 +112,20 @@ export async function getQuotation(
         })
         .from(quotationItemQty)
         .innerJoin(quotationItem, eq(quotationItem.id, quotationItemQty.quotationItemId))
-        .where(and(eq(quotationItem.quotationId, id), isNull(quotationItemQty.deletedAt)))
+        /*
+         * BOTH deleted_at columns. Filtering only the quantity's would fetch
+         * the quantities of a line that was REMOVED from the quotation. They
+         * are invisible today, because the items list they attach to has
+         * already dropped that line — but an orphan row that nothing displays
+         * is exactly what a later total would pick up and nobody would see.
+         */
+        .where(
+          and(
+            eq(quotationItem.quotationId, id),
+            isNull(quotationItem.deletedAt),
+            isNull(quotationItemQty.deletedAt),
+          ),
+        )
         /* Ascending, so slab pricing reads smallest-first as the trade writes it. */
         .orderBy(asc(quotationItemQty.qty))
     : [];

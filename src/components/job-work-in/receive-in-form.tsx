@@ -4,10 +4,11 @@ import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QuickAddParty } from "@/components/job-work-in/quick-add-party";
-import { receiveInAction, type FormState } from "@/modules/job-work-in/actions";
+import { receiveInAction, voidConsignmentAction, type FormState } from "@/modules/job-work-in/actions";
 import { materialUnits } from "@/modules/job-work-in/validation";
 
 const initialState: FormState = { ok: false, error: null };
@@ -279,5 +280,49 @@ export function ReceiveInForm({
         </div>
       </form>
     </div>
+  );
+}
+
+/**
+ * Removes a consignment recorded by mistake.
+ *
+ * NOT THE SAME BUTTON AS VOIDING A RETURN, and deliberately worded harder.
+ * Voiding a return moves a balance; this removes the whole arrival, and with
+ * it the only record that a party's material is in the building. The action
+ * refuses outright when returns, a job card or a bill exist against it, and
+ * says which to undo first — so this button is for the typo caught the same
+ * afternoon, not for tidying up history.
+ */
+export function RemoveConsignment({
+  id,
+  challanNo,
+  partyName,
+  qty,
+  unit,
+}: {
+  id: string;
+  challanNo: string;
+  partyName: string;
+  qty: number;
+  unit: string;
+}) {
+  const [state, action] = useActionState(voidConsignmentAction, initialState);
+
+  return (
+    <form action={action} className="inline">
+      <input type="hidden" name="id" value={id} />
+      <ConfirmButton
+        label="Remove"
+        title={`Remove ${challanNo}?`}
+        description={`${qty.toLocaleString("en-IN")} ${unit} from ${partyName} would stop counting as being in the building. Use this only if the arrival was recorded by mistake — the row stays on the record, struck through, with who removed it and when.`}
+        confirmLabel="Remove it"
+        variant="outline"
+      />
+      {state.error ? (
+        <span className="text-destructive ml-2 text-xs" role="alert">
+          {state.error}
+        </span>
+      ) : null}
+    </form>
   );
 }

@@ -4,6 +4,8 @@ import { db } from "@/db";
 import type { Tx } from "@/db/audit";
 import {
   jobCard,
+  jobCardItem,
+  jobWorkIn,
   jobWorkInReturn,
   jobWorkParty,
   jobWorkPartyFollowup,
@@ -507,4 +509,49 @@ export async function consignmentsOnCard(jobCardId: string, runner: Runner = db)
     isComplete: r.is_complete === true,
     processes: r.processes === null ? null : String(r.processes),
   }));
+}
+
+/**
+ * Why a consignment cannot be removed, or null when it can be.
+ *
+ * A QUERY, NOT A BRANCH INSIDE THE ACTION, for the reason manualCloseEligibility
+ * is one: a server action reads cookies, so a rule written inside it can only be
+ * exercised by a person clicking. These three refusals are the whole safety of
+ * the remove button — they are what stands between a mis-click and a party's
+ * material vanishing from the building — so they belong where a test can reach
+ * them. The action calls this inside its transaction and refuses on any answer.
+ */
+export async function whyConsignmentCannotBeRemoved(
+  id: string,
+  runner: Runner = db,
+): Promise<string | null> {
+  const returns = await runner
+    .select({ id: jobWorkInReturn.id })
+    .from(jobWorkInReturn)
+    .where(and(eq(jobWorkInReturn.jobWorkInId, id), isNull(jobWorkInReturn.deletedAt)));
+  if (returns.length > 0) {
+    const one = returns.length === 1;
+    return `Material has already gone back on this consignment — ${returns.length} ${one ? "return is" : "returns are"} recorded against it. Void ${one ? "that return" : "those returns"} first, then remove the consignment.`;
+  }
+
+  const onCards = await runner
+    .select({ id: jobCardItem.id })
+    .from(jobCardItem)
+    .where(and(eq(jobCardItem.jobWorkInId, id), isNull(jobCardItem.deletedAt)));
+  if (onCards.length > 0) {
+    return `This consignment is on ${onCards.length === 1 ? "a job card" : `${onCards.length} job cards`}. Take it off the card first — the floor may be working from that sheet.`;
+  }
+
+  const [row] = await runner
+    .select({ billedOn: jobWorkIn.billedOn, billRef: jobWorkIn.billRef })
+    .from(jobWorkIn)
+    .where(and(eq(jobWorkIn.id, id), isNull(jobWorkIn.deletedAt)))
+    .limit(1);
+  if (!row) return "That consignment is not there any more.";
+
+  if (row.billedOn || row.billRef) {
+    return `This consignment has been billed${row.billRef ? ` (${row.billRef})` : ""}. Clear the billing first, so the register does not disagree with Busy.`;
+  }
+
+  return null;
 }

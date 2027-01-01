@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/db";
 import type { Tx } from "@/db/audit";
-import { jobWorkFollowup, jobWorkReceipt, vendor } from "@/db/schema";
+import { jobWorkFollowup, jobWorkOut, jobWorkReceipt, vendor } from "@/db/schema";
 
 /**
  * Reads for the register of work sent outside (section P17).
@@ -375,4 +375,33 @@ export async function processStages(runner: Runner = db) {
   `);
 
   return rows.rows.map((r) => ({ code: String(r.code), name: String(r.name) }));
+}
+
+/**
+ * Why a send-out cannot be removed, or null when it can be.
+ *
+ * A query rather than a branch inside the action, so a test can reach it —
+ * see whyConsignmentCannotBeRemoved in the inward module for the argument.
+ */
+export async function whySendOutCannotBeRemoved(
+  id: string,
+  runner: Runner = db,
+): Promise<string | null> {
+  const [row] = await runner
+    .select({ id: jobWorkOut.id })
+    .from(jobWorkOut)
+    .where(and(eq(jobWorkOut.id, id), isNull(jobWorkOut.deletedAt)))
+    .limit(1);
+  if (!row) return "That consignment is not there any more.";
+
+  const receipts = await runner
+    .select({ id: jobWorkReceipt.id })
+    .from(jobWorkReceipt)
+    .where(and(eq(jobWorkReceipt.jobWorkOutId, id), isNull(jobWorkReceipt.deletedAt)));
+  if (receipts.length > 0) {
+    const one = receipts.length === 1;
+    return `Material has already come back on this one — ${receipts.length} ${one ? "return is" : "returns are"} recorded against it. Void ${one ? "that return" : "those returns"} first, then remove the send-out.`;
+  }
+
+  return null;
 }

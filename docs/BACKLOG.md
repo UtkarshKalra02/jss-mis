@@ -1616,3 +1616,23 @@ only. See `docs/DECISIONS.md` § EE. What it deliberately left:
   the quotation void was reported. The others were equally dead and nobody
   noticed — which says as much about how little of this system is in daily use
   as it does about the bug.
+
+### FH follow-ups (1 Jan 2027)
+
+- **Nobody has removed anything yet.** The refusals are proven against the real
+  database; the buttons have never been pressed by a person.
+- **Thirteen of the fourteen revived confirm controls are still unexercised.**
+  Only the quotation void is known to have been tried, and that by Utkarsh
+  reporting it broken.
+- **Only `ConfirmButton` has a component test.** The other client components —
+  every form in the app — still render nowhere in the suite. jsdom is now
+  available for them.
+- **Clearing a bill has no screen.** `whyConsignmentCannotBeRemoved` tells the
+  clerk to "clear the billing first", and there is currently no control that
+  does it — `billingAction` only records a bill. The instruction is a dead end
+  until that exists.
+- **Pre-existing npm audit advisories** in `@hono/node-server`,
+  `@modelcontextprotocol/sdk` and `@vitest/mocker` — all dev dependencies, none
+  introduced by the jsdom install. `npm audit fix` would bump them; not done,
+  because it was not asked for and could move the test runner underneath a
+  green suite.

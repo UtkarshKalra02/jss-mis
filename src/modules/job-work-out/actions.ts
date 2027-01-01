@@ -19,7 +19,12 @@ import {
 import { actionError } from "@/lib/action-error";
 import { allocateNumber } from "@/lib/numbering";
 
-import { CHASE_AFTER_SETTING_KEY, getChaseAfterDays, getJobWork } from "./queries";
+import {
+  CHASE_AFTER_SETTING_KEY,
+  getChaseAfterDays,
+  getJobWork,
+  whySendOutCannotBeRemoved,
+} from "./queries";
 import {
   chaseWindowSchema,
   parseFollowUp,
@@ -32,14 +37,22 @@ import {
 /**
  * Writes for the register of work sent outside (section P17).
  *
- * FIVE ACTIONS: send out, record a return, void a return, record a chase
- * (P18), add a vendor. There is deliberately no "edit consignment" and no
- * "mark as closed".
+ * SIX ACTIONS: send out, record a return, void a return, REMOVE A SEND-OUT
+ * RECORDED BY MISTAKE (1 Jan 2027), record a chase (P18), add a vendor. There
+ * is deliberately no "edit consignment" and no "mark as closed".
  *
  *   No edit, because a challan has left the building. The quantity on it is
  *   what the vendor received, and editing it afterwards would make the register
  *   disagree with the piece of paper in the vendor's hand — which is the one
  *   copy neither of us controls.
+ *
+ *   REMOVING IS NOT EDITING. Utkarsh, 1 Jan 2027: *"There should be an option
+ *   to remove job work if added by mistake as well."* A typed-in consignment
+ *   that never happened is not a challan in a vendor's hand — it is a row that
+ *   says goods left when they did not, and leaving it there makes the register
+ *   wrong in the direction that matters, since it would chase a vendor for
+ *   material nobody sent. So the row can be struck through, with its challan,
+ *   but its quantity still cannot be changed.
  *
  *   No close button, because closed is COMPUTED. A consignment is closed when
  *   the receipts add up, and a button saying otherwise would let somebody close
@@ -331,6 +344,73 @@ export async function voidReceiptAction(_prev: FormState, formData: FormData): P
   } catch (error) {
     unstable_rethrow(error);
     return fail(actionError(error, "Could not void that return."));
+  }
+}
+
+/**
+ * Removes a send-out that was recorded by mistake, and the challan with it.
+ *
+ * IT REFUSES WHEN MATERIAL HAS COME BACK. A consignment with receipts against
+ * it is not a typo: somebody counted sheets at the gate and wrote down what
+ * arrived. Dragging that into the bin on one click would destroy a real
+ * measurement, so it says which receipts to void first and leaves the decision
+ * with the person holding the register.
+ *
+ * THE CHALLAN GOES WITH IT, because send-out writes the movement and its
+ * challan in one transaction (0071). Leaving the challan would put a document
+ * in the register for goods that never moved, and the register's only job is
+ * to be the list of what left. The NUMBER stays spent — the row is struck
+ * through, not deleted — so the gap check does not report it missing.
+ */
+export async function voidSendOutAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkWriter();
+
+    const parsed = parseId(formData);
+    if (!parsed.success) return fail("That consignment could not be identified.");
+    const id = parsed.data.id;
+
+    let withChallan: string | null = null;
+
+    await db.transaction(async (tx) => {
+      const why = await whySendOutCannotBeRemoved(id, tx);
+      if (why) throw new Error(why);
+
+      /* Chases are about this consignment and nothing else. */
+      const chases = await tx
+        .select({ id: jobWorkFollowup.id })
+        .from(jobWorkFollowup)
+        .where(and(eq(jobWorkFollowup.jobWorkOutId, id), isNull(jobWorkFollowup.deletedAt)));
+      for (const c of chases) {
+        await auditedSoftDelete(actor, jobWorkFollowup, c.id, tx);
+      }
+
+      const [doc] = await tx
+        .select({ id: challan.id, challanNo: challan.challanNo })
+        .from(challan)
+        .where(and(eq(challan.jobWorkOutId, id), isNull(challan.deletedAt)))
+        .limit(1);
+      if (doc) {
+        await auditedSoftDelete(actor, challan, doc.id, tx);
+        withChallan = doc.challanNo;
+      }
+
+      await auditedSoftDelete(actor, jobWorkOut, id, tx);
+    });
+
+    revalidate();
+    revalidatePath("/challans");
+    return ok(
+      withChallan
+        ? `Send-out removed, and challan ${withChallan} with it. Both stay on the record, struck through.`
+        : "Send-out removed. It stays on the record, struck through.",
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    return fail(actionError(error, "Could not remove that send-out."));
   }
 }
 

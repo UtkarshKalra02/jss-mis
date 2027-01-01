@@ -12,6 +12,7 @@ import {
   RaiseCardForm,
 } from "@/components/job-work-in/card-link-form";
 import { ProcessList } from "@/components/job-work-in/process-form";
+import { RemoveConsignment } from "@/components/job-work-in/receive-in-form";
 import { ReturnForm, VoidReturn } from "@/components/job-work-in/return-form";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
@@ -236,6 +237,31 @@ export default async function JobWorkInPage() {
                   </div>
                 ) : null}
                 <Returns rows={histories.get(r.id) ?? []} unit={r.unit} mayWrite={mayWrite} />
+                {/*
+                  LAST, AND ON ITS OWN. Utkarsh, 1 Jan 2027: "There should be an
+                  option to remove job work if added by mistake as well." Until
+                  now an arrival could be recorded and never unrecorded.
+
+                  It sits below everything else, separated, because it is the
+                  one control on this card that says the material is not here —
+                  the opposite of the rest of the card. The action refuses if a
+                  return, a job card or a bill exists against it and says which
+                  to undo first, so nothing is destroyed by a mis-click.
+                */}
+                {mayWrite ? (
+                  <div className="mt-4 border-t pt-4">
+                    <RemoveConsignment
+                      id={r.id}
+                      challanNo={r.challanNo}
+                      partyName={r.partyName}
+                      qty={r.receivedQty}
+                      unit={r.unit}
+                    />
+                    <span className="text-muted-foreground ml-3 text-xs">
+                      Only if this arrival was recorded by mistake.
+                    </span>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>

@@ -5,6 +5,7 @@ import { can } from "@/auth/roles";
 import { PageHeader } from "@/components/shell/page-header";
 import { AddVendorForm } from "@/components/job-work-out/add-vendor-form";
 import { ReceiveForm, VoidReceipt } from "@/components/job-work-out/receive-form";
+import { RemoveSendOut } from "@/components/job-work-out/send-out-form";
 import { FollowUpForm } from "@/components/job-work-out/follow-up-form";
 import { SendOutForm } from "@/components/job-work-out/send-out-form";
 import { Badge } from "@/components/ui/badge";
@@ -210,6 +211,27 @@ export default async function JobWorkPage() {
                       lastChasedAt={r.lastChasedAt}
                       chases={r.chases}
                     />
+                  </div>
+                ) : null}
+                {/*
+                  ONLY ON THE OPEN LIST, and not on the closed one below. A
+                  closed consignment has its material back and counted; there is
+                  nothing left to have been a mistake, and the action would
+                  refuse it anyway because receipts exist. Drawing a button that
+                  always refuses teaches nothing.
+                */}
+                {mayWrite ? (
+                  <div className="mt-4 border-t pt-4">
+                    <RemoveSendOut
+                      id={r.id}
+                      challanNo={r.challanNo}
+                      vendorName={r.vendorName}
+                      qty={r.sentQty}
+                      unit={r.unit}
+                    />
+                    <span className="text-muted-foreground ml-3 text-xs">
+                      Only if this send-out was recorded by mistake.
+                    </span>
                   </div>
                 ) : null}
               </li>

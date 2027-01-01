@@ -1,6 +1,6 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
@@ -34,6 +34,7 @@ import {
   getParty,
   getPaymentChaseAfterDays,
   partyCodeTaken,
+  whyConsignmentCannotBeRemoved,
 } from "./queries";
 import {
   parseBilling,
@@ -298,13 +299,91 @@ export async function voidReturnAction(_prev: FormState, formData: FormData): Pr
     const parsed = parseId(formData);
     if (!parsed.success) return fail("That return could not be identified.");
 
-    await auditedSoftDelete(actor, jobWorkInReturn, parsed.data.id);
+    let withChallan: string | null = null;
+
+    await db.transaction(async (tx) => {
+      await auditedSoftDelete(actor, jobWorkInReturn, parsed.data.id, tx);
+
+      /*
+       * AND THE CHALLAN THAT WENT WITH IT. A return writes its challan in the
+       * same transaction, so leaving it behind would put a challan in the
+       * register for goods that never moved — and the register's whole job is
+       * to be the list of what left. Its NUMBER stays spent: the row is struck
+       * through, not deleted, so the gap check does not cry wolf.
+       */
+      const [doc] = await tx
+        .select({ id: challan.id, challanNo: challan.challanNo })
+        .from(challan)
+        .where(and(eq(challan.jobWorkInReturnId, parsed.data.id), isNull(challan.deletedAt)))
+        .limit(1);
+
+      if (doc) {
+        await auditedSoftDelete(actor, challan, doc.id, tx);
+        withChallan = doc.challanNo;
+      }
+    });
 
     revalidate();
-    return ok("Return voided. It stays on the record, struck through.");
+    revalidatePath("/challans");
+    return ok(
+      withChallan
+        ? `Return voided, and challan ${withChallan} with it. Both stay on the record, struck through.`
+        : "Return voided. It stays on the record, struck through.",
+    );
   } catch (error) {
     unstable_rethrow(error);
     return fail(actionError(error, "Could not void that return."));
+  }
+}
+
+/**
+ * Removes a consignment that was recorded by mistake.
+ *
+ * Utkarsh, 1 Jan 2027: *"There should be an option to remove job work if added
+ * by mistake as well."* Until now an arrival could be recorded and never
+ * unrecorded: the only way back was a developer with database credentials.
+ *
+ * IT REFUSES RATHER THAN CASCADES. A consignment with returns against it, or
+ * on a job card, or already billed, is not a typo — it is a thing the factory
+ * has acted on. Quietly dragging that history into the bin would destroy work
+ * somebody did, so each case says what to undo first and leaves the person in
+ * control. The one exception is the challan written when the goods went back,
+ * and only because the two were written together in one transaction.
+ */
+export async function voidConsignmentAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await requireJobWorkInWriter();
+
+    const parsed = parseId(formData);
+    if (!parsed.success) return fail("That consignment could not be identified.");
+    const id = parsed.data.id;
+
+    await db.transaction(async (tx) => {
+      /* One copy of each rule, in the query, so a test can reach it. */
+      const why = await whyConsignmentCannotBeRemoved(id, tx);
+      if (why) throw new Error(why);
+
+      /* Its processes go with it: they describe this consignment and nothing
+         else, and leaving them would orphan rows nothing can reach. */
+      const processes = await tx
+        .select({ id: jobWorkInProcess.id })
+        .from(jobWorkInProcess)
+        .where(and(eq(jobWorkInProcess.jobWorkInId, id), isNull(jobWorkInProcess.deletedAt)));
+      for (const pr of processes) {
+        await auditedSoftDelete(actor, jobWorkInProcess, pr.id, tx);
+      }
+
+      await auditedSoftDelete(actor, jobWorkIn, id, tx);
+    });
+
+    revalidate();
+    return ok("Consignment removed. It stays on the record, struck through.");
+  } catch (error) {
+    unstable_rethrow(error);
+    return fail(actionError(error, "Could not remove that consignment."));
   }
 }
 

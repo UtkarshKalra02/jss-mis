@@ -4,10 +4,11 @@ import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QuickAddVendor } from "@/components/job-work-out/quick-add-vendor";
-import { sendOutAction, type FormState } from "@/modules/job-work-out/actions";
+import { sendOutAction, voidSendOutAction, type FormState } from "@/modules/job-work-out/actions";
 import { materialUnits } from "@/modules/job-work-out/validation";
 
 const initialState: FormState = { ok: false, error: null };
@@ -233,5 +234,45 @@ export function SendOutForm({
         </div>
       </form>
     </div>
+  );
+}
+
+/**
+ * Removes a send-out recorded by mistake, and its challan with it.
+ *
+ * The action refuses when material has already come back, and says so, so the
+ * measurement somebody made at the gate cannot be wiped by one click here.
+ */
+export function RemoveSendOut({
+  id,
+  challanNo,
+  vendorName,
+  qty,
+  unit,
+}: {
+  id: string;
+  challanNo: string;
+  vendorName: string;
+  qty: number;
+  unit: string;
+}) {
+  const [state, action] = useActionState(voidSendOutAction, initialState);
+
+  return (
+    <form action={action} className="inline">
+      <input type="hidden" name="id" value={id} />
+      <ConfirmButton
+        label="Remove"
+        title={`Remove ${challanNo}?`}
+        description={`${qty.toLocaleString("en-IN")} ${unit} would stop counting as being at ${vendorName}, and challan ${challanNo} would be struck through with it. Use this only if the send-out was recorded by mistake.`}
+        confirmLabel="Remove it"
+        variant="outline"
+      />
+      {state.error ? (
+        <span className="text-destructive ml-2 text-xs" role="alert">
+          {state.error}
+        </span>
+      ) : null}
+    </form>
   );
 }

@@ -9019,3 +9019,64 @@ the default action, which would reintroduce the same silence by another route.
 
 **FG-6. The button is disabled until the form is found**, so it is never a
 control that silently does nothing — the exact failure being replaced.
+
+## FH — removing job work recorded by mistake, and jsdom (1 Jan 2027)
+
+**FH-1. An arrival and a send-out can now be removed.** Utkarsh: *"There
+should be an option to remove job work if added by mistake as well."* Until
+this there was no way back from either: `receiveInAction` and `sendOutAction`
+could record a movement and nothing could unrecord it, so the only remedy was
+a developer with database credentials. Both are soft deletes — the row stays,
+struck through, with who removed it and when.
+
+**FH-2. It refuses rather than cascades.** A consignment with returns against
+it, on a job card, or already billed is not a typo: somebody counted material
+at the gate, the floor may be holding a printed sheet, Busy has the bill. Each
+case says which thing to undo first and leaves the decision with the person.
+The alternative — dragging that history into the bin on one click — would
+destroy work somebody did, and the thing destroyed would be a measurement.
+
+**FH-3. The refusals live in `queries.ts`, not inside the action.**
+`whyConsignmentCannotBeRemoved` and `whySendOutCannotBeRemoved`, each called by
+its action inside the transaction. A server action reads cookies, so a rule
+written inside one can only ever be exercised by a person clicking it — which
+is exactly how fourteen confirm buttons sat dead for three and a half weeks.
+Same shape as `manualCloseEligibility`.
+
+**FH-4. The challan goes with the movement.** Send-out and return each write
+their challan in the same transaction (0071), so voiding the movement and
+leaving the challan would put a document in the register for goods that never
+moved — and that register's only job is to be the list of what left. The
+NUMBER stays spent: the row is struck through, not deleted, so the gap check
+does not report it missing. **This also fixed `voidReturnAction`, which had
+been leaving its challan behind since 0071 shipped.**
+
+**FH-5. Remove is offered only where it could succeed.** On the inward
+register it sits last and separated, because it is the one control on that card
+that says the material is *not* here. On the outward register it appears only
+on the open list: a closed consignment has its material back and counted, so
+the action would refuse it anyway, and a button that always refuses teaches
+nothing.
+
+**FH-6. Removing is still not editing.** The quantity on a challan is what the
+vendor received and cannot be changed — that rule stands. A typed-in
+consignment that never happened is a different thing: a row saying goods moved
+when they did not, which makes the register wrong in the direction that
+matters, since it would chase a vendor for material nobody sent.
+
+**FH-7. jsdom is in, and the suite renders components for the first time.**
+`jsdom`, `@testing-library/react`, `@testing-library/user-event` and
+`@vitejs/plugin-react`, all dev dependencies, per-file via
+`// @vitest-environment jsdom`. The config needed `plugins: [react()]` because
+`tsconfig.json` sets `jsx: "preserve"` for Next's own transform, and setting
+`esbuild.jsx` alone is not enough on Vitest 4 — without it a `.tsx` test file
+is read as invalid JavaScript and nothing is collected.
+
+**FH-8. jsdom does not reproduce the `form.id` trap, and the test says so.**
+In a real browser a form exposes its named controls as its own properties, so
+with `<input name="id">` present, `form.id` returns that input element. Measured
+in jsdom on 1 Jan 2027: it still returns a string. So the component test
+**cannot** catch that mistake and a green run there is not evidence against it.
+What caught it was a probe in a real browser; what guards it now is the
+source-level check in `tests/permission-surface.test.ts`. The limitation is
+written into the test rather than left for somebody to rediscover.
