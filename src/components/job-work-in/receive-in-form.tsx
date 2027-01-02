@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QuickAddParty } from "@/components/job-work-in/quick-add-party";
+import type { ProcessChoice } from "@/components/job-work-in/process-form";
 import { receiveInAction, voidConsignmentAction, type FormState } from "@/modules/job-work-in/actions";
 import { materialUnits } from "@/modules/job-work-in/validation";
 
@@ -41,7 +42,7 @@ export function ReceiveInForm({
   mayAddParty,
 }: {
   parties: { id: string; code: string; name: string; isActive: boolean }[];
-  stages: { code: string; name: string }[];
+  stages: ProcessChoice[];
   /**
    * job_work_party write, which is NOT the same as being able to use this form.
    *
@@ -71,7 +72,7 @@ export function ReceiveInForm({
    * paste-then-laminate would arrive identical. The ticks are for reading; the
    * hidden inputs below carry the real answer, emitted in the order picked.
    */
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<{ optionId: string; valueId: string }[]>([]);
 
   useEffect(() => {
     if (state.ok) {
@@ -81,10 +82,23 @@ export function ReceiveInForm({
     }
   }, [state]);
 
-  const toggle = (code: string) =>
-    setPicked((cur) => (cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code]));
+  const toggle = (optionId: string) =>
+    setPicked((cur) =>
+      cur.some((p) => p.optionId === optionId)
+        ? cur.filter((p) => p.optionId !== optionId)
+        : [...cur, { optionId, valueId: "" }],
+    );
 
-  const nameOf = (code: string) => stages.find((s) => s.code === code)?.name ?? code;
+  const setValue = (optionId: string, valueId: string) =>
+    setPicked((cur) => cur.map((p) => (p.optionId === optionId ? { ...p, valueId } : p)));
+
+  /* "Silver Lamination — Normal", for the line that shows the sequence back. */
+  const labelOf = (p: { optionId: string; valueId: string }) => {
+    const o = stages.find((s) => s.optionId === p.optionId);
+    if (!o) return p.optionId;
+    const v = o.values.find((x) => x.id === p.valueId);
+    return v ? `${o.optionLabel} — ${v.value}` : o.optionLabel;
+  };
 
   const nowIST = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 16);
 
@@ -168,38 +182,72 @@ export function ReceiveInForm({
             then paste means that sequence; it is shown back as it builds so the
             sequence is visible before saving rather than after.
           */}
-          <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-md border px-3 py-2">
-            {stages.map((s) => {
-              const at = picked.indexOf(s.code);
+          <div className="space-y-2 rounded-md border px-3 py-2">
+            {stages.map((o) => {
+              const at = picked.findIndex((p) => p.optionId === o.optionId);
+              const mine = at === -1 ? null : picked[at]!;
               return (
-                <label
-                  key={s.code}
-                  className="flex cursor-pointer items-center gap-1.5 text-[13px] select-none"
-                >
-                  <input
-                    type="checkbox"
-                    className="size-4"
-                    checked={at !== -1}
-                    onChange={() => toggle(s.code)}
-                  />
-                  {at !== -1 ? (
-                    <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
+                <div key={o.optionId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[13px] select-none">
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={at !== -1}
+                      onChange={() => toggle(o.optionId)}
+                    />
+                    {at !== -1 ? (
+                      <span className="text-muted-foreground tabular-nums">{at + 1}.</span>
+                    ) : null}
+                    {o.optionLabel}
+                  </label>
+
+                  {/* The kind, beside its own tick box rather than in a second
+                      list — "which lamination" is part of choosing lamination,
+                      not a separate question asked afterwards. */}
+                  {mine && o.values.length > 0 ? (
+                    <select
+                      required
+                      value={mine.valueId}
+                      onChange={(e) => setValue(o.optionId, e.target.value)}
+                      aria-label={`Which ${o.optionLabel}`}
+                      className="border-input bg-background h-7 rounded-md border px-1.5 text-[13px]"
+                    >
+                      <option value="" disabled>
+                        Which one…
+                      </option>
+                      {o.values.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.value}
+                        </option>
+                      ))}
+                    </select>
                   ) : null}
-                  {s.name}
-                </label>
+                </div>
               );
             })}
           </div>
 
-          {/* What the server actually reads: getAll("stageCodes"), in order. */}
-          {picked.map((code) => (
-            <input key={code} type="hidden" name="stageCodes" value={code} />
+          {/*
+            What the server actually reads: getAll("processes"), in order.
+
+            ONE TOKEN PER PROCESS — "optionId|valueId" — rather than two
+            parallel arrays. Parallel arrays desync the moment one entry is
+            dropped or reordered, and the failure is silent: the wrong kind
+            against the wrong process. A pair that travels together cannot.
+          */}
+          {picked.map((p) => (
+            <input
+              key={p.optionId}
+              type="hidden"
+              name="processes"
+              value={`${p.optionId}|${p.valueId}`}
+            />
           ))}
 
           <p className="text-muted-foreground min-h-[1.2em] text-[13px]">
             {picked.length === 0
               ? "Nothing ticked yet."
-              : picked.map((c) => nameOf(c)).join(" → ")}
+              : picked.map((p) => labelOf(p)).join(" → ")}
           </p>
         </div>
 

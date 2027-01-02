@@ -1,15 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { JobCardForm, type MachineOption } from "@/components/job-cards/job-card-form";
+import type { FabricationOptionRow, Selection } from "@/modules/fabrication/queries";
+import type { PaperOption } from "@/modules/materials/queries";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Label } from "@/components/ui/label";
 import {
   attachToCardAction,
   detachFromCardAction,
-  raiseCardForConsignmentAction,
   type FormState,
 } from "@/modules/job-work-in/actions";
 
@@ -20,15 +22,6 @@ function Submit() {
   return (
     <Button type="submit" size="sm" variant="secondary" disabled={pending}>
       {pending ? "Adding…" : "Add to card"}
-    </Button>
-  );
-}
-
-function RaiseSubmit() {
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" size="sm" disabled={pending}>
-      {pending ? "Raising…" : "Raise its own card"}
     </Button>
   );
 }
@@ -46,44 +39,85 @@ function RaiseSubmit() {
  * because a sheet saying "by Thursday" earns its place, and because the JWC
  * number's financial year comes from the card's own date.
  */
-export function RaiseCardForm({ jobWorkInId }: { jobWorkInId: string }) {
-  const [state, action] = useActionState(raiseCardForConsignmentAction, initialState);
+export function RaiseCardForm({
+  jobWorkInId,
+  challanNo,
+  receivedQty,
+  machines,
+  fabricationOptions,
+  papers,
+  gsmTolerancePct,
+}: {
+  jobWorkInId: string;
+  challanNo: string;
+  receivedQty: number;
+  machines: MachineOption[];
+  fabricationOptions: FabricationOptionRow[];
+  papers: PaperOption[];
+  gsmTolerancePct: number;
+}) {
+  const [open, setOpen] = useState(false);
+
+  if (!open) {
+    return (
+      <div className="space-y-2">
+        <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(true)}>
+          Raise a job work card
+        </Button>
+        <p className="text-muted-foreground text-[13px]">
+          A card of its own, numbered on the <strong>JWC</strong> series so job work is countable
+          apart from production. You fill the whole sheet in — paper, plate, checklist, colours —
+          because a party&rsquo;s consignment has no design behind it to inherit from.
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <form action={action} className="space-y-2">
-      <input type="hidden" name="jobWorkInId" value={jobWorkInId} />
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor={`raise-${jobWorkInId}`}>Wanted by (optional)</Label>
-          <input
-            id={`raise-${jobWorkInId}`}
-            name="plannedDate"
-            type="date"
-            className="border-input bg-background h-9 rounded-md border px-3 text-[13px]"
-          />
-        </div>
-
-        <RaiseSubmit />
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between">
+        <h3 className="text-sm font-medium">Raise a card for {challanNo}</h3>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-muted-foreground text-[12px] hover:underline"
+        >
+          Cancel
+        </button>
       </div>
 
-      <p className="text-muted-foreground text-[13px]">
-        A card of its own, numbered on the <strong>JWC</strong> series so job work is countable
-        apart from production. It prints the party, their challan, what arrived and the processes.
-        It will not reach Stage Update or the planning board.
-      </p>
+      {/*
+        THE PRODUCTION CARD FORM, IN ITS THIRD MODE (1 Jan 2027).
 
-      {state.error ? (
-        <p className="text-destructive text-[13px]" role="alert">
-          {state.error}
-        </p>
-      ) : null}
-      {state.ok && state.message ? (
-        <p className="text-[13px] text-emerald-700 dark:text-emerald-400" role="status">
-          {state.message}
-        </p>
-      ) : null}
-    </form>
+        Utkarsh: "when you make the job work job card, it should give options to
+        add all things manually." This was one optional date field, because on
+        24 Dec he asked for a card "just for record and for the floor" — so the
+        action wrote three columns and left twenty-five NULL, and the printed
+        sheet came out as ruled lines for somebody to fill in by hand.
+
+        Reusing that form rather than building a second one with the same twenty
+        fields: two forms would be two places to add a column and one place to
+        forget, and this way the raise form and the card page's own Edit cannot
+        drift apart.
+
+        COLLAPSED UNTIL ASKED FOR. The register shows every consignment in the
+        building; twenty of these open at once would bury the list it exists to
+        be.
+      */}
+      <JobCardForm
+        mode="jobwork"
+        jobWorkInId={jobWorkInId}
+        itemCode={challanNo}
+        pendingQty={receivedQty}
+        machines={machines}
+        fabricationOptions={fabricationOptions}
+        designSelected={EMPTY_SELECTION}
+        cardSelected={EMPTY_SELECTION}
+        papers={papers}
+        gsmTolerancePct={gsmTolerancePct}
+        startOpen
+      />
+    </div>
   );
 }
 
@@ -203,3 +237,8 @@ export function DetachFromCard({
     </form>
   );
 }
+
+/* A consignment has no design, so there is nothing to default from. Shared and
+   frozen rather than built per render, which would remount the form's
+   fabrication inputs on every keystroke elsewhere in the tree. */
+const EMPTY_SELECTION: Map<string, Selection> = new Map();

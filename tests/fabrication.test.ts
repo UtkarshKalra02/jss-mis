@@ -73,10 +73,21 @@ describe("the vocabulary seeded from the paper card", () => {
         "BOX_PASTING_MANUAL",
         "LOCK_PASTING",
         "SIDE_PASTING",
-        // Last, because binding is the last thing that happens to the job
-        // (J23). 0019 left it out; the card follows a job to the end and so
-        // does this list now.
+        // Last on the paper card, because binding is the last thing that
+        // happens to the job (J23). 0019 left it out; the card follows a job to
+        // the end and so does this list now.
         "BINDING",
+        /*
+         * APPENDED AFTER THE CARD'S OWN LIST (0073, 2 Jan 2027).
+         *
+         * Paper cutting is not on the paper card at all — it happens before
+         * anything on that list — and the first draft put it FIRST for that
+         * reason, which reordered the printed checklist on every production
+         * card. This assertion is what caught it. The vocabulary IS the printed
+         * list, so anything new goes on the end, where it adds a line instead of
+         * moving fourteen.
+         */
+        "PAPER_CUTTING",
       ]);
     });
   });
@@ -92,8 +103,14 @@ describe("the vocabulary seeded from the paper card", () => {
 
       expect(normal.values.map((v) => v.value)).toEqual(["Matt", "Gloss"]);
       expect(thermal.values.map((v) => v.value)).toEqual(["Matt", "Gloss"]);
-      // Wet/thermal is the application method and belongs to silver alone.
-      expect(silver.values.map((v) => v.value)).toEqual(["Wet", "Thermal"]);
+      /*
+       * Wet/thermal is the APPLICATION METHOD and belongs to silver alone.
+       * Normal joins them as a third method (0073, 2 Jan 2027) — Utkarsh:
+       * "add in silver lamination everywhere a type of normal silver
+       * lamination." Appended rather than inserted, so the two that were
+       * already printed on the card keep their places.
+       */
+      expect(silver.values.map((v) => v.value)).toEqual(["Wet", "Thermal", "Normal"]);
     });
   });
 
@@ -290,10 +307,18 @@ describe("the checklist as the job card prints it", () => {
 
       const lines = printedChecklist(vocabulary, await designSelections(d.id, tx), new Map());
 
-      // Every option prints, applying or not: the shape of the list is part of
-      // what the floor reads. Thirteen from the Fabrication Detail block plus
-      // Binding (J23).
-      expect(lines).toHaveLength(14);
+      /*
+       * Every option prints, applying or not: the shape of the list is part of
+       * what the floor reads. Thirteen from the Fabrication Detail block, plus
+       * Binding (J23), plus Paper Cutting appended on 2 Jan 2027 (0073).
+       *
+       * THE PRODUCTION JOB CARD NOW PRINTS ONE MORE CHECKLIST LINE. That is a
+       * real consequence of paper cutting existing in the vocabulary at all, and
+       * it is why it was appended rather than inserted: a new line at the bottom
+       * is something the floor can ignore, where a reordered list is something
+       * they have to re-learn.
+       */
+      expect(lines).toHaveLength(15);
 
       const printed = lines.find((l) => l.code === "N_LAMINATION")!;
       expect(printed.applies).toBe(true);

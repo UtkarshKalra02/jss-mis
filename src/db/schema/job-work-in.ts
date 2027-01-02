@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   pgTable,
@@ -14,6 +15,7 @@ import {
 
 import { baseColumns } from "./_shared";
 import { materialUnitEnum } from "./enums";
+import { fabricationOption, fabricationOptionValue } from "./fabrication";
 import { stage } from "./reference";
 
 /* -------------------------------------------------------------------------- */
@@ -244,16 +246,72 @@ export const jobWorkInProcess = pgTable(
       .notNull()
       .references(() => stage.code),
 
+    /**
+     * WHICH KIND of process, in the factory's own vocabulary (0073).
+     *
+     * Utkarsh, 1 Jan 2027: *"in the processes list what type of processes to be
+     * happening, like Lamination (Matt or Gloss)."* A stage could say
+     * LAMINATION and never which lamination — and the stage list is the wrong
+     * place to fix that, because it answers "where is this job on the floor".
+     * `fabrication_option` already answers "what is done to the paper", seeded
+     * verbatim from the paper job card, with Matt/Gloss under each lamination.
+     * This points at that vocabulary rather than a second one.
+     *
+     * Nullable: a consignment for plain printing has a stage and no kind to
+     * state, and refusing to record it until somebody invents one would be
+     * worse than an unstated kind.
+     */
+    fabricationOptionId: uuid().references(() => fabricationOption.id),
+
+    /**
+     * The chosen value — Matt, Gloss, Normal, Wet.
+     *
+     * Its foreign key is COMPOSITE, declared in the table's extras below, to
+     * (id, option_id) rather than (id). That is the whole reason 0019 made the
+     * values a child table instead of a `text[]`: the database itself refuses a
+     * process claiming "Gold" lamination, rather than the application
+     * remembering to.
+     */
+    fabricationValueId: uuid(),
+
     seq: integer(),
     notes: text(),
   },
   (t) => [
-    // One consignment cannot carry the same process twice. Partial, so a
-    // removed process can be added back.
+    /*
+     * One consignment cannot carry the same process twice — but THREE
+     * lamination options map to one LAMINATION stage, so a party sending
+     * sheets for matt lamination and silver lamination needs two rows on that
+     * stage. The old index on (consignment, stage) made that impossible.
+     *
+     * NULLS NOT DISTINCT is what keeps both halves true. Without it, NULLs do
+     * not conflict, so "lamination, kind unstated" could be recorded twice:
+     *
+     *   (consignment, LAMINATION, null) twice      -> still refused
+     *   (consignment, LAMINATION, two kinds)       -> now allowed
+     *
+     * Partial, so a removed process can be added back.
+     */
     uniqueIndex("job_work_in_process_key")
-      .on(t.jobWorkInId, t.stageCode)
+      .on(t.jobWorkInId, t.stageCode, t.fabricationOptionId)
       .where(sql`${t.deletedAt} is null`),
     index("job_work_in_process_stage_idx").on(t.stageCode),
+    index("job_work_in_process_option_idx")
+      .on(t.fabricationOptionId)
+      .where(sql`${t.deletedAt} is null`),
+
+    foreignKey({
+      name: "job_work_in_process_value_belongs_to_option",
+      columns: [t.fabricationValueId, t.fabricationOptionId],
+      foreignColumns: [fabricationOptionValue.id, fabricationOptionValue.optionId],
+    }),
+
+    /* A value with no option is not a half-answer, it is an unreadable row:
+       nothing could say what the value is a value OF. */
+    check(
+      "job_work_in_process_value_needs_option",
+      sql`${t.fabricationValueId} is null or ${t.fabricationOptionId} is not null`,
+    ),
 
     check("job_work_in_process_seq_positive", sql`${t.seq} is null or ${t.seq} > 0`),
   ],

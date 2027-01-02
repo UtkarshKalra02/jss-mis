@@ -363,19 +363,41 @@ export async function partyCodeTaken(
  */
 export async function processesFor(jobWorkInId: string, runner: Runner = db) {
   const rows = await runner.execute<Record<string, unknown>>(sql`
-    select p.id, p.stage_code, s.name as stage_name, p.seq, p.notes
+    select p.id, p.stage_code, s.name as stage_name, p.seq, p.notes,
+           o.label as option_label, v.value as value_label
       from job_work_in_process p
       join stage s on s.code = p.stage_code
+      left join fabrication_option o on o.id = p.fabrication_option_id
+      left join fabrication_option_value v on v.id = p.fabrication_value_id
      where p.job_work_in_id = ${jobWorkInId} and p.deleted_at is null
-     order by p.seq nulls last, s.name
+     order by p.seq nulls last, s.name, o.label
   `);
-  return rows.rows.map((r) => ({
-    id: String(r.id),
-    stageCode: String(r.stage_code),
-    stageName: String(r.stage_name),
-    seq: r.seq === null ? null : Number(r.seq),
-    notes: r.notes === null ? null : String(r.notes),
-  }));
+  return rows.rows.map((r) => {
+    const optionLabel = r.option_label === null ? null : String(r.option_label);
+    const valueLabel = r.value_label === null ? null : String(r.value_label);
+
+    /*
+     * The one string every screen and the printed card read, built here so
+     * they cannot disagree. "Silver Lamination — Normal", or just the stage
+     * name when no kind was stated.
+     */
+    const label = optionLabel
+      ? valueLabel
+        ? `${optionLabel} — ${valueLabel}`
+        : optionLabel
+      : String(r.stage_name);
+
+    return {
+      id: String(r.id),
+      stageCode: String(r.stage_code),
+      stageName: String(r.stage_name),
+      optionLabel,
+      valueLabel,
+      label,
+      seq: r.seq === null ? null : Number(r.seq),
+      notes: r.notes === null ? null : String(r.notes),
+    };
+  });
 }
 
 /**
@@ -465,12 +487,50 @@ export async function getPaymentChaseAfterDays(runner: Runner = db): Promise<num
 
 /** Process stages, for the picker. Same filter the outward register uses. */
 export async function processStages(runner: Runner = db) {
+  /*
+   * THE SERVICES A PARTY CAN ASK FOR, not the floor's position list (0073/0074).
+   *
+   * This used to select from `stage`, which answers "where is this job" — so it
+   * offered Design and Material Ready, neither of which anybody sends material
+   * for, and it could say LAMINATION but never WHICH lamination. Utkarsh called
+   * the screen "a bit weird" on 1 Jan 2027 and that was the reason.
+   *
+   * Now it reads the fabrication vocabulary, seeded verbatim from the paper job
+   * card, and carries each option's values with it so the form can ask for the
+   * kind in the same breath. Options with no stage (Varnish, Binding) are left
+   * out because a process row needs a stage; that gap is in BACKLOG rather than
+   * papered over with a guess.
+   */
   const rows = await runner.execute<Record<string, unknown>>(sql`
-    select code, name from stage
-    where deleted_at is null and is_active = true and is_process = true
-    order by sequence
+    select o.id            as option_id,
+           o.code          as option_code,
+           o.label         as option_label,
+           o.stage_code    as stage_code,
+           s.name          as stage_name,
+           coalesce(
+             json_agg(
+               json_build_object('id', v.id, 'value', v.value)
+               order by v.sequence
+             ) filter (where v.id is not null),
+             '[]'::json
+           )               as values
+      from fabrication_option o
+      join stage s on s.code = o.stage_code and s.deleted_at is null and s.is_active = true
+      left join fabrication_option_value v
+             on v.option_id = o.id and v.deleted_at is null
+     where o.deleted_at is null and o.is_active = true
+     group by o.id, o.code, o.label, o.stage_code, s.name, o.sequence
+     order by o.sequence
   `);
-  return rows.rows.map((r) => ({ code: String(r.code), name: String(r.name) }));
+
+  return rows.rows.map((r) => ({
+    optionId: String(r.option_id),
+    optionCode: String(r.option_code),
+    optionLabel: String(r.option_label),
+    stageCode: String(r.stage_code),
+    stageName: String(r.stage_name),
+    values: (r.values as { id: string; value: string }[]) ?? [],
+  }));
 }
 
 /**

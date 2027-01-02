@@ -46,7 +46,7 @@ export const paperBundleValues = paperBundleEnum.enumValues;
  * Applied at the parse sites rather than on `releaseSchema` itself, because a
  * refined schema can no longer be `.extend()`ed and `planSchema` extends it.
  */
-function withPaperPairing<T extends z.ZodObject>(schema: T) {
+export function withPaperPairing<T extends z.ZodObject>(schema: T) {
   return schema.superRefine((value, ctx) => {
     const v = value as {
       paperQty?: number;
@@ -246,43 +246,62 @@ export const planSchema = releaseSchema
 
 export type PlanInput = z.infer<typeof planSchema>;
 
+/**
+ * Every plain field on the card form, named once.
+ *
+ * parseReleaseForm fails when poItemId is absent — which it is for both of the
+ * parsers below, since neither asks for one — and a failed safeParse carries no
+ * data, so the spread of `base.data` contributes nothing and EVERY TYPED FIELD
+ * IS SILENTLY DROPPED while the parse still reports success. That is the worst
+ * shape a bug can have here: a clerk fills in the paper, presses save, is told
+ * it worked, and the card is empty.
+ *
+ * So the raw values are re-read. This list is shared rather than written out
+ * per parser, because three copies is three places to add a column and two to
+ * forget — and forgetting is invisible, by exactly the mechanism above.
+ */
+const CARD_FIELDS = [
+  "plannedDate",
+  "plannedQty",
+  "paperSupplyBy",
+  "plateSupplyBy",
+  "plateJobId",
+  "machineId",
+  "checklistPaper",
+  "checklistPlates",
+  "checklistColour",
+  "paperSize",
+  "paperGsm",
+  "paperFinish",
+  "materialId",
+  "paperQty",
+  "paperBundle",
+  "paperSheetsPerBundle",
+  "paperParts",
+  "ups",
+  "paperRemarks",
+  "execNoOfColours",
+  "execPantone",
+  "fabricationRemarks",
+  "notes",
+] as const;
+
+function rawCardFields(formData: FormData) {
+  return {
+    ...Object.fromEntries(CARD_FIELDS.map((k) => [k, formData.get(k)])),
+    fabricationOptionIds: formData.getAll("fabricationOptionId").map(String),
+    fabricationValueIds: formData.getAll("fabricationValueId").map(String),
+    fabricationSeenOptionIds: formData.getAll("fabricationSeenOptionId").map(String),
+  };
+}
+
 export function parsePlanForm(formData: FormData) {
   const base = parseReleaseForm(formData);
   return withPaperPairing(planSchema).safeParse({
     ...(base.success ? base.data : {}),
     id: formData.get("id"),
-    // Re-read the raw values: parseReleaseForm may have failed on poItemId,
-    // which this schema does not ask for.
-    ...Object.fromEntries(
-      [
-        "plannedDate",
-        "plannedQty",
-        "paperSupplyBy",
-        "plateSupplyBy",
-        "plateJobId",
-        "machineId",
-        "checklistPaper",
-        "checklistPlates",
-        "checklistColour",
-        "paperSize",
-        "paperGsm",
-        "paperFinish",
-        "materialId",
-        "paperQty",
-        "paperBundle",
-        "paperSheetsPerBundle",
-        "paperParts",
-        "ups",
-        "paperRemarks",
-        "execNoOfColours",
-        "execPantone",
-        "fabricationRemarks",
-        "notes",
-      ].map((k) => [k, formData.get(k)]),
-    ),
-    fabricationOptionIds: formData.getAll("fabricationOptionId").map(String),
-    fabricationValueIds: formData.getAll("fabricationValueId").map(String),
-    fabricationSeenOptionIds: formData.getAll("fabricationSeenOptionId").map(String),
+    /* See CARD_FIELDS: without this the whole form is silently discarded. */
+    ...rawCardFields(formData),
   });
 }
 
@@ -328,6 +347,39 @@ export function parseReleaseForm(formData: FormData) {
  * false one — the same reasoning that made the duplicate PO number a warning
  * rather than a constraint (F7).
  */
+/**
+ * Raising a card for a party's consignment, with the whole spec typed in
+ * (1 Jan 2027).
+ *
+ * Utkarsh: *"when you make the job work job card, it should give options to
+ * add all things manually."* It used to write three columns — the number, the
+ * date, and "Planned" — leaving the other twenty-five NULL, so the card was
+ * born empty and the printed sheet came out as ruled lines for somebody to
+ * fill in by hand. Nothing was inherited because a consignment has no design
+ * behind it, and for job work JSS sometimes buys the paper or makes the plate
+ * itself.
+ *
+ * BUILT FROM releaseSchema RATHER THAN RETYPED. The edit form on the card page
+ * already accepts every one of these fields; defining a second list here would
+ * be two places to add a column and one place to forget. The only difference
+ * is the anchor: a consignment instead of a PO item.
+ */
+export const raiseJobWorkCardSchema = releaseSchema
+  .omit({ poItemId: true, confirmSecondCard: true })
+  .extend({ jobWorkInId: z.uuid() });
+
+export type RaiseJobWorkCardInput = z.infer<typeof raiseJobWorkCardSchema>;
+
+export function parseRaiseJobWorkCardForm(formData: FormData) {
+  return withPaperPairing(raiseJobWorkCardSchema).safeParse({
+    jobWorkInId: formData.get("jobWorkInId"),
+    /* See CARD_FIELDS. The first draft of this spread parseReleaseForm's data
+       and nothing else, which parsed "successfully" and kept exactly one field:
+       the consignment id. Measured, not guessed. */
+    ...rawCardFields(formData),
+  });
+}
+
 export const executionSchema = z.object({
   id: z.uuid(),
 

@@ -854,6 +854,76 @@ export const SCHEMA_EXPECTATIONS: {
              where indexname = 'role_permission_role_resource_key'`,
   },
 
+
+  /* ----------------------------------------------------------------------- */
+  /* 0073-0075 — a job-work process says WHICH kind                           */
+  /* ----------------------------------------------------------------------- */
+  {
+    what: "stage PAPER_CUTTING",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from stage where code = 'PAPER_CUTTING'`,
+  },
+  {
+    what: "fabrication option PAPER_CUTTING",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from fabrication_option where code = 'PAPER_CUTTING'`,
+  },
+  {
+    // Silver lamination offered only Wet and Thermal until 1 Jan 2027.
+    what: "silver lamination has a Normal",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from fabrication_option_value v
+              join fabrication_option o on o.id = v.option_id
+             where o.code = 'SILVER_LAMINATION' and v.value = 'Normal'`,
+  },
+  {
+    what: "job_work_in_process.fabrication_option_id",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_work_in_process'
+               and column_name = 'fabrication_option_id'`,
+  },
+  {
+    what: "job_work_in_process.fabrication_value_id",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'job_work_in_process'
+               and column_name = 'fabrication_value_id'`,
+  },
+  {
+    // NULLS NOT DISTINCT, so two kindless rows at one stage still collide while
+    // matt and gloss coexist. Without it the nullable column is a duplicate gap.
+    what: "job_work_in_process_key treats nulls as equal",
+    since: "0073_paper_cutting_and_process_kinds",
+    sql: sql`select 1 from pg_index i
+              join pg_class c on c.oid = i.indexrelid
+             where c.relname = 'job_work_in_process_key'
+               and i.indnullsnotdistinct`,
+  },
+  {
+    what: "fabrication_option.stage_code",
+    since: "0074_fabrication_knows_its_stage",
+    sql: sql`select 1 from information_schema.columns
+             where table_name = 'fabrication_option' and column_name = 'stage_code'`,
+  },
+  {
+    // The mapping itself: without it the picker offers nothing at all, since it
+    // only offers options whose work the floor has a stage for.
+    what: "the vocabulary is mapped to floor stages",
+    since: "0074_fabrication_knows_its_stage",
+    sql: sql`select 1 from fabrication_option
+             where stage_code is not null
+             having count(*) >= 12`,
+  },
+  {
+    // 0075. The register aggregated the stage name, so a consignment for matt
+    // lamination printed a bare "Lamination" on the sheet the floor works from.
+    what: "v_job_work_in_status reads the vocabulary",
+    since: "0075_the_register_says_which_process",
+    sql: sql`select 1 where pg_get_viewdef('v_job_work_in_status'::regclass, true)
+                            like '%fabrication_option%'`,
+  },
+
 ];
 
 /**

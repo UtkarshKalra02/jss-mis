@@ -15,6 +15,9 @@ import { ProcessList } from "@/components/job-work-in/process-form";
 import { RemoveConsignment } from "@/components/job-work-in/receive-in-form";
 import { ReturnForm, VoidReturn } from "@/components/job-work-in/return-form";
 import { Badge } from "@/components/ui/badge";
+import { fabricationVocabulary } from "@/modules/fabrication/queries";
+import { machineOptions } from "@/modules/job-cards/queries";
+import { getGsmTolerancePct, listPaperOptions } from "@/modules/materials/queries";
 import { formatDate } from "@/lib/format";
 import {
   cardsFor,
@@ -79,13 +82,21 @@ export default async function JobWorkInPage() {
   const mayAddParty = can(user, "job_work_party", "write");
   const mayBill = can(user, "job_work_billing", "write");
 
-  const [register, unbilled, parties, stages, openCards] = await Promise.all([
-    jobWorkInRegister(),
-    unbilledJobs(),
-    mayWrite ? partiesForPicker() : Promise.resolve([]),
-    mayWrite ? processStages() : Promise.resolve([]),
-    mayRaiseCard ? cardsForPicker() : Promise.resolve([]),
-  ]);
+  /* The card form's own lookups, fetched only for somebody who can raise one —
+     a reader has no form to fill and four queries would be four queries wasted
+     on every load of this register. */
+  const [register, unbilled, parties, stages, openCards, vocabulary, machines, papers, gsmTolerance] =
+    await Promise.all([
+      jobWorkInRegister(),
+      unbilledJobs(),
+      mayWrite ? partiesForPicker() : Promise.resolve([]),
+      mayWrite ? processStages() : Promise.resolve([]),
+      mayRaiseCard ? cardsForPicker() : Promise.resolve([]),
+      mayRaiseCard ? fabricationVocabulary() : Promise.resolve([]),
+      mayRaiseCard ? machineOptions() : Promise.resolve([]),
+      mayRaiseCard ? listPaperOptions() : Promise.resolve([]),
+      mayRaiseCard ? getGsmTolerancePct() : Promise.resolve(0),
+    ]);
 
   const here = register.filter((r) => !r.isComplete);
   const gone = register.filter((r) => r.isComplete);
@@ -226,7 +237,15 @@ export default async function JobWorkInPage() {
                 */}
                 {mayRaiseCard ? (
                   <div className="mt-4 border-t pt-4">
-                    <RaiseCardForm jobWorkInId={r.id} />
+                    <RaiseCardForm
+                      jobWorkInId={r.id}
+                      challanNo={r.challanNo}
+                      receivedQty={r.receivedQty}
+                      machines={machines}
+                      fabricationOptions={vocabulary}
+                      papers={papers}
+                      gsmTolerancePct={gsmTolerance}
+                    />
                   </div>
                 ) : null}
                 {/* The control that was missing when 0062 shipped: the rules and

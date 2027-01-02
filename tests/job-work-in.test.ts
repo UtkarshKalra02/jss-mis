@@ -1664,7 +1664,7 @@ describe("the forms", () => {
       receiveInSchema.safeParse({
         partyId: party,
         description: "8,000 cartons for lamination",
-        stageCodes: ["LAMINATION", "PASTING"],
+        processes: [{ optionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", valueId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, { optionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", valueId: "" }],
         receivedAt: "2026-12-22T10:00",
         receivedQty: "8,000",
         unit: "Sheet",
@@ -1684,23 +1684,23 @@ describe("the forms", () => {
     const a = receiveInSchema.safeParse({
       partyId: party,
       description: "board",
-      stageCodes: ["PASTING", "LAMINATION"],
+      processes: [{ optionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", valueId: "" }, { optionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", valueId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }],
       receivedAt: "2026-12-22T10:00",
       receivedQty: "100",
       unit: "Sheet",
     });
     expect(a.success).toBe(true);
-    expect(a.data!.stageCodes).toEqual(["PASTING", "LAMINATION"]);
+    expect(a.data!.processes.map((p) => p.optionId)).toEqual(["bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
 
     const b = receiveInSchema.safeParse({
       partyId: party,
       description: "board",
-      stageCodes: ["LAMINATION", "PASTING"],
+      processes: [{ optionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", valueId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" }, { optionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", valueId: "" }],
       receivedAt: "2026-12-22T10:00",
       receivedQty: "100",
       unit: "Sheet",
     });
-    expect(b.data!.stageCodes).toEqual(["LAMINATION", "PASTING"]);
+    expect(b.data!.processes.map((p) => p.optionId)).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"]);
   });
 
   it("refuses an arrival with no process ticked", () => {
@@ -1710,7 +1710,7 @@ describe("the forms", () => {
     const r = receiveInSchema.safeParse({
       partyId: party,
       description: "board",
-      stageCodes: [],
+      processes: [],
       receivedAt: "2026-12-22T10:00",
       receivedQty: "100",
       unit: "Sheet",
@@ -1722,7 +1722,7 @@ describe("the forms", () => {
     const r = receiveInSchema.safeParse({
       partyId: party,
       description: "   ",
-      stageCodes: ["LAMINATION"],
+      processes: [{ optionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", valueId: "" }],
       receivedAt: "2026-12-22T10:00",
       receivedQty: "100",
       unit: "Sheet",

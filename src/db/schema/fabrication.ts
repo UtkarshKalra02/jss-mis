@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { baseColumns } from "./_shared";
+import { stage } from "./reference";
 import { fabricationScopeEnum } from "./enums";
 import { design } from "./order";
 import { jobCard } from "./production";
@@ -85,6 +86,28 @@ export const fabricationOption = pgTable(
     /** FOILING's "Other" needs somewhere to say what the other foil was. */
     allowsFreeText: boolean().notNull().default(false),
 
+    /**
+     * Which stage this option happens at (0074). Many options to one stage.
+     *
+     * The comment at the top of this file says stage and fabrication "are not
+     * one-to-one and cannot be forced to be", and that stands. What it argued
+     * against was hanging a detail column off the design's ROUTE, which had one
+     * row per stage and so could not hold three laminations. THIS is the other
+     * direction: each option happens at one stage, and a stage hosts several.
+     * Three laminations at LAMINATION, four pastings at PASTING — that fits in
+     * a column, and it is the direction the floor actually runs.
+     *
+     * It exists so a job-work process can offer the right kinds for a stage
+     * (0073). Without it a picker would happily record "stage LAMINATION, kind
+     * Binding" and nothing could object.
+     *
+     * NULLABLE, because two options genuinely have no stage: Varnish and
+     * Binding are on the paper job card and not in the stage list at all. A
+     * guessed stage would put varnishing at a floor position that does not
+     * exist, so they stay null and are recorded in BACKLOG.
+     */
+    stageCode: text().references(() => stage.code),
+
     /** Print and form order, following the paper card top to bottom. */
     sequence: integer().notNull(),
 
@@ -95,6 +118,9 @@ export const fabricationOption = pgTable(
       .on(t.code)
       .where(sql`${t.deletedAt} is null`),
     index("fabrication_option_sequence_idx").on(t.sequence),
+    index("fabrication_option_stage_idx")
+      .on(t.stageCode)
+      .where(sql`${t.deletedAt} is null`),
   ],
 );
 

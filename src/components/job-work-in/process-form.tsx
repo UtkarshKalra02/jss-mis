@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,48 @@ function Add() {
  * a process added later is usually done last — but it stays editable and may be
  * left blank, which records "no agreed position" rather than asserting one.
  */
+export type ProcessChoice = {
+  optionId: string;
+  optionCode: string;
+  optionLabel: string;
+  stageCode: string;
+  stageName: string;
+  values: { id: string; value: string }[];
+};
+
+export type ProcessRow = {
+  id: string;
+  stageCode: string;
+  stageName: string;
+  optionLabel: string | null;
+  valueLabel: string | null;
+  label: string;
+  seq: number | null;
+};
+
+/**
+ * Amends the processes on a consignment that is already recorded (23 Dec 2026),
+ * and since 1 Jan 2027 says WHICH of each (0073).
+ *
+ * The actions went in with 0062 and nothing rendered them, so the list of
+ * processes was fixed the moment somebody pressed save. "They also want it
+ * pasted" is an ordinary thing for a party to say three days in, and an ERP
+ * that cannot take that amendment sends the work back onto paper.
+ *
+ * THE LIST IS NOW SERVICES, NOT FLOOR POSITIONS. It used to offer the stage
+ * list, which includes Design and Material Ready — neither of which anybody
+ * sends material for — and could only ever say "Lamination". It now offers the
+ * factory's own vocabulary, so the choice is "Silver Lamination" and then
+ * "Normal", and the two are picked in one breath.
+ *
+ * THE KIND DROPDOWN IS DRIVEN IN THE BROWSER, not by a round trip. Picking the
+ * process and then waiting to be told its kinds would be two page loads to
+ * record one thing the clerk already knows.
+ *
+ * The NEXT number in the sequence is offered as the default position, because
+ * a process added later is usually done last — but it stays editable and may be
+ * left blank, which records "no agreed position" rather than asserting one.
+ */
 export function ProcessList({
   jobWorkInId,
   rows,
@@ -41,14 +83,23 @@ export function ProcessList({
   mayWrite,
 }: {
   jobWorkInId: string;
-  rows: { id: string; stageCode: string; stageName: string; seq: number | null }[];
-  stages: { code: string; name: string }[];
+  rows: ProcessRow[];
+  stages: ProcessChoice[];
   mayWrite: boolean;
 }) {
   const [state, action] = useActionState(addProcessAction, initialState);
+  const [optionId, setOptionId] = useState("");
 
-  const already = new Set(rows.map((r) => r.stageCode));
-  const addable = stages.filter((s) => !already.has(s.code));
+  /*
+   * Already on this consignment, by OPTION rather than by stage. The old check
+   * was by stage, which would now hide Silver Lamination the moment matt
+   * lamination was added — they are different services at the same stage, and
+   * a party can legitimately ask for both.
+   */
+  const already = new Set(rows.map((r) => `${r.stageCode}:${r.optionLabel ?? ""}`));
+  const addable = stages.filter((s) => !already.has(`${s.stageCode}:${s.optionLabel}`));
+
+  const chosen = addable.find((s) => s.optionId === optionId) ?? null;
   const nextSeq = rows.reduce((m, r) => Math.max(m, r.seq ?? 0), 0) + 1;
 
   return (
@@ -66,8 +117,13 @@ export function ProcessList({
               <span className="text-muted-foreground tabular-nums">
                 {r.seq === null ? "—" : `${r.seq}.`}
               </span>
-              <span>{r.stageName}</span>
-              {mayWrite ? <RemoveProcess id={r.id} name={r.stageName} /> : null}
+              <span>{r.label}</span>
+              {/* The stage is worth showing only when it is not already
+                  obvious from the service's own name. */}
+              {r.optionLabel && r.optionLabel !== r.stageName ? (
+                <span className="text-muted-foreground text-xs">at {r.stageName}</span>
+              ) : null}
+              {mayWrite ? <RemoveProcess id={r.id} name={r.label} /> : null}
             </li>
           ))}
         </ul>
@@ -76,11 +132,15 @@ export function ProcessList({
       {mayWrite && addable.length > 0 ? (
         <form action={action} className="mt-2 flex flex-wrap items-end gap-2">
           <input type="hidden" name="jobWorkInId" value={jobWorkInId} />
+          {/* The stage comes from the chosen service, never picked separately:
+              picking both by hand is how "Lamination, kind Binding" happens. */}
+          <input type="hidden" name="stageCode" value={chosen?.stageCode ?? ""} />
 
           <select
-            name="stageCode"
+            name="fabricationOptionId"
             required
-            defaultValue=""
+            value={optionId}
+            onChange={(e) => setOptionId(e.target.value)}
             aria-label="Process to add"
             className="border-input bg-background h-8 rounded-md border px-2 text-[13px]"
           >
@@ -88,11 +148,30 @@ export function ProcessList({
               Add a process…
             </option>
             {addable.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.name}
+              <option key={s.optionId} value={s.optionId}>
+                {s.optionLabel}
               </option>
             ))}
           </select>
+
+          {chosen && chosen.values.length > 0 ? (
+            <select
+              name="fabricationValueId"
+              required
+              defaultValue=""
+              aria-label={`Which ${chosen.optionLabel}`}
+              className="border-input bg-background h-8 rounded-md border px-2 text-[13px]"
+            >
+              <option value="" disabled>
+                Which one…
+              </option>
+              {chosen.values.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.value}
+                </option>
+              ))}
+            </select>
+          ) : null}
 
           <input
             name="seq"

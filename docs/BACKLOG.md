@@ -1636,3 +1636,30 @@ only. See `docs/DECISIONS.md` § EE. What it deliberately left:
   introduced by the jsdom install. `npm audit fix` would bump them; not done,
   because it was not asked for and could move the test runner underneath a
   green suite.
+
+## FI follow-ups — process kinds and the job-work card
+
+- **Costing's Silver is still one rate.** The job-card side now distinguishes
+  Normal, Wet and Thermal silver lamination; `costing_surface` still has a
+  single `Silver` priced by a divisor of 175. Splitting it needs three real
+  rates from Utkarsh. Until then a silver job costs the same whichever kind it
+  is. **Do not invent the divisors.**
+- **"Matt" and "Matte".** The job card spells it `Matt`, costing spells it
+  `Matte`. Same finish, two spellings, and anything comparing the two will
+  quietly not match. Worth settling before something tries to price a card's
+  finish automatically.
+- **Varnish and Binding have no floor stage.** Both are in the fabrication
+  vocabulary; neither maps to a stage, so neither can be booked in as job work.
+  If a party ever sends material in for varnishing, it needs a stage first.
+- **Nobody has used any of this.** No process kind has been recorded by a
+  person, no paper-cutting consignment booked in, no job-work card raised with
+  the full spec typed in, and no such card printed. The arithmetic, the database
+  rules and the read-back are proven against the real dev branch; none of it is
+  proven against a clerk.
+- **`PAPER_CUTTING` has no target hours.** Left NULL on purpose rather than
+  guessed, with `target_hours_verified` false — nobody has timed a guillotine.
+  Until it is measured, paper cutting contributes nothing to a job's projected
+  duration.
+- **The raise form is long.** It now asks for the whole sheet, collapsed behind
+  a button. If the register grows past a few dozen open consignments, raising a
+  card may belong on its own page rather than inline.

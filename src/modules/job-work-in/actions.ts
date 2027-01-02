@@ -19,6 +19,8 @@ import {
   jobCard,
   jobCardItem,
   jobWorkIn,
+  fabricationOption,
+  fabricationOptionValue,
   jobWorkInProcess,
   jobWorkInReturn,
   jobWorkParty,
@@ -27,6 +29,8 @@ import {
 import { actionError } from "@/lib/action-error";
 import { todayIST } from "@/lib/dates";
 import { allocateNumber } from "@/lib/numbering";
+import { paperQtyOut } from "@/modules/job-cards/paper";
+import { parseRaiseJobWorkCardForm } from "@/modules/job-cards/validation";
 
 import {
   PAYMENT_CHASE_SETTING_KEY,
@@ -43,7 +47,6 @@ import {
   parseParty,
   parsePaymentFollowUp,
   parseProcess,
-  parseRaiseCard,
   parseReceiveIn,
   parseReturnOut,
   paymentChaseWindowSchema,
@@ -169,11 +172,55 @@ export async function receiveInAction(_prev: FormState, formData: FormData): Pro
        * person chose, and if they picked laminate-then-paste that is what they
        * meant.
        */
-      for (const [i, stageCode] of v.stageCodes.entries()) {
+      /*
+       * THE STAGE COMES FROM THE CHOSEN SERVICE, read here rather than taken
+       * from the form (0073/0074). A form that posts both invites a mismatch —
+       * "stage LAMINATION, kind Binding" — that no amount of client code
+       * prevents once somebody posts to the action directly.
+       *
+       * And the kind is REQUIRED where the option has values, checked against
+       * the database because only the database knows which options have them.
+       * Recording "Lamination" when the vocabulary can say "Matt" is the exact
+       * gap this work was asked to close.
+       */
+      for (const [i, pick] of v.processes.entries()) {
+        const [option] = await tx
+          .select({
+            id: fabricationOption.id,
+            label: fabricationOption.label,
+            stageCode: fabricationOption.stageCode,
+          })
+          .from(fabricationOption)
+          .where(and(eq(fabricationOption.id, pick.optionId), isNull(fabricationOption.deletedAt)))
+          .limit(1);
+        if (!option) throw new Error("That process is not on the list any more.");
+        if (!option.stageCode) {
+          throw new Error(`${option.label} has no stage on the floor yet, so it cannot be recorded here.`);
+        }
+
+        const choices = await tx
+          .select({ id: fabricationOptionValue.id })
+          .from(fabricationOptionValue)
+          .where(
+            and(
+              eq(fabricationOptionValue.optionId, option.id),
+              isNull(fabricationOptionValue.deletedAt),
+            ),
+          );
+        if (choices.length > 0 && !pick.valueId) {
+          throw new Error(`Say which ${option.label}.`);
+        }
+
         await auditedInsert(
           actor,
           jobWorkInProcess,
-          { jobWorkInId: row.id, stageCode, seq: i + 1 },
+          {
+            jobWorkInId: row.id,
+            stageCode: option.stageCode,
+            fabricationOptionId: option.id,
+            fabricationValueId: pick.valueId || null,
+            seq: i + 1,
+          },
           tx,
         );
       }
@@ -182,7 +229,7 @@ export async function receiveInAction(_prev: FormState, formData: FormData): Pro
     });
 
     revalidate();
-    const n = v.stageCodes.length;
+    const n = v.processes.length;
     return ok(
       `${created.challanNo} recorded: ${Number(v.receivedQty).toLocaleString("en-IN")} ${v.unit} in for ${n === 1 ? "one process" : `${n} processes`}.`,
     );
@@ -656,14 +703,56 @@ export async function addProcessAction(
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
-    await auditedInsert(actor, jobWorkInProcess, {
-      jobWorkInId: v.jobWorkInId,
-      stageCode: v.stageCode,
-      seq: v.seq ?? null,
+    /* Same two rules as recording an arrival, and for the same reason: the
+       stage is read from the chosen service rather than trusted from the form,
+       and a kind is required wherever the vocabulary has one. */
+    const added = await db.transaction(async (tx) => {
+      const [option] = await tx
+        .select({
+          id: fabricationOption.id,
+          label: fabricationOption.label,
+          stageCode: fabricationOption.stageCode,
+        })
+        .from(fabricationOption)
+        .where(and(eq(fabricationOption.id, v.fabricationOptionId), isNull(fabricationOption.deletedAt)))
+        .limit(1);
+      if (!option) throw new Error("That process is not on the list any more.");
+      if (!option.stageCode) {
+        throw new Error(`${option.label} has no stage on the floor yet, so it cannot be recorded here.`);
+      }
+
+      const choices = await tx
+        .select({ id: fabricationOptionValue.id, value: fabricationOptionValue.value })
+        .from(fabricationOptionValue)
+        .where(
+          and(
+            eq(fabricationOptionValue.optionId, option.id),
+            isNull(fabricationOptionValue.deletedAt),
+          ),
+        );
+      if (choices.length > 0 && !v.fabricationValueId) {
+        throw new Error(`Say which ${option.label}.`);
+      }
+
+      await auditedInsert(
+        actor,
+        jobWorkInProcess,
+        {
+          jobWorkInId: v.jobWorkInId,
+          stageCode: option.stageCode,
+          fabricationOptionId: option.id,
+          fabricationValueId: v.fabricationValueId || null,
+          seq: v.seq ?? null,
+        },
+        tx,
+      );
+
+      const chosen = choices.find((c) => c.id === v.fabricationValueId);
+      return chosen ? `${option.label} — ${chosen.value}` : option.label;
     });
 
     revalidate();
-    return ok("Process added.");
+    return ok(`${added} added.`);
   } catch (error) {
     unstable_rethrow(error);
     return fail(actionError(error, "Could not add that process."));
@@ -777,7 +866,7 @@ export async function raiseCardForConsignmentAction(
   try {
     const actor = await requireJobWorkCardWriter();
 
-    const parsed = parseRaiseCard(formData);
+    const parsed = parseRaiseJobWorkCardForm(formData);
     if (!parsed.success) return fail(parsed.error.issues[0]!.message);
     const v = parsed.data;
 
@@ -803,10 +892,55 @@ export async function raiseCardForConsignmentAction(
       // raised that week or back-entered in May.
       const jcNo = await allocateNumber(tx, "JWC", plannedDate ?? todayIST());
 
+      /*
+       * THE WHOLE SPEC, TYPED IN (1 Jan 2027).
+       *
+       * Utkarsh: *"when you make the job work job card, it should give options
+       * to add all things manually."* This used to write three columns and
+       * leave twenty-five NULL, so the card was born empty and its printed
+       * sheet came out as ruled lines for somebody to fill in by hand. Nothing
+       * can be inherited — a consignment has no design behind it — and for job
+       * work JSS sometimes buys the paper or makes the plate itself, which is
+       * exactly why those bands were kept on the sheet rather than hidden.
+       *
+       * The field list is releaseSchema's own, so this card holds what a
+       * production card holds and the edit form on the card page goes on
+       * working unchanged.
+       */
       const created = await auditedInsert(
         actor,
         jobCard,
-        { jcNo, plannedDate, status: "Planned" },
+        {
+          jcNo,
+          plannedDate,
+          status: "Planned",
+
+          paperSize: v.paperSize ?? null,
+          paperGsm: v.paperGsm ?? null,
+          paperFinish: v.paperFinish ?? null,
+          materialId: v.materialId ?? null,
+          paperQty: paperQtyOut(v.paperQty),
+          paperBundle: v.paperBundle ?? null,
+          paperSheetsPerBundle: v.paperSheetsPerBundle ?? null,
+          paperParts: v.paperParts ?? null,
+          ups: v.ups ?? null,
+          paperRemarks: v.paperRemarks ?? null,
+          paperSupplyBy: v.paperSupplyBy ?? null,
+          plateSupplyBy: v.plateSupplyBy ?? null,
+          plateJobId: v.plateJobId ?? null,
+          machineId: v.machineId ?? null,
+
+          /* A tick posts "on"; an unticked box posts nothing at all, so absent
+             means false rather than unanswered (J11). */
+          checklistPaper: v.checklistPaper === "on",
+          checklistPlates: v.checklistPlates === "on",
+          checklistColour: v.checklistColour === "on",
+
+          execNoOfColours: v.execNoOfColours ?? null,
+          execPantone: v.execPantone ?? null,
+          fabricationRemarks: v.fabricationRemarks ?? null,
+          notes: v.notes ?? null,
+        },
         tx,
       );
 

@@ -41,10 +41,14 @@ export function defaultPaperSupplyBy({
 }: {
   /** What the card already says, if it is an existing card. */
   stored?: SupplyBy | string | null;
-  mode: "release" | "edit";
+  mode: "release" | "edit" | "jobwork";
   isJobWork?: boolean;
 }): SupplyBy | undefined {
   if (stored) return stored as SupplyBy;
+  /* "jobwork" is raising a card for a party's consignment, where the material
+     came in from the party by definition — so Party is the default for the
+     same reason section Z gets it, and is as changeable. */
+  if (mode === "jobwork") return "Party";
   if (mode === "release" && isJobWork) return "Party";
   return undefined;
 }
@@ -52,7 +56,7 @@ export function defaultPaperSupplyBy({
 /** Whether the screen should explain a pre-selected value. */
 export function paperSupplyWasDefaulted(args: {
   stored?: SupplyBy | string | null;
-  mode: "release" | "edit";
+  mode: "release" | "edit" | "jobwork";
   isJobWork?: boolean;
 }): boolean {
   return !args.stored && defaultPaperSupplyBy(args) !== undefined;

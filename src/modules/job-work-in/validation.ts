@@ -82,10 +82,33 @@ export const receiveInSchema = z
      * here rather than refused: the form is a multi-select and a double click
      * is not a mistake worth a red sentence.
      */
-    stageCodes: z
-      .array(z.string().trim().min(1))
+    /*
+     * ONE ENTRY PER PROCESS, each carrying its own kind (0073).
+     *
+     * The form sends "optionId|valueId" as a single token rather than two
+     * parallel arrays, because parallel arrays desync the moment one entry is
+     * dropped or reordered — and the failure is silent: the wrong kind recorded
+     * against the wrong process. A pair that travels together cannot.
+     *
+     * The value may be blank: Paper Cutting and the manual pastings have no
+     * kinds to choose between. Whether a kind was REQUIRED is decided against
+     * the database, in the action, because only the database knows which
+     * options have values.
+     */
+    processes: z
+      .array(
+        z.object({
+          optionId: z.uuid("Choose a process from the list."),
+          valueId: z.union([z.uuid(), z.literal("")]),
+        }),
+      )
       .min(1, "Choose at least one process.")
-      .transform((v) => [...new Set(v)]),
+      /* By option: the same service cannot be asked for twice, but two
+         different laminations at the same stage are legitimate. */
+      .transform((v) => {
+        const seen = new Set<string>();
+        return v.filter((p) => (seen.has(p.optionId) ? false : (seen.add(p.optionId), true)));
+      }),
     receivedAt: isoDateTime,
     // The module's own helper, which strips the commas somebody types into a
     // quantity. Replacing it with plain z.coerce.number(), which the first
@@ -116,7 +139,14 @@ export function parseReceiveIn(formData: FormData) {
     // getAll: the process picker is a multi-select, so one name carries many
     // values. formData.get() would silently keep the first and drop the rest,
     // which is the kind of bug that only shows up on the second process.
-    stageCodes: formData.getAll("stageCodes").map(String).filter((v) => v.length > 0),
+    processes: formData
+      .getAll("processes")
+      .map(String)
+      .filter((v) => v.length > 0)
+      .map((token) => {
+        const [optionId = "", valueId = ""] = token.split("|");
+        return { optionId, valueId };
+      }),
     receivedAt: formData.get("receivedAt") ?? "",
     receivedQty: String(formData.get("receivedQty") ?? "").replace(QTY_NOISE, ""),
     unit: formData.get("unit") ?? "Sheet",
@@ -296,6 +326,12 @@ export function parseParty(formData: FormData) {
 export const processSchema = z.object({
   jobWorkInId: z.string().uuid(),
   stageCode: z.string().trim().min(1, "Which process?"),
+  /* Which KIND (0073). The option is required here because this form is now
+     driven by the service list; the stage rides along from the chosen option
+     rather than being picked separately, which is how "stage LAMINATION, kind
+     Binding" would otherwise get recorded. */
+  fabricationOptionId: z.uuid("Choose a process from the list."),
+  fabricationValueId: z.union([z.uuid(), z.literal("")]).optional(),
   seq: z.coerce.number().int().positive().optional().nullable(),
 });
 
@@ -304,6 +340,8 @@ export function parseProcess(formData: FormData) {
   return processSchema.safeParse({
     jobWorkInId: formData.get("jobWorkInId") ?? "",
     stageCode: formData.get("stageCode") ?? "",
+    fabricationOptionId: formData.get("fabricationOptionId") ?? "",
+    fabricationValueId: formData.get("fabricationValueId") ?? "",
     seq: rawSeq.length > 0 ? rawSeq : null,
   });
 }
@@ -332,18 +370,6 @@ export function parseCardLink(formData: FormData) {
  * is worth having, and because the JWC number's financial year is taken from
  * the card's own date exactly as JC's is (F10).
  */
-export const raiseCardSchema = z.object({
-  jobWorkInId: z.string().uuid(),
-  plannedDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Give a real date."), z.literal("")]),
-});
-
-export function parseRaiseCard(formData: FormData) {
-  return raiseCardSchema.safeParse({
-    jobWorkInId: formData.get("jobWorkInId") ?? "",
-    plannedDate: formData.get("plannedDate") ?? "",
-  });
-}
-
 export const idSchema = z.object({ id: z.string().uuid() });
 
 export function parseId(formData: FormData) {

@@ -13,6 +13,7 @@ import {
   type FormState,
 } from "@/modules/job-cards/actions";
 import { supplyByValues } from "@/modules/job-cards/validation";
+import { raiseCardForConsignmentAction } from "@/modules/job-work-in/actions";
 import type { FabricationOptionRow, Selection } from "@/modules/fabrication/queries";
 import type { PaperOption } from "@/modules/materials/queries";
 
@@ -163,6 +164,7 @@ function SupplySelect({
 export function JobCardForm({
   mode,
   poItemId,
+  jobWorkInId,
   itemCode,
   pendingQty,
   card,
@@ -180,8 +182,23 @@ export function JobCardForm({
   preferredMaterialId,
   isJobWork,
 }: {
-  mode: "release" | "edit";
+  /**
+   * "jobwork" raises a card for a PARTY'S CONSIGNMENT (1 Jan 2027).
+   *
+   * Utkarsh: *"when you make the job work job card, it should give options to
+   * add all things manually."* The raise form used to ask for a planned date
+   * and nothing else, so the card was born empty and printed as ruled lines.
+   * Rather than build a second form with the same twenty fields — two places to
+   * add a column and one to forget — it is a third mode on this one. Its only
+   * real differences are the action it posts to, the consignment it carries
+   * instead of a PO item, and no ganging: the raise action does not put a
+   * consignment on a shared plate, and offering a control whose value would be
+   * ignored is worse than not asking.
+   */
+  mode: "release" | "edit" | "jobwork";
   poItemId?: string;
+  /** The consignment this card is being raised for, in "jobwork" mode. */
+  jobWorkInId?: string;
   /**
    * NULLABLE SINCE 0062. A card whose only line is a party's consignment has no
    * PO item, so no item code — the heading falls back to the card number.
@@ -234,10 +251,14 @@ export function JobCardForm({
 }) {
   const router = useRouter();
   const [state, formAction] = useActionState(
-    mode === "release" ? releaseJobCardAction : updateJobCardPlanAction,
+    mode === "release"
+      ? releaseJobCardAction
+      : mode === "jobwork"
+        ? raiseCardForConsignmentAction
+        : updateJobCardPlanAction,
     initialState,
   );
-  const [open, setOpen] = useState(mode === "edit" || startOpen === true);
+  const [open, setOpen] = useState(mode !== "release" || startOpen === true);
   const [gang, setGang] = useState<"none" | "existing" | "new">("none");
 
   /*
@@ -323,6 +344,8 @@ export function JobCardForm({
     >
       {mode === "release" ? (
         <input type="hidden" name="poItemId" value={poItemId} />
+      ) : mode === "jobwork" ? (
+        <input type="hidden" name="jobWorkInId" value={jobWorkInId} />
       ) : (
         <input type="hidden" name="id" value={card!.id} />
       )}
@@ -783,7 +806,9 @@ export function JobCardForm({
         </div>
       ) : (
         <div className="mt-4 flex items-center gap-3">
-          <Submit label={mode === "release" ? "Release" : "Save"} />
+          <Submit
+            label={mode === "release" ? "Release" : mode === "jobwork" ? "Raise card" : "Save"}
+          />
           {state.error ? (
             <p role="alert" className="text-overdue text-[13px]">
               {state.error}

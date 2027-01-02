@@ -9080,3 +9080,131 @@ in jsdom on 1 Jan 2027: it still returns a string. So the component test
 What caught it was a probe in a real browser; what guards it now is the
 source-level check in `tests/permission-surface.test.ts`. The limitation is
 written into the test rather than left for somebody to rediscover.
+
+## FI — a job-work process says which kind, and the card asks for everything (2 Jan 2027)
+
+Utkarsh, on the job-work-in register: *"I think Job Work in is a bit weird, add
+paper cutting as well. And in the processes list what type of processes to be
+happening, like Lamination (Matt or Gloss). Also add in silver lamination
+everywhere a type of normal silver lamination."* Then, separately: *"when you
+make the job work job card, it should give options to add all things
+manually."*
+
+Four changes, and one of them uncovered why the register felt weird.
+
+### What was actually wrong
+
+The process picker offered the **floor stage list** — the seventeen stages a job
+moves through. So it offered *Design* and *Material Ready* as things a party
+might send material in for, which nobody does, and it could not say **which**
+lamination because a stage answers "where is this job", not "what is being done
+to it". That is the weirdness: two different questions answered by one list.
+
+And there was no **paper cutting** anywhere. `DIE_CUT` and `EMBOSS_DIE_CUT` are
+cutting a shape with a die — a different machine and a different operation from
+a guillotine. Parties send material in for just cutting, so it had to exist both
+as a floor stage and as something a consignment can be booked in for.
+
+### The vocabulary, not a second "type" column
+
+The obvious move was a free-text `process_type` beside `stage_code`. Rejected:
+the **fabrication vocabulary** already encodes exactly this shape — fourteen
+options, each with its own values, N. Lamination already offering Matt and
+Gloss. It is a table rather than an enum, so a new process needs no deploy, and
+a composite foreign key to `(id, option_id)` means the database itself refuses
+"Gold lamination". A parallel free-text column would have given two answers to
+the same question inside a month.
+
+`Normal` joins Wet and Thermal on silver lamination, seeded the way 0019 seeded
+the rest.
+
+**Both were appended, not inserted, and the first draft got that wrong.** Paper
+cutting went in at sequence 5 and `Normal` likewise, reasoning in each case that
+the thing belongs first — paper is cut before anything else, and a default that
+sits third is picked wrongly from. Both arguments ignore what this table is: the
+vocabulary **is** the job card's printed fabrication checklist, and its order
+follows the paper card top to bottom. Inserting at the front reordered a printed
+list that people read in a fixed order. Three tests assert that list verbatim
+and caught it, which is exactly what they are for. Appended instead, so nothing
+already on the card moves — at the cost of every production job card printing
+one more checklist line, which is a real consequence of paper cutting existing
+at all and is one line in 0073 to take back out.
+
+### 0074 — the vocabulary learns its stage
+
+A consignment booked in for lamination must still reach a floor stage, so
+`fabrication_option` gained a nullable `stage_code`. Twelve of the fourteen map.
+**Varnish and Binding are deliberately left NULL**: the floor has no such stage,
+and the picker offers only options that map, because offering work the floor
+cannot record is a promise nobody can keep.
+
+### 0073's index had to move
+
+The old unique index was `(consignment, stage)` — one row per stage — so a
+consignment wanting **both matt and gloss lamination could not be recorded at
+all**. It is now `(consignment, stage, option)` with **`NULLS NOT DISTINCT`**,
+verified on Postgres 18.7. That combination is the whole of it: matt and gloss
+coexist, while two *kindless* rows at one stage still collide. A plain unique
+index treats every NULL as different, which would have made the nullable column
+a hole in the duplicate guard rather than a feature.
+
+### 0075 — the printed card is where it matters
+
+0073 let the kind be recorded and that was not enough: `v_job_work_in_status`
+aggregated the **stage name**, so a consignment for matt lamination still
+printed a bare "Lamination" on the sheet the floor works from. The whole point
+would have been lost one join later. The view now prefers the service and its
+value, `OR REPLACE` rather than drop-and-recreate because
+`v_job_work_party_dues` reads from it.
+
+Its joins to the vocabulary are **LEFT, deliberately**. A process recorded
+before 0073, or one whose option was since retired, must still appear and fall
+back to its stage name. An inner join would silently print *fewer* processes
+than the consignment has, which is worse than printing a bare stage name.
+
+### The kind is required where there is one, checked in the action
+
+Only the database knows which options have values, so both `receiveInAction`
+and `addProcessAction` read the option, refuse when it has values and none was
+chosen, and **take the stage from the option rather than from the form**. A form
+that posts both invites "stage LAMINATION, kind Binding" from anybody posting to
+the action directly.
+
+### The card asks for everything
+
+`raiseCardForConsignmentAction` wrote **three columns of twenty-eight** — the
+number, the date, "Planned" — so the card was born empty and its printed sheet
+came out as ruled lines for somebody to fill in by hand. Nothing could be
+inherited: a consignment has no design behind it.
+
+Built as a **third mode on the existing card form** rather than a second form.
+Two forms would be two places to add a column and one place to forget, and this
+way the raise form and the card page's own Edit cannot drift apart. `jobwork`
+mode posts to the raise action, carries a consignment instead of a PO item, and
+offers no ganging, because the raise action does not put a consignment on a
+shared plate and a control whose value would be ignored is worse than no
+control.
+
+`raiseJobWorkCardSchema` is `releaseSchema` minus the PO item, for the same
+reason.
+
+### The bug that found itself
+
+The first draft of `parseRaiseJobWorkCardForm` spread `parseReleaseForm`'s data
+and nothing else. `parseReleaseForm` **fails** when `poItemId` is absent — which
+it always is here — and a failed `safeParse` carries no data, so the spread
+contributed nothing: **the parse reported success and kept exactly one field**,
+the consignment id. A clerk would have filled in the paper, pressed save, been
+told it worked, and got an empty card.
+
+Caught by probing it before shipping, not by a test. `parsePlanForm` already
+knew this trap and worked around it with a comment; the field list is now shared
+between both parsers, because three copies is three places to add a column and
+two to forget — and forgetting is invisible, by exactly that mechanism.
+
+### Not done, and why
+
+**Costing keeps its own lamination list** — None, Matte, Gloss, Silver, Thermal
+Matte, Thermal Gloss — each priced by a divisor, silver at 175. Splitting silver
+into Normal/Wet/Thermal there needs **three rates nobody has given me**, and an
+invented divisor would put a made-up number into a cost sheet. Left alone.
